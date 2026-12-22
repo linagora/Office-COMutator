@@ -387,9 +387,10 @@ class ApiTest(unittest.TestCase):
             ("POST", f"{session.path}/quit", b"{"),
             ("POST", f"{session.path}/quit", b"[]"),
             ("POST", f"{session.path}/quit", b"\xff"),
-            ("PUT", "/v1/sessions/identifiant-trop-court", {"application": "word"}),
+            ("POST", f"{session.path}/quit", b"[" * 100_000),
+            ("PUT", "/v1/sessions/identifiant-trop-court", b'{"application": "word"}'),
         ):
-            with self.subTest(path, content=content), self.assertRefused("invalid-request"):
+            with self.subTest(path, content=content[:9]), self.assertRefused("invalid-request"):
                 call(method, path, content)
         for headers, content in (
             ({"Content-Length": "deux"}, b"{}"),

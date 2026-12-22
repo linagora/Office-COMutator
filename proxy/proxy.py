@@ -82,7 +82,8 @@ def check(content, compared):
     """Renvoie les arguments d'une demande, ou refuse en le nommant celui qui n'a pas été comparé à Word."""
     try:
         arguments = json.loads(content)
-    except ValueError:
+    # RecursionError : trop de niveaux imbriqués.
+    except (ValueError, RecursionError):
         arguments = None
     if not isinstance(arguments, dict):
         raise Refusal("invalid-request", "objet JSON attendu")
