@@ -43,12 +43,13 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(self.output_text().count(hostile), 3)
 
     def test_replaces_in_every_zone_of_the_document(self):
-        self.assertEqual(self.render([("{{nom}}", "Dupont")], "template-limites.docx"), [8])
+        self.assertEqual(self.render([("{{nom}}", "Dupont")], "template-limites.docx"), [10])
         text = self.output_text()
-        for case in ("SIMPLE", "RUNS", "TABLEAU-IMBRIQUE", "CONTROLE", "REVISION", "ZONE-TEXTE", "ENTETE", "PIED"):
+        for case in ("SIMPLE", "RUNS", "TABLEAU-IMBRIQUE", "CONTROLE", "REVISION", "ZONE-TEXTE", "NOTE", "ENTETE", "PIED"):
             with self.subTest(case):
                 self.assertIn(f"CAS-{case} Dupont", text)
-        self.assertIn("CAS-CASSE {{NOM}}", text)
+        for unchanged in ("CAS-CASSE {{NOM}}", "CAS-COUPE {{nom}}", "CAS-SUPPRESSION  fin"):
+            self.assertIn(unchanged, text)
 
     def test_missing_template(self):
         with self.assertRaisesRegex(EngineError, "introuvable"):

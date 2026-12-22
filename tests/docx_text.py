@@ -31,9 +31,10 @@ def paragraph_text(paragraph):
 
 
 def texts(path):
-    """Renvoie {partie: [texte de chaque paragraphe non vide]} pour le corps, les en-têtes et les pieds."""
-    return {
+    """Renvoie {partie: [texte de chaque paragraphe non vide]} pour le corps, les en-têtes, les pieds et les notes."""
+    found = {
         name: [text for text in map(paragraph_text, root.iter(W + "p")) if text]
         for name, root in parse(path).items()
-        if re.fullmatch(r"word/(document|header\d*|footer\d*)\.xml", name)
+        if re.fullmatch(r"word/(document|header\d*|footer\d*|footnotes\d*)\.xml", name)
     }
+    return {name: lines for name, lines in found.items() if lines}
