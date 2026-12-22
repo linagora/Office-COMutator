@@ -1,0 +1,59 @@
+"""Compare les documents générés au modèle rempli : python3 tests/check_documents.py DOSSIER
+
+Le texte doit être exactement celui du modèle, champs remplacés, dans le corps, les
+en-têtes et les pieds. Une mention ajoutée par le moteur fait donc échouer le contrôle.
+"""
+
+import csv
+import sys
+from pathlib import Path
+
+from docx_text import W, parse, texts
+
+FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
+
+
+def fill(text, row):
+    for key, value in row.items():
+        text = text.replace("{{%s}}" % key, value)
+    return text
+
+
+def problems(path, row, template):
+    expected = {part: [fill(line, row) for line in lines] for part, lines in template.items()}
+    actual = texts(path)
+    if actual != expected:
+        extra = [line for part, lines in actual.items() for line in lines if line not in expected.get(part, [])]
+        missing = [line for part, lines in expected.items() for line in lines if line not in actual.get(part, [])]
+        yield f"texte différent du modèle rempli : en trop {extra}, manquant {missing}"
+
+    parts = parse(path)
+    body = parts["word/document.xml"].find(W + "body")
+    names = {style.get(W + "styleId"): style.find(W + "name").get(W + "val") for style in parts["word/styles.xml"].iter(W + "style")}
+    title = body.find(f"{W}p/{W}pPr/{W}pStyle")
+    if title is None or names.get(title.get(W + "val"), "").lower() != "heading 1":
+        yield "le titre a perdu son style"
+    bold = ["".join(run.itertext()) for run in body.iter(W + "r") if run.find(f"{W}rPr/{W}b") is not None]
+    if fill("{{prenom}} {{nom}}", row) not in bold:
+        yield "le nom du patient n'est plus en gras"
+    if [len(line.findall(W + "tc")) for line in body.findall(f"{W}tbl/{W}tr")] != [2, 2, 2]:
+        yield "le tableau n'a plus 3 lignes de 2 cellules"
+
+
+def main(folder):
+    with open(FIXTURES / "patients.csv", encoding="utf-8", newline="") as file:
+        rows = {f"{row['nom']}_{row['prenom']}.docx": row for row in csv.DictReader(file)}
+    template = texts(FIXTURES / "template.docx")
+    found = {path.name for path in Path(folder).glob("*.docx")}
+    errors = [f"fichiers attendus {sorted(rows)}, trouvés {sorted(found)}"] if found != set(rows) else []
+    for name in sorted(found & set(rows)):
+        errors += [f"{name} : {problem}" for problem in problems(Path(folder, name), rows[name], template)]
+    if errors:
+        sys.exit("ÉCHEC\n" + "\n".join(errors))
+    print(f"{len(rows)}/{len(rows)} documents conformes dans {folder}")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    main(sys.argv[1])
