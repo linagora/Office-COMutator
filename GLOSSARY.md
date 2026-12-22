@@ -4,6 +4,8 @@ Faire produire des documents par un moteur libre à des logiciels Windows écrit
 
 ## Langage
 
+Les termes à éviter le sont dans les textes. Dans le code, les identifiants sont en anglais : `template` pour modèle, `placeholder` pour repère.
+
 ### Côté Windows
 
 **Application cliente** :
