@@ -39,6 +39,26 @@ Chaque demande porte l'en-tête `Authorization: Bearer` suivi du jeton. Seul `GE
 
 **Le jeton et les documents circulent en clair**, car le service n'a pas de TLS. N'ouvrir `COMUTATOR_ADDRESS` qu'à un réseau de confiance, jamais à Internet.
 
+## Lire le journal
+
+`docker compose logs proxy` affiche une ligne JSON par opération, sans valeur, repère, texte de document, identifiant ni jeton :
+
+```json
+{"time": "2026-12-22T22:35:54.885+00:00", "operation": "replace", "session": 3, "document": 1, "count": 3, "result": "ok", "seconds": 0.014}
+```
+
+| Clé | Contenu |
+|---|---|
+| `time` | Heure de la réponse, en temps universel |
+| `operation` | `create`, `open`, `replace`, `save`, `close`, `quit` ou `health` (état du service) |
+| `session`, `document` | Numéros internes, donnés dans l'ordre depuis le démarrage du proxy et dans la session |
+| `bytes` | Taille du modèle reçu ou du document rendu |
+| `count` | Nombre d'occurrences remplacées |
+| `result` | `ok`, ou l'identifiant de l'erreur rendue |
+| `seconds` | Durée de l'opération |
+
+Une clé sans objet est absente. L'état du service n'est noté que s'il est mauvais, car Docker le demande sans cesse. Une erreur imprévue laisse une ligne avec son type (`error`) et l'endroit du code (`at`), dans le journal du proxy ou du moteur (`docker compose logs engine`). Par défaut, Docker efface le journal avec le conteneur : le copier ailleurs pour le conserver.
+
 ## Tester
 
 Il faut aussi Python 3.

@@ -4,15 +4,20 @@ Il tient les sessions, applique les règles de Word et donne au moteur des ordre
 """
 
 import contextlib
+import datetime
 import hmac
 import http.client
+import itertools
 import json
+import logging
 import os
 import re
 import secrets
 import socket
 import sys
 import threading
+import time
+import traceback
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -54,12 +59,21 @@ ERRORS = {
 }
 
 sessions = {}
+# Le journal désigne une session par son numéro, car son identifiant donne accès aux documents.
+session_counter = itertools.count(1)
+
+
+def log(**entry):
+    """Écrit une ligne du journal. Rien de ce qu'envoie l'appelant n'y figure, sauf la taille d'un modèle."""
+    now = datetime.datetime.now(datetime.UTC).isoformat(timespec="milliseconds")
+    logging.info(json.dumps({"time": now, **{name: value for name, value in entry.items() if value is not None}}))
 
 
 class Refusal(Exception):
     """Une demande refusée, avec l'une des erreurs ci-dessus."""
 
     def __init__(self, name, detail=""):
+        self.name = name
         self.status, code, message = ERRORS[name]
         self.answer = {"error": {"id": name, "code": code, "message": message.format(detail)}}
 
@@ -108,51 +122,43 @@ class Session:
     """Une instance de Word, telle que la voit l'application cliente."""
 
     def __init__(self):
+        self.number = next(session_counter)
         self.lock = threading.Lock()
-        self.documents = set()
+        self.document_numbers = {}
+        self.document_counter = itertools.count(1)
 
     def order(self, document, action, content=b""):
         """Donne un ordre au moteur, si le document est ouvert dans cette session."""
-        if document not in self.documents:
+        if document not in self.document_numbers:
             raise Refusal("unknown-document")
         return call_engine("POST", f"/{document}/{action}", content)
 
     def open(self, template):
+        """Ouvre un document et renvoie son identifiant."""
         document = secrets.token_hex(16)
         call_engine("POST", f"/{document}/open", template)
-        self.documents.add(document)
-        return {"document": document}
+        self.document_numbers[document] = next(self.document_counter)
+        return document
 
     def replace(self, document, find, value):
-        """Remplace dans le corps du document seulement, comme `Document.Content.Find` dans Word."""
-        count = json.loads(self.order(document, "replace", json.dumps({"find": find, "value": value})))
-        return {"found": count > 0, "count": count}
+        """Remplace dans le corps du document seulement, comme `Document.Content.Find` dans Word.
+
+        Renvoie le nombre d'occurrences.
+        """
+        return json.loads(self.order(document, "replace", json.dumps({"find": find, "value": value})))
 
     def save(self, document):
         return self.order(document, "save")
 
     def close(self, document):
         self.order(document, "close")
-        self.documents.remove(document)
-        return {}
+        del self.document_numbers[document]
 
     def quit(self):
         """Ferme tous les documents. Une panne du moteur sur l'un d'eux n'empêche ni les autres, ni de quitter."""
-        for document in self.documents:
+        for document in self.document_numbers:
             with contextlib.suppress(Refusal):
                 self.order(document, "close")
-        return {}
-
-
-@contextlib.contextmanager
-def reserve(name):
-    """Réserve une session, qui ne traite qu'une demande à la fois."""
-    session = sessions.get(name, Session())
-    with session.lock:
-        # Session inconnue, ou quittée pendant l'attente.
-        if sessions.get(name) is not session:
-            raise Refusal("unknown-session")
-        yield session
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -163,10 +169,16 @@ class Handler(BaseHTTPRequestHandler):
     disable_nagle_algorithm = True
 
     def respond(self):
+        """Exécute la demande et la note dans le journal, puis envoie la réponse."""
+        started = time.monotonic()
+        self.entry = dict.fromkeys(("operation", "session", "document", "bytes", "count"))
         try:
-            status, answer = 200, self.route()
+            status, answer, result = 200, self.route(), "ok"
         except Refusal as refusal:
-            status, answer = refusal.status, refusal.answer
+            status, answer, result = refusal.status, refusal.answer, refusal.name
+        # Docker demande sans cesse l'état du service : seuls les échecs sont notés.
+        if (self.entry["operation"], result) != ("health", "ok"):
+            log(**self.entry, result=result, seconds=round(time.monotonic() - started, 3))
         body, kind = (answer, DOCX) if isinstance(answer, bytes) else (json.dumps(answer).encode(), "application/json")
         # send_response donnerait aussi la version de Python.
         self.send_response_only(status)
@@ -205,49 +217,87 @@ class Handler(BaseHTTPRequestHandler):
             length -= len(block)
         raise Refusal("unauthorized")
 
+    @contextlib.contextmanager
+    def reserve(self, name, document=None):
+        """Réserve une session, qui ne traite qu'une demande à la fois, et note son numéro et celui du document."""
+        session = sessions.get(name)
+        if not session:
+            raise Refusal("unknown-session")
+        with session.lock:
+            # Quittée pendant l'attente.
+            if sessions.get(name) is not session:
+                raise Refusal("unknown-session")
+            self.entry.update(session=session.number, document=session.document_numbers.get(document))
+            yield session
+
     def route(self):
-        """Exécute la demande et renvoie la réponse."""
+        """Exécute la demande et renvoie la réponse, en complétant la ligne du journal."""
         if self.command == "GET" and self.path == "/v1/health":
             # Seule opération sans jeton. Un contenu éventuel n'est pas lu : impossible de lire la demande suivante.
             self.close_connection = True
+            self.entry["operation"] = "health"
             call_engine("GET", "/")
             return {"ready": True}
         content = self.authorize_and_read()
         match self.command, self.path.split("/")[1:]:
             case "PUT", ["v1", "sessions", name]:
+                self.entry["operation"] = "create"
                 check(content, CREATE)
                 if not re.fullmatch("[0-9a-fA-F]{32,}", name):
                     raise Refusal("invalid-request", "identifiant de session trop court ou non hexadécimal")
-                sessions.setdefault(name, Session())
+                session = sessions.get(name) or sessions.setdefault(name, Session())
+                self.entry["session"] = session.number
                 return {}
             case "POST", ["v1", "sessions", name, "documents"]:
-                with reserve(name) as session:
-                    return session.open(content)
+                self.entry.update(operation="open", bytes=len(content))
+                with self.reserve(name) as session:
+                    document = session.open(content)
+                    self.entry["document"] = session.document_numbers[document]
+                    return {"document": document}
             case "POST", ["v1", "sessions", name, "documents", document, "replace"]:
-                arguments = check(content, REPLACE)
-                with reserve(name) as session:
-                    return session.replace(document, arguments["FindText"], arguments["ReplaceWith"])
+                self.entry["operation"] = "replace"
+                with self.reserve(name, document) as session:
+                    arguments = check(content, REPLACE)
+                    count = session.replace(document, arguments["FindText"], arguments["ReplaceWith"])
+                    self.entry["count"] = count
+                    return {"found": count > 0, "count": count}
             case "POST", ["v1", "sessions", name, "documents", document, "save"]:
-                check(content, SAVE)
-                with reserve(name) as session:
-                    return session.save(document)
+                self.entry["operation"] = "save"
+                with self.reserve(name, document) as session:
+                    check(content, SAVE)
+                    docx = session.save(document)
+                    self.entry["bytes"] = len(docx)
+                    return docx
             case "POST", ["v1", "sessions", name, "documents", document, "close"]:
-                check(content, CLOSE)
-                with reserve(name) as session:
-                    return session.close(document)
+                self.entry["operation"] = "close"
+                with self.reserve(name, document) as session:
+                    check(content, CLOSE)
+                    session.close(document)
+                    return {}
             case "POST", ["v1", "sessions", name, "quit"]:
-                check(content, CLOSE)
-                with reserve(name) as session:
+                self.entry["operation"] = "quit"
+                with self.reserve(name) as session:
+                    check(content, CLOSE)
                     del sessions[name]
-                    return session.quit()
+                    session.quit()
+                    return {}
             case _:
                 raise Refusal("not-compared", "opération inconnue")
 
     def log_message(self, *arguments):
-        """Aucun journal : le chemin contient l'identifiant de session."""
+        """N'écrit rien : la bibliothèque standard citerait le chemin, donc l'identifiant de session."""
+
+
+class Server(ThreadingHTTPServer):
+    def handle_error(self, *arguments):
+        """Note le type et l'endroit d'une erreur imprévue, sans son message, qui peut citer une demande."""
+        error = sys.exception()
+        frames = traceback.extract_tb(error.__traceback__)
+        log(error=type(error).__name__, at=[f"{frame.filename}:{frame.lineno}" for frame in frames])
 
 
 if __name__ == "__main__":
     if not re.fullmatch("[!-~]{32,}", TOKEN):
         sys.exit("COMUTATOR_TOKEN doit compter au moins 32 caractères, sans espace ni accent : voir README.md.")
-    ThreadingHTTPServer(("", 8080), Handler).serve_forever()
+    logging.basicConfig(stream=sys.stdout, format="%(message)s", level=logging.INFO)
+    Server(("", 8080), Handler).serve_forever()
