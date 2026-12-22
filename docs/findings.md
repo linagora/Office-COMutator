@@ -1,6 +1,15 @@
-# Phase 0 : constats
+# Constats
 
 Relevés le 22 décembre 2026. Tout ce qui n'a pas été testé est signalé comme tel.
+
+## Résultat de la porte G1
+
+L'application cliente pilote Word et produit les trois documents attendus, en DOCX et en PDF. Deux générations donnent les mêmes DOCX, aux dates et aux identifiants aléatoires de Word près.
+
+- Texte, gras, titre et tableau conformes pour les trois documents, avec le même contrôle que pour les moteurs.
+- Sur le document comparé à l'écran, Word et les deux moteurs donnent les mêmes retours à la ligne et la même mise en page.
+- Trois DOCX et trois PDF en 9 à 14 secondes, démarrage de Word compris.
+- Appels, erreurs et écarts avec les moteurs : [compatibility-matrix.md](compatibility-matrix.md).
 
 ## Résultat de la porte G0
 
@@ -44,7 +53,8 @@ Mesures en arm64 sur un M4 Pro, les deux moteurs tournant en même temps. Les im
 ## Limites constatées
 
 - Le moteur réécrit tout le DOCX : identifiants de styles renommés, parties ajoutées. Texte, gras, titre et tableau sont conservés, mais le fichier n'est pas identique au modèle.
-- Le remplacement couvre aussi en-têtes, pieds de page et zones de texte. **Hypothèse à vérifier en phase 1** : `Document.Content.Find` de Word ne traite que le corps du document.
+- Le remplacement couvre aussi en-têtes, pieds de page, notes et zones de texte, alors que `Document.Content.Find` de Word s'arrête au corps du document.
+- `SearchAndReplace` interprète certains codes : `^p` dans une valeur disparaît sans erreur et `^^` devient `^`. Un retour chariot disparaît aussi.
 - Un saut de ligne dans une valeur reste un caractère brut, sans nouvelle ligne dans le document.
 - `SearchAndReplace` renvoie toujours `true`. Le nombre d'occurrences vient donc d'un appel à `Search`.
 - `CreateFile` échoue avec Euro-Office ([DocumentServer#709](https://github.com/Euro-Office/DocumentServer/issues/709)). `OpenFile` suffit à notre usage.
@@ -55,12 +65,14 @@ Mesures en arm64 sur un M4 Pro, les deux moteurs tournant en même temps. Les im
 |---|---|
 | Hôte | macOS 27.2.1 arm64, Parallels 27.1.0 Pro |
 | Docker | Desktop 4.102.0, Engine 29.10.1, Compose 5.8.1 |
-| VM | Windows 11 26H2 ARM64 (26300.9974), aucun snapshot |
+| VM | Windows 11 26H2 ARM64 (26300.9974) |
 | Word | 16.0.20625.20142, x64, `Word.Application` enregistré par Office |
-| Python et pywin32 | absents de la VM |
+| Python et pywin32 | 3.13.17 x64 et 312, installés après un snapshot |
+| .NET Framework | 4.8 (4.8.10008), compilateur `csc.exe` compris, déjà présent dans Windows |
 
 ## Points ouverts
 
-- **Phase 1** : installer Python et pywin32 dans la VM, après un snapshot. pywin32 est la seule dépendance du projet, imposée par le client de test.
 - **Phase 2** : `docbuilder` traite un document par processus, alors que `Find.Execute` doit répondre tout de suite. Choisir entre un appel par opération et un worker persistant.
+- **Phase 2** : limiter le remplacement au corps du document et traiter les codes `^`, comme Word.
 - **Phase 3** : la connexion de la VM vers le Mac n'est pas testée.
+- **Phase 3** : écrire le serveur COM avec le `csc.exe` de Windows éviterait toute dépendance. Non testé.
