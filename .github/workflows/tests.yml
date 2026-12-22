@@ -1,0 +1,26 @@
+# Lance la suite complète avec chaque moteur, une machine par moteur.
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: ${{ matrix.engine }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    strategy:
+      # L'échec d'un moteur n'arrête pas l'autre : chaque résultat reste visible.
+      fail-fast: false
+      matrix:
+        engine: [onlyoffice, euro-office]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/test.sh ${{ matrix.engine }}

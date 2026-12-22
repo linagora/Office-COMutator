@@ -45,6 +45,8 @@ scripts/test.sh euro-office
 
 Le script démarre une installation séparée, sur un port libre, la teste par l'API du proxy, puis la supprime. Les deux moteurs peuvent être testés en même temps.
 
+GitHub lance la même suite avec chaque moteur, pour chaque PR et à chaque changement de `main`.
+
 ## Reproduire la phase 1
 
 Il faut une VM Windows avec Word, préparée selon [docs/windows-setup.md](docs/windows-setup.md).
