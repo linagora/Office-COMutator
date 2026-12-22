@@ -1,16 +1,20 @@
-"""Compare les documents générés au modèle rempli : python3 tests/check_documents.py DOSSIER
+"""Compare les documents générés au modèle rempli : python3 tests/check_documents.py DOSSIER [--pdf]
 
-Le texte doit être exactement celui du modèle, champs remplacés, dans le corps, les
+Le texte doit être exactement celui du modèle, repères remplacés, dans le corps, les
 en-têtes et les pieds. Une mention ajoutée par le moteur fait donc échouer le contrôle.
+Avec --pdf, chaque document doit aussi exister en PDF, avec le même texte (macOS).
 """
 
 import csv
+import json
+import subprocess
 import sys
 from pathlib import Path
 
 from docx_text import W, parse, texts
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
+PDF_TEXT = Path(__file__).with_name("pdf_text.js")
 
 
 def fill(text, row):
@@ -19,7 +23,7 @@ def fill(text, row):
     return text
 
 
-def problems(path, row, template):
+def docx_problems(path, row, template):
     expected = {part: [fill(line, row) for line in lines] for part, lines in template.items()}
     actual = texts(path)
     if actual != expected:
@@ -33,27 +37,41 @@ def problems(path, row, template):
     title = body.find(f"{W}p/{W}pPr/{W}pStyle")
     if title is None or names.get(title.get(W + "val"), "").lower() != "heading 1":
         yield "le titre a perdu son style"
-    bold = ["".join(run.itertext()) for run in body.iter(W + "r") if run.find(f"{W}rPr/{W}b") is not None]
+    bold = [
+        "".join("".join(run.itertext()) for run in paragraph.iter(W + "r") if run.find(f"{W}rPr/{W}b") is not None)
+        for paragraph in body.iter(W + "p")
+    ]
     if fill("{{prenom}} {{nom}}", row) not in bold:
         yield "le nom du patient n'est plus en gras"
     if [len(line.findall(W + "tc")) for line in body.findall(f"{W}tbl/{W}tr")] != [2, 2, 2]:
         yield "le tableau n'a plus 3 lignes de 2 cellules"
 
 
-def main(folder):
+def pdf_problems(path, row, template):
+    command = ["osascript", "-l", "JavaScript", PDF_TEXT, path]
+    pages = json.loads(subprocess.run(command, capture_output=True, check=True).stdout)
+    actual = " ".join(pages).split()
+    if actual != " ".join(fill(line, row) for line in template["word/document.xml"]).split():
+        yield f"texte différent du modèle rempli : {' '.join(actual)}"
+
+
+def main(folder, with_pdf):
     with open(FIXTURES / "patients.csv", encoding="utf-8", newline="") as file:
-        rows = {f"{row['nom']}_{row['prenom']}.docx": row for row in csv.DictReader(file)}
+        rows = {f"{row['nom']}_{row['prenom']}": row for row in csv.DictReader(file)}
     template = texts(FIXTURES / "template.docx")
-    found = {path.name for path in Path(folder).glob("*.docx")}
-    errors = [f"fichiers attendus {sorted(rows)}, trouvés {sorted(found)}"] if found != set(rows) else []
-    for name in sorted(found & set(rows)):
-        errors += [f"{name} : {problem}" for problem in problems(Path(folder, name), rows[name], template)]
+    errors = []
+    for suffix, problems in ((".docx", docx_problems), (".pdf", pdf_problems))[: 2 if with_pdf else 1]:
+        found = {path.stem for path in Path(folder).glob("*" + suffix)}
+        if found != set(rows):
+            errors.append(f"fichiers {suffix} attendus {sorted(rows)}, trouvés {sorted(found)}")
+        for name in sorted(found & set(rows)):
+            errors += [f"{name}{suffix} : {problem}" for problem in problems(Path(folder, name + suffix), rows[name], template)]
     if errors:
         sys.exit("ÉCHEC\n" + "\n".join(errors))
-    print(f"{len(rows)}/{len(rows)} documents conformes dans {folder}")
+    print(f"{len(rows)}/{len(rows)} documents conformes{', PDF compris,' if with_pdf else ''} dans {folder}")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
+    if len(sys.argv) < 2 or sys.argv[2:] not in ([], ["--pdf"]):
         sys.exit(__doc__)
-    main(sys.argv[1])
+    main(sys.argv[1], with_pdf="--pdf" in sys.argv)
