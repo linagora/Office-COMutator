@@ -13,6 +13,8 @@ services:
   proxy:
     <<: *sandbox
     build: proxy
+    environment:
+      COMUTATOR_TOKEN: "${COMUTATOR_TOKEN:?créer un jeton dans le fichier .env, voir README.md}"
     ports: ["${COMUTATOR_ADDRESS:-127.0.0.1}:${COMUTATOR_PORT:-9673}:8080"]
     healthcheck:
       test:

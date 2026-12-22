@@ -12,10 +12,12 @@ Faire tourner une application Windows qui pilote Word par COM **sans la modifier
 
 ## Démarrer le service
 
-Il faut Docker Engine 25 ou plus récent, avec Compose. Choisir le moteur dans un fichier `.env`, à la racine du dépôt :
+Il faut Docker Engine 25 ou plus récent, avec Compose. Choisir le moteur et créer un jeton dans un fichier `.env`, à la racine du dépôt et ignoré par Git :
 
 ```bash
-COMUTATOR_ENGINE=onlyoffice
+echo "COMUTATOR_ENGINE=onlyoffice" >> .env
+echo "COMUTATOR_TOKEN=$(openssl rand -hex 32)" >> .env
+chmod 600 .env
 ```
 
 Puis démarrer :
@@ -24,15 +26,18 @@ Puis démarrer :
 docker compose up --build --wait
 ```
 
-La commande rend la main quand le service est prêt, sur `http://127.0.0.1:9673`. Pour changer de moteur, modifier `.env` et relancer la même commande. `docker compose down --volumes` arrête tout.
+La commande rend la main quand le service est prêt, sur `http://127.0.0.1:9673`. Si elle échoue sans dire pourquoi, voir `docker compose logs`. Pour changer un réglage, modifier `.env` et relancer la même commande. `docker compose down --volumes` arrête tout.
 
 | Réglage | Valeur par défaut |
 |---|---|
 | `COMUTATOR_ENGINE` | aucune, à choisir : `onlyoffice` ou `euro-office` |
+| `COMUTATOR_TOKEN` | aucune, à créer : au moins 32 caractères, sans espace ni accent |
 | `COMUTATOR_ADDRESS` | `127.0.0.1` : le service ne répond qu'à la machine elle-même |
 | `COMUTATOR_PORT` | `9673` |
 
-**Le service ne demande pas encore de jeton : ne pas l'ouvrir au réseau.** Pour l'instant, une demande renvoyée après une coupure est exécutée une seconde fois : dans le doute, fermer le document et recommencer. Les opérations sont décrites dans la [spec de la phase 2](https://github.com/linagora/Office-COMutator/issues/3).
+Chaque demande porte l'en-tête `Authorization: Bearer` suivi du jeton. Seul `GET /v1/health` s'en passe, et dit seulement si le service est prêt. Les opérations sont décrites dans la [spec de la phase 2](https://github.com/linagora/Office-COMutator/issues/3). Pour l'instant, une demande renvoyée après une coupure est exécutée une seconde fois : dans le doute, fermer le document et recommencer.
+
+**Le jeton et les documents circulent en clair**, car le service n'a pas de TLS. N'ouvrir `COMUTATOR_ADDRESS` qu'à un réseau de confiance, jamais à Internet.
 
 ## Tester
 

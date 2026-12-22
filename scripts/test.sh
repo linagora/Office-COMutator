@@ -10,7 +10,9 @@ export COMPOSE_FILE="$PWD/compose.yaml"
 # Installation séparée, sur un port libre et sans le fichier .env : elle ne touche pas au service en place.
 export COMPOSE_PROJECT_NAME="office-comutator-test-$COMUTATOR_ENGINE" COMPOSE_DISABLE_ENV_FILE=1 COMUTATOR_PORT=0
 unset COMUTATOR_ADDRESS
+COMUTATOR_TOKEN="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+export COMUTATOR_TOKEN
 
-trap 'docker compose --progress quiet down --volumes' EXIT
+trap 'docker compose --progress quiet down --volumes --remove-orphans' EXIT
 docker compose --progress quiet up --build --wait
 python3 -B tests/test_api.py
