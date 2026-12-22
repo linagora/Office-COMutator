@@ -24,7 +24,23 @@ Un conteneur produit trois DOCX personnalisés avec chacun des deux moteurs, san
 | Durée par document | environ 0,3 s | 0,5 à 0,8 s |
 | Image finale (image d'origine) | 936 Mo (3,15 Go) | 911 Mo (4,23 Go) |
 
-Mesures en arm64 sur un M4 Pro, les deux moteurs tournant en même temps. Les images existent aussi en amd64, non testé.
+Mesures en arm64 sur un M4 Pro, les deux moteurs tournant en même temps.
+
+## Essai sur amd64
+
+La suite complète passe avec les deux moteurs sur les machines gratuites de GitHub (Ubuntu 26.04 x64, 4 processeurs, 16 Go de mémoire, Docker 29.4.2, Compose 5.1.3).
+
+| | ONLYOFFICE Docs Community | Euro-Office |
+|---|---|---|
+| Tests du service | 19/19 | 19/19 |
+| Documents conformes | 3/3 | 3/3 |
+| Durée totale | 1 min 05 | 1 min 48 |
+| Dont les tests | 16 s | 38 s |
+| Place prise sur le disque | 4 Go | 5 Go |
+| Image finale | 918 Mo | 895 Mo |
+
+- GitHub annonce [14 Go de disque](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) pour ces machines. Celles de l'essai en avaient 86 de libres.
+- Second essai, avec un test cassé exprès pour Euro-Office : sa suite a échoué sur ce seul test, et celle d'ONLYOFFICE est restée verte.
 
 ## Moteur retenu
 
