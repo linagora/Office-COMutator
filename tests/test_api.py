@@ -8,6 +8,7 @@ import json
 import os
 import re
 import secrets
+import socket
 import subprocess
 import tempfile
 import time
@@ -24,10 +25,12 @@ TEMPLATE = (FIXTURES / "template.docx").read_bytes()
 HARD_CASES = (FIXTURES / "template-limites.docx").read_bytes()
 # Nom que le moteur choisi inscrit dans les propriétés de chaque document.
 PRODUCER = {"onlyoffice": b">ONLYOFFICE/", "euro-office": b">Euro Office/"}[os.environ["COMUTATOR_ENGINE"]]
+TOKEN = os.environ["COMUTATOR_TOKEN"]
 
 # Statut HTTP et code transmis à l'application cliente, d'après la spec.
 ERRORS = {
     "invalid-request": (400, "0x80070057"),
+    "unauthorized": (401, "0x80070005"),
     "unknown-session": (404, "0x800706BA"),
     "unknown-document": (404, "0x80010108"),
     "corrupted-template": (422, "0x800A1401"),
@@ -58,8 +61,10 @@ class Refused(Exception):
         self.error = error
 
 
-def call(method, path, content=b"", headers={}):
+def call(method, path, content=b"", headers={}, authorization=f"Bearer {TOKEN}"):
     """Envoie une demande au proxy. `content` part tel quel s'il est brut, en JSON sinon."""
+    if authorization is not None:
+        headers = {**headers, "Authorization": authorization}
     connection = http.client.HTTPConnection(PROXY, timeout=20)
     try:
         connection.request(method, path, content if isinstance(content, bytes) else json.dumps(content), headers)
@@ -72,6 +77,16 @@ def call(method, path, content=b"", headers={}):
     if response.status != 200:
         raise Refused(response.status, answer["error"])
     return answer
+
+
+def send_raw(request):
+    """Envoie des octets bruts au proxy. Renvoie le statut, les en-têtes et le contenu de sa réponse."""
+    host, port = PROXY.split(":")
+    with socket.create_connection((host, int(port)), timeout=20) as connection:
+        connection.sendall(request)
+        response = http.client.HTTPResponse(connection)
+        response.begin()
+        return response.status, dict(response.getheaders()), response.read()
 
 
 def damaged(docx, name, change=lambda content: None):
@@ -402,6 +417,65 @@ class ApiTest(unittest.TestCase):
         with self.assertRefused("not-compared", "application"):
             call("PUT", f"/v1/sessions/{secrets.token_hex(16)}", {"application": "excel"})
 
+    def test_refuses_every_request_without_the_token(self):
+        session = self.session()
+        document = session.open()
+        before = document.text()
+        new = f"/v1/sessions/{secrets.token_hex(16)}"
+        for method, path, content in (
+            ("PUT", new, {"application": "word"}),
+            ("POST", f"{session.path}/documents", TEMPLATE),
+            ("POST", f"{document.path}/replace", {"FindText": "{{nom}}", "ReplaceWith": "Dupont"}),
+            ("POST", f"{document.path}/save", {"method": "SaveAs2", "FileFormat": 12}),
+            ("POST", f"{document.path}/close", {"SaveChanges": 0}),
+            ("POST", f"{session.path}/quit", {"SaveChanges": 0}),
+            ("POST", f"{session.path}/quit", b"{"),
+            ("POST", "/v1/health", b""),
+            ("GET", "/", b""),
+            ("DELETE", session.path, b""),
+            ("DUPONT", "/", b""),
+        ):
+            for authorization in (
+                None,
+                "",
+                "Bearer",
+                TOKEN,
+                f"Basic {TOKEN}",
+                f"Bearer {TOKEN[:-1]}",
+                f"Bearer {TOKEN}0",
+                "Bearer é",
+            ):
+                with self.subTest(method=method, path=path.replace(session.path, ""), authorization=authorization):
+                    with self.assertRefused("unauthorized"):
+                        call(method, path, content, authorization=authorization)
+        self.assertEqual(document.text(), before)
+        with self.assertRefused("unknown-session"):
+            call("POST", f"{new}/documents", TEMPLATE)
+
+    def test_a_caller_without_the_token_gets_the_answer_even_after_sending_a_large_template(self):
+        for _ in range(5):
+            with self.assertRefused("unauthorized"):
+                call("POST", f"/v1/sessions/{secrets.token_hex(16)}/documents", bytes(30_000_000), authorization=None)
+
+    def test_reveals_nothing_without_the_token(self):
+        """Ni le logiciel ni sa version, et aucun écho d'une demande que la bibliothèque standard refuse elle-même."""
+        common = {"Content-Type", "Content-Length", "Connection"}
+        status, headers, content = send_raw(b"GET /v1/health HTTP/1.1\r\n\r\n")
+        self.assertEqual((status, set(headers), json.loads(content)), (200, common, {"ready": True}))
+        for request in (
+            b"GET /Dupont HTTP/1.1\r\nConnection: close\r\n\r\n",
+            b"Dupont\r\n\r\n",
+            b"POST /Dupont\r\n\r\n",
+            b"GET /Dupont HTTP/Dupont\r\n\r\n",
+            b"GET /Dupont HTTP/2.0\r\n\r\n",
+            b"GET /Dupont HTTP/1.1\r\n" + b"Dupont: Dupont\r\n" * 101 + b"\r\n",
+        ):
+            with self.subTest(request[:60]):
+                status, headers, content = send_raw(request)
+                self.assertEqual((status, set(headers)), (401, common | {"WWW-Authenticate"}))
+                self.assertEqual(json.loads(content)["error"]["id"], "unauthorized")
+                self.assertNotIn("Dupont", f"{headers}{content}")
+
     def test_closing_leaves_no_file_and_no_process(self):
         def leftovers():
             """Dossiers temporaires et processus du moteur, dans son conteneur."""
@@ -426,6 +500,18 @@ class ApiTest(unittest.TestCase):
         self.assertCountEqual(ports, ["engine ", f"proxy {PROXY}->8080/tcp", ""])
         attempt = "import socket; print(socket.socket().connect_ex(('192.0.2.1', 80)))"
         self.assertEqual(in_engine("python3", "-c", attempt).strip(), "101", "ENETUNREACH attendu")
+
+    def test_the_address_and_the_port_can_be_chosen(self):
+        others = {name: value for name, value in os.environ.items() if name != "COMUTATOR_PORT"}
+        for settings, expected in (
+            ({}, ("127.0.0.1", "9673")),
+            ({"COMUTATOR_ADDRESS": "192.0.2.1", "COMUTATOR_PORT": "8765"}, ("192.0.2.1", "8765")),
+        ):
+            with self.subTest(settings):
+                command = ["docker", "compose", "config", "--format", "json"]
+                config = subprocess.run(command, env={**others, **settings}, capture_output=True, check=True).stdout
+                (port,) = json.loads(config)["services"]["proxy"]["ports"]
+                self.assertEqual((port["host_ip"], port["published"]), expected)
 
     def test_never_returns_an_incomplete_document_when_memory_runs_out(self):
         """Le moteur annonce alors un enregistrement réussi, mais son fichier est vide ou tronqué."""
@@ -479,11 +565,26 @@ class ApiTest(unittest.TestCase):
             time.sleep(0.1)
         self.assertEqual(self.session().open().replace("{{nom}}", "Dupont")["count"], 3)
 
-    def test_does_not_start_without_a_chosen_engine(self):
-        settings = {name: value for name, value in os.environ.items() if name != "COMUTATOR_ENGINE"}
-        start = subprocess.run(["docker", "compose", "up", "--detach"], env=settings, capture_output=True, text=True)
-        self.assertNotEqual(start.returncode, 0)
-        self.assertIn("COMUTATOR_ENGINE=onlyoffice ou COMUTATOR_ENGINE=euro-office", start.stderr)
+    def test_does_not_start_without_a_chosen_engine_or_without_a_token(self):
+        for setting, advice in (
+            ("COMUTATOR_ENGINE", "COMUTATOR_ENGINE=onlyoffice ou COMUTATOR_ENGINE=euro-office"),
+            ("COMUTATOR_TOKEN", "créer un jeton dans le fichier .env, voir README.md"),
+        ):
+            with self.subTest(setting):
+                settings = {name: value for name, value in os.environ.items() if name != setting}
+                command = ["docker", "compose", "up", "--detach"]
+                start = subprocess.run(command, env=settings, capture_output=True, text=True)
+                self.assertNotEqual(start.returncode, 0)
+                self.assertIn(advice, start.stderr)
+
+    def test_the_proxy_refuses_to_start_with_a_weak_token(self):
+        for case, token in {"absent": "", "court": "x" * 31, "espace": "x" * 32 + " ", "accent": "é" * 32}.items():
+            with self.subTest(case):
+                command = ["docker", "compose", "run", "--rm", "--no-deps", "-T", "--env", f"COMUTATOR_TOKEN={token}"]
+                start = subprocess.run([*command, "proxy"], capture_output=True, text=True, timeout=20)
+                self.assertEqual(start.returncode, 1)
+                self.assertIn("COMUTATOR_TOKEN doit compter au moins 32 caractères", start.stderr)
+                self.assertNotRegex(start.stderr, "Traceback|x{31}|é{32}")
 
 
 if __name__ == "__main__":
