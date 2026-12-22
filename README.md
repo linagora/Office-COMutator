@@ -39,6 +39,8 @@ Chaque demande porte l'en-tête `Authorization: Bearer` suivi du jeton. Seul `GE
 
 **Le jeton et les documents circulent en clair**, car le service n'a pas de TLS. N'ouvrir `COMUTATOR_ADDRESS` qu'à un réseau de confiance, jamais à Internet.
 
+Les documents restent en mémoire vive et disparaissent à la fermeture. Si `docker info` affiche `No swap limit support`, Docker ne peut pas empêcher la machine de copier cette mémoire sur le disque : y désactiver le fichier d'échange (swap).
+
 ## Lire le journal
 
 `docker compose logs proxy` affiche une ligne JSON par opération, sans valeur, repère, texte de document, identifiant ni jeton :

@@ -633,6 +633,23 @@ class ApiTest(unittest.TestCase):
                 (port,) = json.loads(config)["services"]["proxy"]["ports"]
                 self.assertEqual((port["host_ip"], port["published"]), expected)
 
+    def test_both_containers_are_locked_down_and_write_nothing_to_disk(self):
+        # Un processus plante après avoir relevé sa limite de copie de la mémoire autant que possible.
+        crash = (
+            "import os; from resource import *; setrlimit(RLIMIT_CORE, getrlimit(RLIMIT_CORE)[1:] * 2); "
+            "os.chdir('/dev/shm'); child = os.fork() or os.abort(); print(os.WCOREDUMP(os.waitpid(child, 0)[1]))"
+        )
+        for service in ("proxy", "engine"):
+            with self.subTest(service):
+                status = run_in(service, "cat", "/proc/1/status")
+                self.assertRegex(status, r"\nUid:(\t10001){4}\nGid:(\t10001){4}\n")
+                self.assertRegex(status, r"\nCapPrm:\t0+\nCapEff:\t0+\nCapBnd:\t0+\nCapAmb:\t0+\nNoNewPrivs:\t1\n")
+                mounts = [line.split() for line in run_in(service, "cat", "/proc/1/mounts").splitlines()]
+                writable = {kind for _, _, kind, options, *_ in mounts if "rw" in options.split(",")}
+                self.assertLessEqual(writable, {"tmpfs", "proc", "devpts", "mqueue"})
+                self.assertEqual(run_in(service, "cat", "/sys/fs/cgroup/memory.swap.max"), "0\n")
+                self.assertEqual(run_in(service, "python3", "-c", crash), "False\n")
+
     def test_never_returns_an_incomplete_document_when_memory_runs_out(self):
         """Le moteur annonce alors un enregistrement réussi, mais son fichier est vide ou tronqué."""
 
