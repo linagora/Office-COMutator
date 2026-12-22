@@ -15,6 +15,7 @@ import time
 import unittest
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import check_documents
@@ -44,9 +45,9 @@ def compose(*arguments, override=None):
     return subprocess.run(command, input=override, capture_output=True, text=True, check=True).stdout
 
 
-def in_engine(*command):
-    """Lance une commande dans le conteneur du moteur, pour observer ce que l'API ne montre pas."""
-    return compose("exec", "-T", "engine", *command)
+def run_in(service, *command):
+    """Lance une commande dans un conteneur, pour observer ce que l'API ne montre pas."""
+    return compose("exec", "-T", service, *command)
 
 
 PROXY = compose("port", "proxy", "8080").strip()
@@ -77,6 +78,16 @@ def call(method, path, content=b"", headers={}, authorization=f"Bearer {TOKEN}")
     if response.status != 200:
         raise Refused(response.status, answer["error"])
     return answer
+
+
+def read_log(service, skipped=0, minimum=0):
+    """Lignes écrites par un conteneur, sans les premières. Docker les recueille avec un léger retard."""
+    for _ in range(50):
+        lines = compose("logs", "--no-log-prefix", service).splitlines()[skipped:]
+        if len(lines) >= minimum:
+            break
+        time.sleep(0.1)
+    return [json.loads(line) for line in lines]
 
 
 def send_raw(request):
@@ -197,6 +208,10 @@ class ApiTest(unittest.TestCase):
         self.assertIn(mention, error["message"])
         self.assertNotRegex(error["message"], "{{|Dupont", "le message contient un repère ou une valeur")
 
+    def assertNothingSensitiveInLogs(self, words=("Dupont",)):
+        """Ni valeur, ni repère, ni identifiant, ni jeton."""
+        self.assertNotRegex(compose("logs"), "|".join([*words, "{{", "[0-9a-f]{32}"]))
+
     def test_fills_the_template_for_each_patient(self):
         with open(FIXTURES / "patients.csv", encoding="utf-8", newline="") as file:
             patients = list(csv.DictReader(file))
@@ -304,6 +319,7 @@ class ApiTest(unittest.TestCase):
             with self.subTest(case), self.assertRefused("corrupted-template"):
                 session.open(template)
         self.assertEqual(session.open().replace("{{nom}}", "Dupont")["count"], 3)
+        self.assertNothingSensitiveInLogs()
 
     def test_a_document_only_works_in_its_session_until_it_is_closed(self):
         session, other = Session(), self.session()
@@ -475,11 +491,115 @@ class ApiTest(unittest.TestCase):
                 self.assertEqual((status, set(headers)), (401, common | {"WWW-Authenticate"}))
                 self.assertEqual(json.loads(content)["error"]["id"], "unauthorized")
                 self.assertNotIn("Dupont", f"{headers}{content}")
+        self.assertNothingSensitiveInLogs()
+
+    def test_logs_each_operation_without_any_sensitive_data(self):
+        skipped = len(read_log("proxy"))
+        started = time.monotonic()
+        call("GET", "/v1/health")
+        session = Session()
+        call("PUT", session.path, {"application": "word"})
+        other = Session()
+        document = session.open()
+        session.open(HARD_CASES)
+        document.replace("{{nom}}", "Dupont")
+        document.replace("{{absent}}", "Martin")
+        docx = document.save()
+        with self.assertRefused("not-compared"):
+            document.replace("{{prenom}}", "Marie", Wrap=1)
+        with self.assertRefused("not-compared"):
+            call("POST", f"{document.path}/Durand", {"Durand": "Durand"})
+        with self.assertRefused("corrupted-template"):
+            session.open(b"Bonjour")
+        with self.assertRefused("invalid-request"):
+            call("PUT", "/v1/sessions/Durand", {"application": "word"})
+        with self.assertRefused("unauthorized"):
+            wrong = f"Bearer {secrets.token_hex(32)}"
+            call("POST", f"{document.path}/replace", {"FindText": "Durand"}, authorization=wrong)
+        document.close()
+        with self.assertRefused("unknown-document"):
+            document.save()
+        session.quit()
+        with self.assertRefused("unknown-session"):
+            session.open()
+        other.quit()
+        elapsed = time.monotonic() - started
+
+        keys = ("operation", "session", "document", "bytes", "count", "result")
+        expected = [
+            ("create", 1, None, None, None, "ok"),
+            ("create", 1, None, None, None, "ok"),
+            ("create", 2, None, None, None, "ok"),
+            ("open", 1, 1, len(TEMPLATE), None, "ok"),
+            ("open", 1, 2, len(HARD_CASES), None, "ok"),
+            ("replace", 1, 1, None, 3, "ok"),
+            ("replace", 1, 1, None, 0, "ok"),
+            ("save", 1, 1, len(docx), None, "ok"),
+            ("replace", 1, 1, None, None, "not-compared"),
+            (None, None, None, None, None, "not-compared"),
+            ("open", 1, None, len(b"Bonjour"), None, "corrupted-template"),
+            ("create", None, None, None, None, "invalid-request"),
+            (None, None, None, None, None, "unauthorized"),
+            ("close", 1, 1, None, None, "ok"),
+            ("save", 1, None, None, None, "unknown-document"),
+            ("quit", 1, None, None, None, "ok"),
+            ("open", None, None, len(TEMPLATE), None, "unknown-session"),
+            ("quit", 2, None, None, None, "ok"),
+        ]
+        lines = read_log("proxy", skipped, len(expected))
+        times = [datetime.fromisoformat(line.pop("time")) for line in lines]
+        self.assertEqual(times, sorted(times))
+        self.assertEqual({moment.utcoffset() for moment in times}, {timedelta(0)})
+        durations = [line.pop("seconds") for line in lines]
+        self.assertGreater(durations[3], 0, "ouverture du document")
+        self.assertLess(sum(durations), elapsed)
+        first = lines[0]["session"]
+        for line in lines:
+            if "session" in line:
+                line["session"] -= first - 1
+        self.assertEqual(
+            lines, [{key: value for key, value in zip(keys, line) if value is not None} for line in expected]
+        )
+
+        words = re.findall(r"\w{4,}", " ".join(line for part in texts(io.BytesIO(docx)).values() for line in part))
+        self.assertIn("Dupont", words)
+        # « document » est aussi une clé du journal.
+        self.assertNothingSensitiveInLogs({*words, "Martin", "Marie", "Durand", "Bonjour"} - {"document"})
+
+    def test_logs_where_an_unexpected_error_happened_but_not_its_message(self):
+        """La trace habituelle de Python donne aussi le message, qui peut citer une demande ou un document."""
+        for service, program, connect, request, leave, error in (
+            # Un appelant coupe la connexion avant d'avoir tout envoyé.
+            (
+                "proxy",
+                "/opt/proxy/proxy.py",
+                "s = socket.create_connection(('127.0.0.1', 8080))",
+                b"POST /Dupont HTTP/1.1\r\nContent-Length: 9\r\n\r\n",
+                "s.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack('ii', 1, 0)); s.close()",
+                "ConnectionResetError",
+            ),
+            # Une demande que le proxy n'envoie jamais.
+            (
+                "engine",
+                "/opt/adapter/engine_adapter.py",
+                "s = socket.socket(socket.AF_UNIX); s.connect('/run/comutator/engine.sock')",
+                b"POST /Dupont HTTP/1.1\r\nContent-Length: Dupont\r\n\r\n",
+                "s.recv(1)",
+                "ValueError",
+            ),
+        ):
+            with self.subTest(service):
+                skipped = len(read_log(service))
+                run_in(service, "python3", "-c", f"import socket, struct; {connect}; s.sendall({request}); {leave}")
+                (line,) = read_log(service, skipped, 1)
+                self.assertEqual((set(line), line["error"]), ({"time", "error", "at"}, error))
+                self.assertRegex(" ".join(line["at"]), rf"^(/[\w./]+:\d+ )+{program}:\d+( /[\w./]+:\d+)*$")
 
     def test_closing_leaves_no_file_and_no_process(self):
         def leftovers():
             """Dossiers temporaires et processus du moteur, dans son conteneur."""
-            return in_engine("sh", "-c", "ls -A /tmp; cat /proc/[0-9]*/comm | grep -E 'docbuilder|x2t' || true").split()
+            command = "ls -A /tmp; cat /proc/[0-9]*/comm | grep -E 'docbuilder|x2t' || true"
+            return run_in("engine", "sh", "-c", command).split()
 
         self.assertEqual(leftovers(), [])
         session = Session()
@@ -499,7 +619,7 @@ class ApiTest(unittest.TestCase):
         ports = compose("ps", "--format", "{{.Service}} {{.Ports}}").split("\n")
         self.assertCountEqual(ports, ["engine ", f"proxy {PROXY}->8080/tcp", ""])
         attempt = "import socket; print(socket.socket().connect_ex(('192.0.2.1', 80)))"
-        self.assertEqual(in_engine("python3", "-c", attempt).strip(), "101", "ENETUNREACH attendu")
+        self.assertEqual(run_in("engine", "python3", "-c", attempt).strip(), "101", "ENETUNREACH attendu")
 
     def test_the_address_and_the_port_can_be_chosen(self):
         others = {name: value for name, value in os.environ.items() if name != "COMUTATOR_PORT"}
@@ -518,10 +638,11 @@ class ApiTest(unittest.TestCase):
 
         def fill(free):
             """Remplit la mémoire temporaire du moteur, sauf quelques Ko."""
-            in_engine("sh", "-c", f"head -c {free}k /dev/zero > /tmp/free; cat /dev/zero > /tmp/full; rm /tmp/free")
+            command = f"head -c {free}k /dev/zero > /tmp/free; cat /dev/zero > /tmp/full; rm /tmp/free"
+            run_in("engine", "sh", "-c", command)
 
         def leftovers():
-            return in_engine("sh", "-c", "rm /tmp/full; ls -A /tmp")
+            return run_in("engine", "sh", "-c", "rm /tmp/full; ls -A /tmp")
 
         small = "services: {engine: {tmpfs: !override [/tmp:size=24m]}}"
         compose("-f", os.environ["COMPOSE_FILE"], "-f", "-", "up", "--wait", "engine", override=small)
@@ -545,16 +666,20 @@ class ApiTest(unittest.TestCase):
                 outcomes.append(refused.error["id"])
             self.assertEqual(leftovers(), "")
         self.assertEqual(set(outcomes), {"engine-failure", 3}, outcomes)
+        self.assertNothingSensitiveInLogs()
 
     def test_tells_whether_the_service_is_ready(self):
         self.assertEqual(compose("ps", "--format", "{{.Health}}", "proxy"), "healthy\n")
         self.assertEqual(call("GET", "/v1/health"), {"ready": True})
         session = Session()
         session.open()
+        skipped = len(read_log("proxy"))
         compose("stop", "engine")
         try:
             with self.assertRefused("engine-failure"):
                 call("GET", "/v1/health")
+            failure = read_log("proxy", skipped, 1)[0]
+            self.assertEqual((failure["operation"], failure["result"]), ("health", "engine-failure"))
             session.quit()
         finally:
             compose("start", "engine")

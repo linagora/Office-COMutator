@@ -5,6 +5,7 @@ aucune règle de Word. Son conteneur n'a pas de réseau : il écoute en HTTP sur
 """
 
 import contextlib
+import datetime
 import io
 import json
 import os
@@ -12,8 +13,10 @@ import secrets
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import threading
+import traceback
 import zipfile
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
@@ -211,11 +214,22 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(content)
 
     def log_message(self, *arguments):
-        """Aucun journal : le chemin contient l'identifiant du document."""
+        """N'écrit rien : la bibliothèque standard citerait le chemin, donc l'identifiant du document."""
 
 
 class Server(ThreadingMixIn, UnixStreamServer):
     daemon_threads = True
+
+    def handle_error(self, *arguments):
+        """Note le type et l'endroit d'une erreur imprévue, sans son message, qui peut citer un document."""
+        error = sys.exception()
+        frames = traceback.extract_tb(error.__traceback__)
+        entry = {
+            "time": datetime.datetime.now(datetime.UTC).isoformat(timespec="milliseconds"),
+            "error": type(error).__name__,
+            "at": [f"{frame.filename}:{frame.lineno}" for frame in frames],
+        }
+        print(json.dumps(entry), flush=True)
 
 
 if __name__ == "__main__":
