@@ -39,7 +39,10 @@ Le script lance l'application cliente avec Word, produit les documents de réfé
 | `engine-adapter/` | Pilote `docbuilder` ; un seul adaptateur pour les deux moteurs |
 | `fixtures/` | Modèles et patients **fictifs**, recréés par `scripts/make_fixtures.py` |
 | `tests/` | Tests du moteur, contrôle des documents, journal des appels COM et sondage de Word |
+| `docs/` | Constats, matrice de compatibilité, préparation de Windows et décisions de conception (`docs/adr/`) |
 | `artifacts/` | Documents produits, ignorés par Git |
+
+Vocabulaire du projet : [GLOSSARY.md](GLOSSARY.md).
 
 Ne jamais ajouter de vraies données de patients ni de secrets à ce dépôt.
 

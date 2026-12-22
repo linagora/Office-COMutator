@@ -1,0 +1,50 @@
+# Office-COMutator
+
+Faire produire des documents par un moteur libre à des logiciels Windows écrits pour piloter Word, sans les modifier.
+
+## Langage
+
+### Côté Windows
+
+**Application cliente** :
+Le logiciel Windows qui croit piloter Word et qu'on ne modifie jamais.
+_Éviter_ : client, application métier
+
+**Adaptateur COM** :
+Le composant Windows qui prend la place de Word auprès de l'application cliente.
+_Éviter_ : adaptateur (seul), faux Word, shim
+
+**Session** :
+Une instance de Word telle que la voit l'application cliente, de son démarrage à sa fermeture.
+_Éviter_ : instance, connexion
+
+### Côté serveur
+
+**Proxy** :
+Le service qui applique les règles de Word et fait exécuter le travail par le moteur.
+_Éviter_ : serveur, API
+
+**Moteur** :
+Le logiciel libre qui lit, modifie et écrit les documents : ONLYOFFICE ou Euro-Office.
+_Éviter_ : Document Server, backend
+
+**Adaptateur moteur** :
+Le composant qui pilote le moteur pour le proxy, de la même façon pour les deux moteurs.
+_Éviter_ : adaptateur (seul)
+
+### Documents
+
+**Modèle** :
+Le document que l'application cliente ouvre pour le remplir.
+_Éviter_ : template, gabarit
+
+**Repère** :
+Un texte à remplacer dans un modèle, comme `{{nom}}`.
+_Éviter_ : champ, balise, placeholder
+
+**Champ** :
+Un élément que Word calcule lui-même : date, numéro de page, publipostage. Ce n'est jamais un repère.
+
+**Référence** :
+Ce que le vrai Word produit pour la même demande, et à quoi tout résultat est comparé.
+_Éviter_ : oracle, attendu
