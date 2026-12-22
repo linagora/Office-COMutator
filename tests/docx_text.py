@@ -5,6 +5,7 @@ import zipfile
 from xml.etree import ElementTree
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+MARKS = {W + "tab": "\t", W + "br": "\v"}
 
 
 def parse(path):
@@ -25,7 +26,9 @@ def paragraph_text(paragraph):
     for child in paragraph:
         if child.tag == W + "t":
             text += child.text or ""
-        elif child.tag != W + "p":
+        elif child.tag in MARKS:
+            text += MARKS[child.tag]
+        elif child.tag not in (W + "p", W + "pPr"):
             text += paragraph_text(child)
     return text
 

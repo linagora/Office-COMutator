@@ -1,6 +1,9 @@
-# Même adaptateur pour ONLYOFFICE Docs Community et Euro-Office : seule l'image du moteur change.
-ARG ENGINE_IMAGE
-FROM ${ENGINE_IMAGE} AS engine
+# Versions figées des deux moteurs, avec le même adaptateur moteur. Seul le moteur choisi est téléchargé.
+ARG ENGINE
+FROM onlyoffice/documentserver:10.0.0.1@sha256:ca17889f10b11141cc6441836aebdd2835cf3e1b49681b2fd6e155c94b7850b3 AS engine-onlyoffice
+FROM ghcr.io/euro-office/documentserver:v9.3.10@sha256:cf72abbbd8a1b2ab0516eb5f5a486c826debe763e1b73cf287d332443d03e486 AS engine-euro-office
+# Échec sur cette ligne : COMUTATOR_ENGINE doit valoir onlyoffice ou euro-office.
+FROM engine-${ENGINE} AS engine
 # « All rights reserved », sans licence libre déclarée.
 RUN rm /var/www/*/documentserver/core-fonts/ASC.ttf
 
@@ -24,6 +27,6 @@ RUN printf '%s\n' 'builder.OpenFile("/opt/engine/new.docx", "");' \
     && test -s /tmp/init.docx \
     && rm /tmp/init.*
 
-COPY docbuilder_engine.py phase0.py /opt/adapter/
+COPY engine_adapter.py document.js /opt/adapter/
 USER 10001:10001
-ENTRYPOINT ["python3", "-B", "/opt/adapter/phase0.py"]
+ENTRYPOINT ["python3", "-B", "/opt/adapter/engine_adapter.py"]

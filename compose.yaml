@@ -1,0 +1,45 @@
+# Service complet : docker compose up --build --wait. Réglages dans le fichier .env, voir README.md.
+name: office-comutator
+
+# Lecture seule, sans privilège. Le compte 10001 est celui des deux images.
+x-sandbox: &sandbox
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges]
+  init: true
+  volumes: [socket:/run/comutator]
+
+services:
+  proxy:
+    <<: *sandbox
+    build: proxy
+    ports: ["${COMUTATOR_ADDRESS:-127.0.0.1}:${COMUTATOR_PORT:-9673}:8080"]
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - |
+          import http.client
+          service = http.client.HTTPConnection("127.0.0.1", 8080)
+          service.request("GET", "/v1/health")
+          response = service.getresponse()
+          response.read()
+          exit(response.status != 200)
+      start_period: 30s
+      start_interval: 500ms
+      interval: 10s
+
+  engine:
+    <<: *sandbox
+    build:
+      context: engine-adapter
+      args:
+        ENGINE: "${COMUTATOR_ENGINE:?choisir le moteur avec COMUTATOR_ENGINE=onlyoffice ou COMUTATOR_ENGINE=euro-office}"
+    network_mode: none
+    tmpfs: /tmp
+
+volumes:
+  # Le socket Unix qui relie les deux conteneurs, en mémoire.
+  socket:
+    driver_opts: {type: tmpfs, device: tmpfs, o: "uid=10001,gid=10001,mode=0700"}

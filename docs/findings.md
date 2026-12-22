@@ -28,7 +28,7 @@ Mesures en arm64 sur un M4 Pro, les deux moteurs tournant en même temps. Les im
 
 ## Moteur retenu
 
-`docbuilder`, l'outil en ligne de commande livré dans les deux images. Il ouvre un DOCX, exécute un script de recherche et remplacement, enregistre, puis s'arrête. Ni serveur, ni réseau, ni navigateur.
+`docbuilder`, l'outil en ligne de commande livré dans les deux images. Ni serveur, ni réseau, ni navigateur. Il est fait pour exécuter un script puis s'arrêter, mais le service le garde allumé tant que le document est ouvert ([ADR 0002](adr/0002-un-moteur-allume-par-document.md)).
 
 Écartés :
 
@@ -47,14 +47,17 @@ Mesures en arm64 sur un M4 Pro, les deux moteurs tournant en même temps. Les im
 ## Sécurité
 
 - Cinq failles d'ONLYOFFICE Docs ont été publiées par Rapid7 et corrigées en 10.0. Euro-Office 9.3.10 corrige des points proches, mais le ticket [DocumentServer#646](https://github.com/Euro-Office/DocumentServer/issues/646), qui en demande le suivi, reste ouvert.
-- Elles passent par le serveur web ou par un script `docbuilder` fourni par l'attaquant. Notre image ne contient pas ce serveur, et le script est écrit par l'adaptateur : les valeurs y sont des chaînes échappées, jamais du code (testé).
+- Elles passent par le serveur web ou par un script `docbuilder` fourni par l'attaquant. Notre image ne contient pas ce serveur, et le script est écrit par l'adaptateur moteur : les valeurs lui arrivent en JSON, jamais comme du code (testé).
 - Risque restant : un DOCX piégé lu par le moteur natif. Le conteneur tourne donc sans réseau, sans privilège et en lecture seule.
 
 ## Limites constatées
 
 - Le moteur réécrit tout le DOCX : identifiants de styles renommés, parties ajoutées. Texte, gras, titre et tableau sont conservés, mais le fichier n'est pas identique au modèle.
-- Le remplacement couvre aussi en-têtes, pieds de page, notes et zones de texte, alors que `Document.Content.Find` de Word s'arrête au corps du document.
-- `SearchAndReplace` interprète certains codes : `^p` dans une valeur disparaît sans erreur et `^^` devient `^`. Un retour chariot disparaît aussi.
+- **Les deux moteurs ouvrent sans erreur un DOCX abîmé** et donnent un document vide ou incomplet : corps tronqué ou absent, en-tête, pied de page ou notes manquants. L'adaptateur moteur vérifie donc que chaque partie du modèle est lisible et que le texte auquel le corps renvoie est présent. Sinon, il refuse le modèle.
+- **Les deux moteurs annoncent un enregistrement réussi quand la mémoire temporaire est pleine**, avec un fichier vide ou tronqué. L'adaptateur moteur vérifie donc aussi chaque document avant de le rendre, et répond par une erreur de panne s'il est abîmé. Ouvrir un modèle dans ces conditions échoue ou réussit entièrement (testé de 0 à 900 Ko libres).
+- `SearchAndReplace` couvre aussi en-têtes, pieds de page, notes et zones de texte, alors que `Document.Content.Find` de Word s'arrête au corps du document. L'adaptateur moteur choisit donc lui-même les occurrences à remplacer.
+- `EnterText`, qui saisit un texte à un endroit précis, altère les apostrophes et les espaces. Il ne sert qu'à poser un marqueur, que `SearchAndReplace` remplace ensuite par la valeur exacte.
+- `SearchAndReplace` interprète certains codes : `^p` dans une valeur disparaît sans erreur et `^^` devient `^`. Un retour chariot disparaît aussi. Le proxy refuse ces valeurs tant que les règles de Word ne sont pas écrites.
 - Un saut de ligne dans une valeur reste un caractère brut, sans nouvelle ligne dans le document.
 - `SearchAndReplace` renvoie toujours `true`. Le nombre d'occurrences vient donc d'un appel à `Search`.
 - `CreateFile` échoue avec Euro-Office ([DocumentServer#709](https://github.com/Euro-Office/DocumentServer/issues/709)). `OpenFile` suffit à notre usage.
@@ -72,6 +75,7 @@ Mesures en arm64 sur un M4 Pro, les deux moteurs tournant en même temps. Les im
 
 ## Points ouverts
 
-- **Phase 2** : limiter le remplacement au corps du document et traiter les codes `^`, comme Word. La conception est décidée dans [adr/](adr/).
+- **Phase 2** : traiter les codes `^` comme Word, puis les autres tickets de la [spec](https://github.com/linagora/Office-COMutator/issues/3).
+- **Phase 2** : relever dans la VM si Word refuse lui aussi un modèle dont une partie manque, et s'il compte un emoji pour un ou deux caractères dans la limite de 255.
 - **Phase 3** : la connexion de la VM vers le Mac n'est pas testée.
 - **Phase 3** : écrire le serveur COM avec le `csc.exe` de Windows éviterait toute dépendance. Non testé.

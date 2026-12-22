@@ -1,0 +1,489 @@
+"""Tests du service par l'API du proxy, avec le vrai moteur. Ils se lancent avec scripts/test.sh."""
+
+import contextlib
+import csv
+import http.client
+import io
+import json
+import os
+import re
+import secrets
+import subprocess
+import tempfile
+import time
+import unittest
+import zipfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import check_documents
+from docx_text import texts
+
+FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
+TEMPLATE = (FIXTURES / "template.docx").read_bytes()
+HARD_CASES = (FIXTURES / "template-limites.docx").read_bytes()
+# Nom que le moteur choisi inscrit dans les propriétés de chaque document.
+PRODUCER = {"onlyoffice": b">ONLYOFFICE/", "euro-office": b">Euro Office/"}[os.environ["COMUTATOR_ENGINE"]]
+
+# Statut HTTP et code transmis à l'application cliente, d'après la spec.
+ERRORS = {
+    "invalid-request": (400, "0x80070057"),
+    "unknown-session": (404, "0x800706BA"),
+    "unknown-document": (404, "0x80010108"),
+    "corrupted-template": (422, "0x800A1401"),
+    "not-compared": (501, "0x80004001"),
+    "engine-failure": (502, "0x80004005"),
+}
+
+
+def compose(*arguments, override=None):
+    command = ["docker", "compose", *arguments]
+    return subprocess.run(command, input=override, capture_output=True, text=True, check=True).stdout
+
+
+def in_engine(*command):
+    """Lance une commande dans le conteneur du moteur, pour observer ce que l'API ne montre pas."""
+    return compose("exec", "-T", "engine", *command)
+
+
+PROXY = compose("port", "proxy", "8080").strip()
+
+
+class Refused(Exception):
+    """Une erreur rendue par l'API : son statut HTTP et son contenu."""
+
+    def __init__(self, status, error):
+        super().__init__(f"{status} {error}")
+        self.status = status
+        self.error = error
+
+
+def call(method, path, content=b"", headers={}):
+    """Envoie une demande au proxy. `content` part tel quel s'il est brut, en JSON sinon."""
+    connection = http.client.HTTPConnection(PROXY, timeout=20)
+    try:
+        connection.request(method, path, content if isinstance(content, bytes) else json.dumps(content), headers)
+        response = connection.getresponse()
+        answer = response.read()
+    finally:
+        connection.close()
+    if response.getheader("Content-Type") == "application/json":
+        answer = json.loads(answer)
+    if response.status != 200:
+        raise Refused(response.status, answer["error"])
+    return answer
+
+
+def damaged(docx, name, change=lambda content: None):
+    """Récrit un DOCX en changeant une partie. Sans changement donné, la partie est retirée."""
+    output = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(docx)) as source, zipfile.ZipFile(output, "w") as target:
+        for part in source.namelist():
+            content = change(source.read(part)) if part == name else source.read(part)
+            if content is not None:
+                target.writestr(part, content)
+    return output.getvalue()
+
+
+def corrupted_bytes(docx):
+    """Quelques octets compressés du corps, et leur version abîmée."""
+    with zipfile.ZipFile(io.BytesIO(docx)) as archive:
+        part = archive.getinfo("word/document.xml")
+    middle = part.header_offset + 30 + len(part.filename) + part.compress_size // 2
+    original = docx[middle : middle + 8]
+    return original, bytes(byte ^ 0xFF for byte in original)
+
+
+def workbook():
+    """Un classeur minimal : une archive valide, mais pas un document Word."""
+    relations = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    package = "http://schemas.openxmlformats.org/package/2006"
+    kind = "application/vnd.openxmlformats-officedocument.spreadsheetml"
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w") as target:
+        for name, content in {
+            "[Content_Types].xml": f'<Types xmlns="{package}/content-types">'
+            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+            f'<Override PartName="/xl/workbook.xml" ContentType="{kind}.sheet.main+xml"/>'
+            f'<Override PartName="/xl/sheet1.xml" ContentType="{kind}.worksheet+xml"/></Types>',
+            "_rels/.rels": f'<Relationships xmlns="{package}/relationships">'
+            f'<Relationship Id="r1" Type="{relations}/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+            "xl/_rels/workbook.xml.rels": f'<Relationships xmlns="{package}/relationships">'
+            f'<Relationship Id="r1" Type="{relations}/worksheet" Target="sheet1.xml"/></Relationships>',
+            "xl/workbook.xml": f'<workbook xmlns="{main}" xmlns:r="{relations}">'
+            '<sheets><sheet name="A" sheetId="1" r:id="r1"/></sheets></workbook>',
+            "xl/sheet1.xml": f'<worksheet xmlns="{main}"><sheetData/></worksheet>',
+        }.items():
+            target.writestr(name, content)
+    return output.getvalue()
+
+
+class Session:
+    """Une session, telle que l'ouvrira l'adaptateur COM."""
+
+    def __init__(self):
+        self.path = f"/v1/sessions/{secrets.token_hex(16)}"
+        call("PUT", self.path, {"application": "word"})
+
+    def open(self, template=TEMPLATE):
+        return Document(f"{self.path}/documents/{call('POST', f'{self.path}/documents', template)['document']}")
+
+    def quit(self, **arguments):
+        return call("POST", f"{self.path}/quit", {"SaveChanges": 0, **arguments})
+
+
+class Document:
+    """Un document ouvert dans une session."""
+
+    def __init__(self, path):
+        self.path = path
+
+    def replace(self, find, value, **arguments):
+        compared = {
+            "FindText": find,
+            "MatchCase": True,
+            "MatchWholeWord": False,
+            "MatchWildcards": False,
+            "MatchSoundsLike": False,
+            "MatchAllWordForms": False,
+            "Forward": True,
+            "Wrap": 0,
+            "Format": False,
+            "ReplaceWith": value,
+            "Replace": 2,
+        }
+        return call("POST", f"{self.path}/replace", {**compared, **arguments})
+
+    def save(self, **arguments):
+        return call("POST", f"{self.path}/save", {"method": "SaveAs2", "FileFormat": 12, **arguments})
+
+    def text(self):
+        """Texte du document enregistré, un paragraphe par ligne, en-têtes, pieds et notes compris."""
+        return "\n".join(line for lines in texts(io.BytesIO(self.save())).values() for line in lines)
+
+    def close(self, **arguments):
+        return call("POST", f"{self.path}/close", {"SaveChanges": 0, **arguments})
+
+
+class ApiTest(unittest.TestCase):
+    def session(self):
+        session = Session()
+        self.addCleanup(session.quit)
+        return session
+
+    @contextlib.contextmanager
+    def assertRefused(self, name, mention="."):
+        """Vérifie l'erreur rendue et ce que son message mentionne."""
+        with self.assertRaises(Refused) as caught:
+            yield
+        error = caught.exception.error
+        self.assertEqual((error["id"], caught.exception.status, error["code"]), (name, *ERRORS[name]))
+        self.assertIn(mention, error["message"])
+        self.assertNotRegex(error["message"], "{{|Dupont", "le message contient un repère ou une valeur")
+
+    def test_fills_the_template_for_each_patient(self):
+        with open(FIXTURES / "patients.csv", encoding="utf-8", newline="") as file:
+            patients = list(csv.DictReader(file))
+        with tempfile.TemporaryDirectory() as folder:
+            session = Session()
+            for patient in patients:
+                document = session.open()
+                for name, value in patient.items():
+                    document.replace("{{%s}}" % name, value)
+                content = document.save()
+                with zipfile.ZipFile(io.BytesIO(content)) as docx:
+                    self.assertIn(PRODUCER, docx.read("docProps/app.xml"))
+                Path(folder, f"{patient['nom']}_{patient['prenom']}.docx").write_bytes(content)
+                document.close()
+            session.quit()
+            check_documents.main(folder, with_pdf=False)
+
+    def test_counts_occurrences_and_accepts_a_missing_placeholder(self):
+        document = self.session().open()
+        self.assertEqual(document.replace("{{nom}}", "Dupont"), {"found": True, "count": 3})
+        self.assertEqual(document.replace("{{absent}}", "x"), {"found": False, "count": 0})
+        self.assertEqual(document.text().count("Dupont"), 3)
+
+    def test_replacements_apply_in_order(self):
+        document = self.session().open()
+        self.assertEqual(document.replace("{{nom}}", "{{prenom}}")["count"], 3)
+        self.assertEqual(document.replace("{{prenom}}", "Marie")["count"], 6)
+        self.assertIn("Nous avons reçu Marie Marie en consultation.", document.text())
+
+    def test_empty_value_removes_the_placeholder(self):
+        document = self.session().open()
+        document.replace("{{nom}}", "")
+        self.assertIn("Nous avons reçu {{prenom}}  en consultation.", document.text())
+        self.assertNotIn("{{nom}}", document.text())
+
+    def test_values_are_inserted_exactly_and_never_interpreted(self):
+        for value in (
+            'É"\'\\ <b>&amp; $& \U0001f600 "}]; Api.Inexistant(); //\nbuilder.CloseFile();',
+            "D'Angelo  a dit : « l'été »",
+            "{{nom}} $1 \\1 {{prenom}}",
+            "tabulation\tpuis saut de ligne de Word\v.",
+        ):
+            with self.subTest(value):
+                document = self.session().open()
+                self.assertEqual(document.replace("{{nom}}", value)["count"], 3)
+                self.assertEqual(document.text().count(value), 3)
+
+    def test_keeps_filling_the_document_after_saving_it(self):
+        document = self.session().open()
+        document.replace("{{prenom}}", "Marie")
+        self.assertIn("Nous avons reçu Marie {{nom}} en consultation.", document.text())
+        document.replace("{{nom}}", "Dupont")
+        self.assertIn("Nous avons reçu Marie Dupont en consultation.", document.text())
+
+    def test_replaces_in_the_body_only_like_word(self):
+        document = self.session().open(HARD_CASES)
+        self.assertEqual(document.replace("{{nom}}", "Dupont")["count"], 6)
+        self.assertEqual(
+            {line for line in document.text().split("\n") if line.startswith("CAS-")},
+            {
+                "CAS-SIMPLE Dupont",
+                "CAS-RUNS Dupont",
+                "CAS-TABLEAU-IMBRIQUE Dupont",
+                "CAS-CONTROLE Dupont",
+                "CAS-REVISION Dupont",
+                "CAS-SUPPRESSION Dupont fin",
+                "CAS-COUPE {{nom}}",
+                "CAS-CASSE {{NOM}}",
+                "CAS-ZONE-TEXTE {{nom}}",
+                "CAS-NOTE {{nom}}",
+                "CAS-ENTETE {{nom}}",
+                "CAS-PIED {{nom}}",
+            },
+        )
+
+    def test_keeps_the_engine_running_between_replacements(self):
+        document = self.session().open()
+        for number in range(10):
+            started = time.monotonic()
+            document.replace("{{nom}}", f"{number} {{{{nom}}}}")
+            self.assertLess(time.monotonic() - started, 0.2)
+        self.assertIn("{{prenom}} 0 1 2 3 4 5 6 7 8 9 {{nom}}", document.text())
+
+    def test_refuses_a_damaged_template_instead_of_losing_text(self):
+        """Les deux moteurs ouvrent sans erreur la plupart de ces modèles, avec un document vide ou incomplet."""
+        session = self.session()
+        for case, template in {
+            "vide": b"",
+            "pas un DOCX": b"pas un zip",
+            "fichier tronqué": TEMPLATE[: len(TEMPLATE) // 2],
+            "types absents": damaged(TEMPLATE, "[Content_Types].xml"),
+            "classeur": workbook(),
+            "corps absent": damaged(TEMPLATE, "word/document.xml"),
+            "corps tronqué": damaged(TEMPLATE, "word/document.xml", lambda part: part[: len(part) // 2]),
+            "styles tronqués": damaged(TEMPLATE, "word/styles.xml", lambda part: part[: len(part) // 2]),
+            "octets abîmés": TEMPLATE.replace(*corrupted_bytes(TEMPLATE)),
+            "en-tête absent": damaged(HARD_CASES, "word/header1.xml"),
+            "pied de page absent": damaged(HARD_CASES, "word/footer1.xml"),
+            "notes de bas de page absentes": damaged(HARD_CASES, "word/footnotes1.xml"),
+            "notes de fin absentes": damaged(
+                HARD_CASES, "word/document.xml", lambda part: part.replace(b"footnoteReference", b"endnoteReference")
+            ),
+            "relations absentes": damaged(HARD_CASES, "word/_rels/document.xml.rels"),
+        }.items():
+            with self.subTest(case), self.assertRefused("corrupted-template"):
+                session.open(template)
+        self.assertEqual(session.open().replace("{{nom}}", "Dupont")["count"], 3)
+
+    def test_a_document_only_works_in_its_session_until_it_is_closed(self):
+        session, other = Session(), self.session()
+        document = session.open()
+        stolen = Document(document.path.replace(session.path, other.path))
+        for operation in (lambda: stolen.replace("{{nom}}", "x"), stolen.save, stolen.close):
+            with self.assertRefused("unknown-document"):
+                operation()
+        self.assertEqual(document.replace("{{nom}}", "Dupont")["count"], 3)
+
+        document.close()
+        for operation in (lambda: document.replace("{{nom}}", "x"), document.save, document.close):
+            with self.assertRefused("unknown-document"):
+                operation()
+
+        session.quit()
+        for operation in (session.open, document.save, session.quit):
+            with self.assertRefused("unknown-session"):
+                operation()
+
+    def test_simultaneous_sessions_and_documents_do_not_mix(self):
+        def fill(name):
+            session = Session()
+            documents = {f"{name}{number}": session.open() for number in range(2)}
+            for placeholder in ("{{prenom}}", "{{nom}}", "{{telephone}}"):
+                for value, document in documents.items():
+                    document.replace(placeholder, value)
+            filled = {value: document.text() for value, document in documents.items()}
+            session.quit()
+            return filled
+
+        with ThreadPoolExecutor() as pool:
+            for filled in pool.map(fill, ("S1-", "S2-", "S3-", "S4-")):
+                for value, text in filled.items():
+                    self.assertNotIn("{{", text)
+                    self.assertEqual(set(re.findall(r"S\d-\d", text)), {value})
+
+    def test_a_session_handles_one_request_at_a_time(self):
+        document = self.session().open()
+        with ThreadPoolExecutor(8) as pool:
+            answers = list(pool.map(lambda number: document.replace("{{nom}}", f"<{number}>{{{{nom}}}}"), range(20)))
+        self.assertEqual([answer["count"] for answer in answers], [3] * 20)
+        applied = re.search(r"Nous avons reçu {{prenom}} (.*){{nom}}", document.text())[1]
+        self.assertEqual(sorted(map(int, re.findall(r"<(\d+)>", applied))), list(range(20)))
+
+    def test_refuses_what_was_never_compared_to_word_and_changes_nothing(self):
+        session = self.session()
+        document = session.open()
+        before = document.text()
+        for argument, value in (
+            ("MatchCase", False),
+            ("MatchWholeWord", True),
+            ("MatchWildcards", True),
+            ("MatchSoundsLike", True),
+            ("MatchAllWordForms", True),
+            ("Forward", False),
+            ("Wrap", 1),
+            ("Format", True),
+            ("Replace", 1),
+            ("Replace", None),
+            ("MatchPrefix", True),
+            ("FindText", ""),
+            ("FindText", "^p"),
+            ("FindText", "deux\tmots"),
+            ("FindText", "deux\vlignes"),
+            ("FindText", None),
+            ("ReplaceWith", "^p"),
+            ("ReplaceWith", "deux\rparagraphes"),
+            ("ReplaceWith", "caractère interdit \x01"),
+            ("ReplaceWith", "x" * 256),
+            ("ReplaceWith", 12),
+        ):
+            with self.subTest(argument, value=value), self.assertRefused("not-compared", argument):
+                document.replace(**{"find": "{{nom}}", "value": "Dupont", argument: value})
+        for argument, value, operation in (
+            ("FileFormat", 17, document.save),
+            ("method", "ExportAsFixedFormat", document.save),
+            ("SaveChanges", -1, document.close),
+            ("SaveChanges", -1, session.quit),
+        ):
+            with self.subTest(argument, value=value), self.assertRefused("not-compared", argument):
+                operation(**{argument: value})
+        for path, arguments, argument in (
+            (f"{document.path}/replace", {"FindText": "{{nom}}", "ReplaceWith": "Dupont", "Replace": 2}, "MatchCase"),
+            (f"{document.path}/close", {}, "SaveChanges"),
+            (f"{document.path}/print", {}, "opération"),
+        ):
+            with self.subTest(path), self.assertRefused("not-compared", argument):
+                call("POST", path, arguments)
+        self.assertEqual(document.text(), before)
+
+    def test_refuses_a_malformed_request(self):
+        session = self.session()
+        for method, path, content in (
+            ("POST", f"{session.path}/quit", b""),
+            ("POST", f"{session.path}/quit", b"{"),
+            ("POST", f"{session.path}/quit", b"[]"),
+            ("POST", f"{session.path}/quit", b"\xff"),
+            ("PUT", "/v1/sessions/identifiant-trop-court", {"application": "word"}),
+        ):
+            with self.subTest(path, content=content), self.assertRefused("invalid-request"):
+                call(method, path, content)
+        for headers, content in (
+            ({"Content-Length": "deux"}, b"{}"),
+            ({"Content-Length": "-1"}, b"{}"),
+            ({"Transfer-Encoding": "chunked"}, b"2\r\n{}\r\n0\r\n\r\n"),
+        ):
+            with self.subTest(headers), self.assertRefused("invalid-request", "Content-Length"):
+                call("POST", f"{session.path}/quit", content, headers)
+        with self.assertRefused("not-compared", "application"):
+            call("PUT", f"/v1/sessions/{secrets.token_hex(16)}", {"application": "excel"})
+
+    def test_closing_leaves_no_file_and_no_process(self):
+        def leftovers():
+            """Dossiers temporaires et processus du moteur, dans son conteneur."""
+            return in_engine("sh", "-c", "ls -A /tmp; cat /proc/[0-9]*/comm | grep -E 'docbuilder|x2t' || true").split()
+
+        self.assertEqual(leftovers(), [])
+        session = Session()
+        document, _ = session.open(), session.open()
+        self.assertEqual(len(leftovers()), 4)
+        document.close()
+        self.assertEqual(len(leftovers()), 2)
+        for template in (b"pas un zip", damaged(TEMPLATE, "[Content_Types].xml")):
+            with self.assertRefused("corrupted-template"):
+                session.open(template)
+        self.assertEqual(len(leftovers()), 2)
+        session.quit()
+        self.assertEqual(leftovers(), [])
+
+    def test_the_engine_has_no_network_and_only_the_proxy_publishes_a_port(self):
+        self.assertRegex(PROXY, r"^127\.0\.0\.1:\d+$")
+        ports = compose("ps", "--format", "{{.Service}} {{.Ports}}").split("\n")
+        self.assertCountEqual(ports, ["engine ", f"proxy {PROXY}->8080/tcp", ""])
+        attempt = "import socket; print(socket.socket().connect_ex(('192.0.2.1', 80)))"
+        self.assertEqual(in_engine("python3", "-c", attempt).strip(), "101", "ENETUNREACH attendu")
+
+    def test_never_returns_an_incomplete_document_when_memory_runs_out(self):
+        """Le moteur annonce alors un enregistrement réussi, mais son fichier est vide ou tronqué."""
+
+        def fill(free):
+            """Remplit la mémoire temporaire du moteur, sauf quelques Ko."""
+            in_engine("sh", "-c", f"head -c {free}k /dev/zero > /tmp/free; cat /dev/zero > /tmp/full; rm /tmp/free")
+
+        def leftovers():
+            return in_engine("sh", "-c", "rm /tmp/full; ls -A /tmp")
+
+        small = "services: {engine: {tmpfs: !override [/tmp:size=24m]}}"
+        compose("-f", os.environ["COMPOSE_FILE"], "-f", "-", "up", "--wait", "engine", override=small)
+        self.addCleanup(compose, "up", "--wait", "engine")
+        session = self.session()
+
+        fill(0)
+        with self.assertRefused("engine-failure"):
+            session.open()
+        self.assertEqual(leftovers(), "")
+
+        outcomes = []
+        for free in (0, 64, 512, 4096):
+            document = session.open()
+            document.replace("{{nom}}", "Dupont")
+            fill(free)
+            try:
+                outcomes.append(document.text().count("Dupont"))
+                document.close()
+            except Refused as refused:
+                outcomes.append(refused.error["id"])
+            self.assertEqual(leftovers(), "")
+        self.assertEqual(set(outcomes), {"engine-failure", 3}, outcomes)
+
+    def test_tells_whether_the_service_is_ready(self):
+        self.assertEqual(compose("ps", "--format", "{{.Health}}", "proxy"), "healthy\n")
+        self.assertEqual(call("GET", "/v1/health"), {"ready": True})
+        session = Session()
+        session.open()
+        compose("stop", "engine")
+        try:
+            with self.assertRefused("engine-failure"):
+                call("GET", "/v1/health")
+            session.quit()
+        finally:
+            compose("start", "engine")
+        for _ in range(100):
+            with contextlib.suppress(Refused):
+                self.assertEqual(call("GET", "/v1/health"), {"ready": True})
+                break
+            time.sleep(0.1)
+        self.assertEqual(self.session().open().replace("{{nom}}", "Dupont")["count"], 3)
+
+    def test_does_not_start_without_a_chosen_engine(self):
+        settings = {name: value for name, value in os.environ.items() if name != "COMUTATOR_ENGINE"}
+        start = subprocess.run(["docker", "compose", "up", "--detach"], env=settings, capture_output=True, text=True)
+        self.assertNotEqual(start.returncode, 0)
+        self.assertIn("COMUTATOR_ENGINE=onlyoffice ou COMUTATOR_ENGINE=euro-office", start.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

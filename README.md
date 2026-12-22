@@ -2,7 +2,7 @@
 
 Faire tourner une application Windows qui pilote Word par COM **sans la modifier et sans Word** : un adaptateur COM local transmet les appels à un proxy, qui produit les documents avec un moteur libre.
 
-**État : phases 0 et 1 terminées.** Un conteneur génère les DOCX sans COM, et Word fournit la référence à atteindre. Le proxy et l'adaptateur COM n'existent pas encore. Constats, limites et licences : [docs/findings.md](docs/findings.md).
+**État : phase 2 en cours.** Le proxy remplit un modèle et rend le DOCX par son API, avec les deux moteurs. L'adaptateur COM n'existe pas encore. Constats, limites et licences : [docs/findings.md](docs/findings.md).
 
 ## Principes
 
@@ -10,16 +10,40 @@ Faire tourner une application Windows qui pilote Word par COM **sans la modifier
 - 100 % open source, polices comprises.
 - Aucune dépendance : bibliothèque standard de Python et `docbuilder`, livré avec les deux moteurs. Seule exception, pywin32, imposé par l'application cliente de test.
 
-## Reproduire la phase 0
+## Démarrer le service
 
-Il faut Docker et Python 3. Aucune variable d'environnement.
+Il faut Docker Engine 25 ou plus récent, avec Compose. Choisir le moteur dans un fichier `.env`, à la racine du dépôt :
 
 ```bash
-scripts/phase0.sh onlyoffice
-scripts/phase0.sh euro-office
+COMUTATOR_ENGINE=onlyoffice
 ```
 
-Le script construit l'image, lance les tests du moteur, produit un DOCX par ligne de `fixtures/patients.csv` dans `artifacts/phase0/<moteur>/`, puis compare chaque document au modèle rempli. Les conteneurs tournent sans réseau, sans privilège et en lecture seule.
+Puis démarrer :
+
+```bash
+docker compose up --build --wait
+```
+
+La commande rend la main quand le service est prêt, sur `http://127.0.0.1:9673`. Pour changer de moteur, modifier `.env` et relancer la même commande. `docker compose down --volumes` arrête tout.
+
+| Réglage | Valeur par défaut |
+|---|---|
+| `COMUTATOR_ENGINE` | aucune, à choisir : `onlyoffice` ou `euro-office` |
+| `COMUTATOR_ADDRESS` | `127.0.0.1` : le service ne répond qu'à la machine elle-même |
+| `COMUTATOR_PORT` | `9673` |
+
+**Le service ne demande pas encore de jeton : ne pas l'ouvrir au réseau.** Pour l'instant, une demande renvoyée après une coupure est exécutée une seconde fois : dans le doute, fermer le document et recommencer. Les opérations sont décrites dans la [spec de la phase 2](https://github.com/linagora/Office-COMutator/issues/3).
+
+## Tester
+
+Il faut aussi Python 3.
+
+```bash
+scripts/test.sh onlyoffice
+scripts/test.sh euro-office
+```
+
+Le script démarre une installation séparée, sur un port libre, la teste par l'API du proxy, puis la supprime. Les deux moteurs peuvent être testés en même temps.
 
 ## Reproduire la phase 1
 
@@ -36,9 +60,10 @@ Le script lance l'application cliente avec Word, produit les documents de réfé
 | Dossier | Rôle |
 |---|---|
 | `client/` | Application cliente de démonstration, qui pilote Word par COM |
-| `engine-adapter/` | Pilote `docbuilder` ; un seul adaptateur pour les deux moteurs |
+| `proxy/` | Proxy : API, sessions et règles de Word |
+| `engine-adapter/` | Adaptateur moteur : pilote `docbuilder`, de la même façon pour les deux moteurs |
 | `fixtures/` | Modèles et patients **fictifs**, recréés par `scripts/make_fixtures.py` |
-| `tests/` | Tests du moteur, contrôle des documents, journal des appels COM et sondage de Word |
+| `tests/` | Tests du service, contrôle des documents, journal des appels COM et sondage de Word |
 | `docs/` | Constats, matrice de compatibilité, préparation de Windows et décisions de conception (`docs/adr/`) |
 | `artifacts/` | Documents produits, ignorés par Git |
 
