@@ -53,7 +53,11 @@ class TracedDispatch:
     def InvokeTypes(self, dispid, lcid, kind, result_type, arg_types, *args):
         types = {"arg_types": [type_name(item[0]) for item in arg_types], "result_type": type_name(result_type[0])}
         return self.call(
-            dispid, kind, args, types, lambda: self.target.InvokeTypes(dispid, lcid, kind, result_type, arg_types, *args)
+            dispid,
+            kind,
+            args,
+            types,
+            lambda: self.target.InvokeTypes(dispid, lcid, kind, result_type, arg_types, *args),
         )
 
     def call(self, dispid, kind, args, types, invoke):
@@ -61,7 +65,11 @@ class TracedDispatch:
         # pywin32 n'envoie que les arguments placés avant le premier argument omis.
         sent = list(takewhile(lambda arg: arg is not pythoncom.Missing, args))
         entry = {"object": self.name, "member": member, "dispid": dispid, "kind": KINDS.get(kind, kind)}
-        entry |= {"args": dict(zip(names or ["value"], map(value_name, sent))), "omitted": len(args) - len(sent), **types}
+        entry |= {
+            "args": dict(zip(names or ["value"], map(value_name, sent))),
+            "omitted": len(args) - len(sent),
+            **types,
+        }
         try:
             result = invoke()
         except pythoncom.com_error as error:
@@ -73,6 +81,7 @@ class TracedDispatch:
 
 def main(journal, client, *args):
     with open(journal, "w", encoding="utf-8") as file:
+
         def log(entry):
             print(json.dumps(entry, ensure_ascii=False), file=file)
 

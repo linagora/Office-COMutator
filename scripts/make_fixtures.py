@@ -43,14 +43,16 @@ def run(text, properties=""):
 
 def paragraph(*runs, style=""):
     style = f'<w:pPr><w:pStyle w:val="{style}"/></w:pPr>' if style else ""
-    return f'<w:p>{style}{"".join(r if r.startswith("<") else run(r) for r in runs)}</w:p>'
+    return f"<w:p>{style}{''.join(r if r.startswith('<') else run(r) for r in runs)}</w:p>"
 
 
 def table(rows, width):
     columns = len(rows[0])
     grid = f'<w:gridCol w:w="{width}"/>' * columns
     body = "".join(
-        "<w:tr>" + "".join(f'<w:tc><w:tcPr><w:tcW w:w="{width}" w:type="dxa"/></w:tcPr>{cell}</w:tc>' for cell in row) + "</w:tr>"
+        "<w:tr>"
+        + "".join(f'<w:tc><w:tcPr><w:tcW w:w="{width}" w:type="dxa"/></w:tcPr>{cell}</w:tc>' for cell in row)
+        + "</w:tr>"
         for row in rows
     )
     return (
@@ -94,8 +96,12 @@ def save(name, body, header="", footer="", footnote=""):
         "footer": ("ftr", footer and paragraph(footer)),
         "footnotes": ("footnotes", footnote and footnotes(footnote)),
     }
-    extras = {kind: f"{XML}<w:{tag} {NAMESPACES}>{content}</w:{tag}>" for kind, (tag, content) in optional.items() if content}
-    references = "".join(f'<w:{kind}Reference w:type="default" r:id="rId-{kind}"/>' for kind in extras if kind != "footnotes")
+    extras = {
+        kind: f"{XML}<w:{tag} {NAMESPACES}>{content}</w:{tag}>" for kind, (tag, content) in optional.items() if content
+    }
+    references = "".join(
+        f'<w:{kind}Reference w:type="default" r:id="rId-{kind}"/>' for kind in extras if kind != "footnotes"
+    )
     parts = {
         "[Content_Types].xml": f'{XML}<Types xmlns="{OOXML}/package/2006/content-types">'
         '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
@@ -108,7 +114,10 @@ def save(name, body, header="", footer="", footnote=""):
         f'<Relationship Id="rId1" Type="{OOXML}/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
         "word/_rels/document.xml.rels": f'{XML}<Relationships xmlns="{OOXML}/package/2006/relationships">'
         f'<Relationship Id="rId-styles" Type="{OOXML}/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
-        + "".join(f'<Relationship Id="rId-{kind}" Type="{OOXML}/officeDocument/2006/relationships/{kind}" Target="{kind}1.xml"/>' for kind in extras)
+        + "".join(
+            f'<Relationship Id="rId-{kind}" Type="{OOXML}/officeDocument/2006/relationships/{kind}" Target="{kind}1.xml"/>'
+            for kind in extras
+        )
         + "</Relationships>",
         "word/styles.xml": STYLES,
         "word/document.xml": f"{XML}<w:document {NAMESPACES}><w:body>{body}<w:sectPr>{references}"
@@ -133,7 +142,9 @@ def main():
         + paragraph("Clinique imaginaire, document de démonstration.")
         + paragraph("Patient : ", run("{{prenom}} {{nom}}", "<w:b/>"))
         + paragraph("Téléphone : {{telephone}}")
-        + paragraph("Nous avons reçu {{prenom}} {{nom}} en consultation. Pour toute question, nous appellerons le {{telephone}}.")
+        + paragraph(
+            "Nous avons reçu {{prenom}} {{nom}} en consultation. Pour toute question, nous appellerons le {{telephone}}."
+        )
         + table([[paragraph(label), paragraph("{{%s}}" % field)] for label, field in fields], 4500)
         + paragraph("Document produit à partir de données fictives."),
     )
@@ -148,7 +159,9 @@ def main():
         + '<w:sdt><w:sdtPr><w:tag w:val="nom"/><w:id w:val="1001"/></w:sdtPr><w:sdtContent>'
         + paragraph("CAS-CONTROLE {{nom}}")
         + "</w:sdtContent></w:sdt>"
-        + '<w:p><w:ins w:id="1002" w:author="Demo" w:date="2026-01-01T00:00:00Z">' + run("CAS-REVISION {{nom}}") + "</w:ins></w:p>"
+        + '<w:p><w:ins w:id="1002" w:author="Demo" w:date="2026-01-01T00:00:00Z">'
+        + run("CAS-REVISION {{nom}}")
+        + "</w:ins></w:p>"
         + text_box("CAS-ZONE-TEXTE {{nom}}")
         + paragraph("CAS-SUPPRESSION ", deleted("{{nom}}"), " fin")
         + paragraph("CAS-COUPE {{n", deleted("XX"), "om}}")

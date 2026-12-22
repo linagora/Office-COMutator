@@ -41,7 +41,7 @@ def replace(document, text, value, match_case=True):
 
 def main(fixtures, output):
     fixtures, output = Path(fixtures).resolve(), Path(output).resolve()
-    template, corrupted, locked = str(fixtures / "template.docx"), output / "corrompu.docx", output / "verrouille.docx"
+    corrupted, locked = output / "corrompu.docx", output / "verrouille.docx"
     word = win32com.client.Dispatch("Word.Application")
     word.DisplayAlerts = 0
 
@@ -86,7 +86,7 @@ def main(fixtures, output):
             "valeur avec tabulation": "a\tb",
             "valeur avec saut de ligne de Word": "a\vb",
             "valeur avec apostrophe": "D'Angelo",
-            "valeur avec guillemets et balises": "É\"\\ <b>&amp; $&",
+            "valeur avec guillemets et balises": 'É"\\ <b>&amp; $&',
         }.items():
             report(case, lambda: replaced_text(value))
         report("casse ignorée, repère", lambda: replaced_text("Dupont", "{{nom}} {{Nom}} {{NOM}}", match_case=False))

@@ -33,7 +33,10 @@ def docx_problems(path, row, template):
 
     parts = parse(path)
     body = parts["word/document.xml"].find(W + "body")
-    names = {style.get(W + "styleId"): style.find(W + "name").get(W + "val") for style in parts["word/styles.xml"].iter(W + "style")}
+    names = {
+        style.get(W + "styleId"): style.find(W + "name").get(W + "val")
+        for style in parts["word/styles.xml"].iter(W + "style")
+    }
     title = body.find(f"{W}p/{W}pPr/{W}pStyle")
     if title is None or names.get(title.get(W + "val"), "").lower() != "heading 1":
         yield "le titre a perdu son style"
@@ -65,7 +68,9 @@ def main(folder, with_pdf):
         if found != set(rows):
             errors.append(f"fichiers {suffix} attendus {sorted(rows)}, trouvés {sorted(found)}")
         for name in sorted(found & set(rows)):
-            errors += [f"{name}{suffix} : {problem}" for problem in problems(Path(folder, name + suffix), rows[name], template)]
+            errors += [
+                f"{name}{suffix} : {problem}" for problem in problems(Path(folder, name + suffix), rows[name], template)
+            ]
     if errors:
         sys.exit("ÉCHEC\n" + "\n".join(errors))
     print(f"{len(rows)}/{len(rows)} documents conformes{', PDF compris,' if with_pdf else ''} dans {folder}")

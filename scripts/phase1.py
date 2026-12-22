@@ -49,7 +49,13 @@ def main():
         client = [REPO / "client" / "generate.py", fixtures / "template.docx", fixtures / "patients.csv"]
         run("première série", *client, output / "serie-1")
         run("seconde série", *client, output / "serie-2")
-        run("journal COM", REPO / "tests" / "trace_com.py", output / "appels-com.jsonl", *client, output / "serie-tracee")
+        run(
+            "journal COM",
+            REPO / "tests" / "trace_com.py",
+            output / "appels-com.jsonl",
+            *client,
+            output / "serie-tracee",
+        )
         with open(output / "comportements.jsonl", "wb") as file:
             run("comportements", "-X", "utf8", REPO / "tests" / "probe_word.py", fixtures, output, stdout=file)
         shutil.rmtree(REFERENCE, ignore_errors=True)
