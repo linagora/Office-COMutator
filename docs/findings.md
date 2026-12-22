@@ -1,0 +1,66 @@
+# Phase 0 : constats
+
+Relevés le 22 décembre 2026. Tout ce qui n'a pas été testé est signalé comme tel.
+
+## Résultat de la porte G0
+
+Un conteneur produit trois DOCX personnalisés avec chacun des deux moteurs, sans COM ni interface.
+
+| | ONLYOFFICE Docs Community | Euro-Office |
+|---|---|---|
+| Version | 10.0.0.1 | 9.3.10 |
+| Licence | AGPL-3.0, termes additionnels (§7) | AGPL-3.0, termes additionnels (§7) |
+| Tests du moteur | 8/8 | 8/8 |
+| Documents conformes | 3/3 | 3/3 |
+| Durée par document | environ 0,3 s | 0,5 à 0,8 s |
+| Image finale (image d'origine) | 936 Mo (3,15 Go) | 911 Mo (4,23 Go) |
+
+Mesures en arm64 sur un M4 Pro, les deux moteurs tournant en même temps. Les images existent aussi en amd64, non testé.
+
+## Moteur retenu
+
+`docbuilder`, l'outil en ligne de commande livré dans les deux images. Il ouvre un DOCX, exécute un script de recherche et remplacement, enregistre, puis s'arrête. Ni serveur, ni réseau, ni navigateur.
+
+Écartés :
+
+- **Document Builder officiel** (paquets PyPI et archive GitHub, versions 9.2 à 10.0.5) : il affiche « license is invalid » et ajoute « Unregistered Version » dans l'en-tête des documents, malgré son étiquette AGPL.
+- **API HTTP `/docbuilder` du Document Server** : elle fonctionne, mais impose de faire tourner tout le serveur, un jeton JWT et un serveur de fichiers.
+- **LibreOffice UNO** : solution de repli du PRD, inutile puisque G0 passe.
+
+## Licences
+
+- L'image officielle d'ONLYOFFICE contient 79 polices propriétaires de Microsoft et Monotype (Calibri, Arial...). Celle d'Euro-Office n'en contient pas.
+- Notre image ne reprend que `docbuilder` et des polices libres : 188 polices, toutes avec une licence libre dans le fichier ou dans leur dossier. `ASC.ttf`, sans licence déclarée, est retirée.
+- Calibri est remplacée au rendu par Carlito, de mêmes dimensions. Le DOCX garde le nom « Calibri ».
+- Redistribuer nos images oblige à respecter l'AGPL et les termes additionnels de chaque moteur (mentions, marques). Les fichiers de licence sont dans `/opt/engine`.
+- À faire confirmer avant un usage commercial : ONLYOFFICE présente son « Document Builder Service » comme une fonction de l'offre payante Docs Developer. Le binaire utilisé ici vient de l'image Community, sans limitation constatée.
+
+## Sécurité
+
+- Cinq failles d'ONLYOFFICE Docs ont été publiées par Rapid7 et corrigées en 10.0. Euro-Office 9.3.10 corrige des points proches, mais le ticket [DocumentServer#646](https://github.com/Euro-Office/DocumentServer/issues/646), qui en demande le suivi, reste ouvert.
+- Elles passent par le serveur web ou par un script `docbuilder` fourni par l'attaquant. Notre image ne contient pas ce serveur, et le script est écrit par l'adaptateur : les valeurs y sont des chaînes échappées, jamais du code (testé).
+- Risque restant : un DOCX piégé lu par le moteur natif. Le conteneur tourne donc sans réseau, sans privilège et en lecture seule.
+
+## Limites constatées
+
+- Le moteur réécrit tout le DOCX : identifiants de styles renommés, parties ajoutées. Texte, gras, titre et tableau sont conservés, mais le fichier n'est pas identique au modèle.
+- Le remplacement couvre aussi en-têtes, pieds de page et zones de texte. **Hypothèse à vérifier en phase 1** : `Document.Content.Find` de Word ne traite que le corps du document.
+- Un saut de ligne dans une valeur reste un caractère brut, sans nouvelle ligne dans le document.
+- `SearchAndReplace` renvoie toujours `true`. Le nombre d'occurrences vient donc d'un appel à `Search`.
+- `CreateFile` échoue avec Euro-Office ([DocumentServer#709](https://github.com/Euro-Office/DocumentServer/issues/709)). `OpenFile` suffit à notre usage.
+
+## Environnement relevé
+
+| Élément | Version |
+|---|---|
+| Hôte | macOS 27.2.1 arm64, Parallels 27.1.0 Pro |
+| Docker | Desktop 4.102.0, Engine 29.10.1, Compose 5.8.1 |
+| VM | Windows 11 26H2 ARM64 (26300.9974), aucun snapshot |
+| Word | 16.0.20625.20142, x64, `Word.Application` enregistré par Office |
+| Python et pywin32 | absents de la VM |
+
+## Points ouverts
+
+- **Phase 1** : installer Python et pywin32 dans la VM, après un snapshot. pywin32 est la seule dépendance du projet, imposée par le client de test.
+- **Phase 2** : `docbuilder` traite un document par processus, alors que `Find.Execute` doit répondre tout de suite. Choisir entre un appel par opération et un worker persistant.
+- **Phase 3** : la connexion de la VM vers le Mac n'est pas testée.
