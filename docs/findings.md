@@ -72,7 +72,6 @@ Mesures en arm64 sur un M4 Pro, les deux moteurs tournant en même temps. Les im
 
 ## Points ouverts
 
-- **Phase 2** : `docbuilder` traite un document par processus, alors que `Find.Execute` doit répondre tout de suite. Choisir entre un appel par opération et un worker persistant.
-- **Phase 2** : limiter le remplacement au corps du document et traiter les codes `^`, comme Word.
+- **Phase 2** : limiter le remplacement au corps du document et traiter les codes `^`, comme Word. La conception est décidée dans [adr/](adr/).
 - **Phase 3** : la connexion de la VM vers le Mac n'est pas testée.
 - **Phase 3** : écrire le serveur COM avec le `csc.exe` de Windows éviterait toute dépendance. Non testé.

@@ -1,0 +1,12 @@
+# Les règles de Word vivent dans le proxy, les fichiers restent sur le poste
+
+L'adaptateur COM se contente de traduire les appels en HTTP et de lire ou d'écrire les fichiers du poste. Le proxy applique les règles de Word (portée du remplacement, codes `^`, limites, codes d'erreur) et ne reçoit ni chemin ni nom de fichier. Ces règles se testent donc sans Windows et se corrigent sans repasser sur chaque poste, et un nom de patient placé dans un nom de fichier ne quitte pas le poste.
+
+## Options écartées
+
+- **Règles dans l'adaptateur COM** : chaque correction devrait être déployée sur tous les postes.
+- **Dossier partagé entre le poste et le proxy** : ne convient pas à un proxy centralisé, et expose les noms de fichiers.
+
+## Conséquences
+
+Le contenu de chaque document traverse le réseau à l'ouverture et à l'enregistrement.
