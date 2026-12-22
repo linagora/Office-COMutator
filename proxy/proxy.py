@@ -127,12 +127,6 @@ class Session:
         self.document_numbers = {}
         self.document_counter = itertools.count(1)
 
-    def order(self, document, action, content=b""):
-        """Donne un ordre au moteur, si le document est ouvert dans cette session."""
-        if document not in self.document_numbers:
-            raise Refusal("unknown-document")
-        return call_engine("POST", f"/{document}/{action}", content)
-
     def open(self, template):
         """Ouvre un document et renvoie son identifiant."""
         document = secrets.token_hex(16)
@@ -145,20 +139,20 @@ class Session:
 
         Renvoie le nombre d'occurrences.
         """
-        return json.loads(self.order(document, "replace", json.dumps({"find": find, "value": value})))
+        return json.loads(call_engine("POST", f"/{document}/replace", json.dumps({"find": find, "value": value})))
 
     def save(self, document):
-        return self.order(document, "save")
+        return call_engine("POST", f"/{document}/save")
 
     def close(self, document):
-        self.order(document, "close")
+        call_engine("POST", f"/{document}/close")
         del self.document_numbers[document]
 
     def quit(self):
         """Ferme tous les documents. Une panne du moteur sur l'un d'eux n'empêche ni les autres, ni de quitter."""
         for document in self.document_numbers:
             with contextlib.suppress(Refusal):
-                self.order(document, "close")
+                call_engine("POST", f"/{document}/close")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -228,6 +222,8 @@ class Handler(BaseHTTPRequestHandler):
             if sessions.get(name) is not session:
                 raise Refusal("unknown-session")
             self.entry.update(session=session.number, document=session.document_numbers.get(document))
+            if document is not None and document not in session.document_numbers:
+                raise Refusal("unknown-document")
             yield session
 
     def route(self):

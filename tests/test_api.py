@@ -331,7 +331,14 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(document.replace("{{nom}}", "Dupont")["count"], 3)
 
         document.close()
-        for operation in (lambda: document.replace("{{nom}}", "x"), document.save, document.close):
+        for operation in (
+            lambda: document.replace("{{nom}}", "x"),
+            lambda: document.replace("{{nom}}", "^t"),
+            document.save,
+            lambda: document.save(FileFormat=99),
+            document.close,
+            lambda: document.close(SaveChanges=-1),
+        ):
             with self.assertRefused("unknown-document"):
                 operation()
 
