@@ -7,6 +7,12 @@ x-sandbox: &sandbox
   cap_drop: [ALL]
   security_opt: [no-new-privileges]
   init: true
+  # Deux limites égales : cette mémoire n'est jamais copiée sur le disque, dans le fichier d'échange (swap).
+  mem_limit: 4g
+  memswap_limit: 4g
+  # Aucune copie de la mémoire après un plantage. Avec 0, Linux l'enverrait quand même au programme de la
+  # machine qui recueille les plantages, s'il y en a un.
+  ulimits: {core: 1}
   volumes: [socket:/run/comutator]
 
 services:
