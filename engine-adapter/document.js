@@ -99,7 +99,12 @@
       if (JSON.parse(range.GetTextPr().ToJSON()).vanish !== false) {
         return "un repère est masqué";
       }
-      const runs = runsOf(JSON.parse(range.ToJSON()));
+      let runs;
+      try {
+        runs = runsOf(JSON.parse(range.ToJSON()));
+      } catch (error) { /* Les moteurs ne savent pas décrire une plage qui commence au bout d'un champ. */
+        return "un repère suit immédiatement un champ";
+      }
       if (!runs.length) {
         /* Champ simple, dont le moteur ne donne pas le contenu. */
         readable++;
@@ -124,8 +129,12 @@
       readable += count(pieces.map(textOf).join(""));
       const inline = controlsAround(paragraph, count);
       const block = paragraph.GetParentContentControl();
-      if ([...inline, ...(block ? [block] : [])].some(isFilledFromList)) {
-        return "un repère est le choix d'une liste déroulante, ou le texte d'attente d'un contrôle de contenu";
+      try {
+        if ([...inline, ...(block ? [block] : [])].some(isFilledFromList)) {
+          return "un repère est le choix d'une liste déroulante, ou le texte d'attente d'un contrôle de contenu";
+        }
+      } catch (error) { /* Ni un contrôle placé dans un paragraphe, s'il contient un champ. */
+        return "un repère est dans un contrôle de contenu qui contient aussi un champ";
       }
       if (inline.length && (several || empty) || block && empty) {
         return "un repère est dans un contrôle de contenu, et la valeur est vide ou compte plusieurs paragraphes";

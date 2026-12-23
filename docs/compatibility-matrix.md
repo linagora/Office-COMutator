@@ -165,7 +165,8 @@ Les tests comparent le résultat du proxy à celui de Word pour six valeurs à 4
 | Corps, tableau imbriqué, repère à cheval sur plusieurs mises en forme ou sur un signet | remplacé, avec la mise en forme du premier caractère | comme Word |
 | Lien | remplacé, et tous les paragraphes de la valeur restent dans le lien | comme Word ; refusé dans un contrôle de contenu placé dans le lien et, avec Euro-Office, si le lien contient un signet |
 | Champ | remplacé, et tous les paragraphes de la valeur restent dans le champ | comme Word, sauf plusieurs paragraphes dans un champ simple (`w:fldSimple`) : refusé |
-| Contrôle de contenu dans un paragraphe | remplacé ; une valeur vide laisse cinq espaces ; après le premier paragraphe, la suite de la valeur sort du contrôle | comme Word, sauf ces deux sortes de valeurs : refusé |
+| Juste après un champ | remplacé | refusé, sauf après un champ simple (`w:fldSimple`) |
+| Contrôle de contenu dans un paragraphe | remplacé ; une valeur vide laisse cinq espaces ; après le premier paragraphe, la suite de la valeur sort du contrôle | comme Word, sauf ces deux sortes de valeurs, ou si le contrôle contient aussi un champ : refusé |
 | Contrôle de contenu autour d'un paragraphe ou plus | remplacé ; une valeur vide laisse cinq espaces | comme Word, sauf valeur vide : refusé |
 | Texte d'attente d'un contrôle de contenu | remplacé | refusé |
 | Liste déroulante, contrôle verrouillé | `True`, mais texte inchangé | refusé |
