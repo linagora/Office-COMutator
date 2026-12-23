@@ -72,7 +72,7 @@ Les arguments sont ceux de `Find.Execute`, pour une recherche dans `Document.Con
 
 | Argument | Valeurs acceptées | Peut être omis |
 |---|---|---|
-| `FindText` | 255 caractères au plus, [lettres latines et ponctuation](compatibility-matrix.md#selon-le-texte-cherché) | non |
+| `FindText` | 255 caractères au plus, [lettres latines et ponctuation](compatibility-matrix.md#selon-le-texte-cherché) ; refusé s'il peut se trouver dans [une date](compatibility-matrix.md#selon-le-texte-cherché) que Word met à jour | non |
 | `MatchCase` | `true`, ou `false` si le texte cherché commence par [un symbole](compatibility-matrix.md#selon-le-texte-cherché) | oui, vaut `false` |
 | `MatchWholeWord`, `MatchWildcards`, `MatchSoundsLike`, `MatchAllWordForms`, `Format` | `false` | oui |
 | `Forward` | `true` | oui |
@@ -94,7 +94,7 @@ Avec `ExportAsFixedFormat`, en PDF :
 {"method": "ExportAsFixedFormat", "ExportFormat": 17}
 ```
 
-La réponse est le contenu du fichier. Le document reste ouvert, et modifiable. `FileName` et `OutputFileName` sont refusés : l'appelant écrit lui-même le fichier. Certains documents ne sont rendus qu'en DOCX ([liste](compatibility-matrix.md#pdf)).
+La réponse est le contenu du fichier. Le document reste ouvert, et modifiable. `FileName` et `OutputFileName` sont refusés : l'appelant écrit lui-même le fichier. Certains documents ne sont rendus qu'en DOCX, comme ceux qui affichent la date du jour ([liste](compatibility-matrix.md#pdf)).
 
 Tous les autres arguments peuvent être omis. S'ils sont donnés, une seule valeur est acceptée, celle de Word par défaut :
 

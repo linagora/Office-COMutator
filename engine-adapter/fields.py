@@ -1,7 +1,9 @@
-"""Préparation d'un modèle : ses champs simples deviennent des champs composés avant que le moteur ne l'ouvre.
+"""Préparation d'un modèle avant que le moteur ne l'ouvre : ses champs simples deviennent des champs composés.
 
 Les moteurs changent le code de la plupart des champs simples, souvent en « REF ». Word y met alors une erreur à la
 prochaine mise à jour. Il enregistre lui-même un champ simple sous la forme d'un champ composé.
+
+Donne aussi les dates du corps, que Word met à jour en ouvrant le modèle, et le moteur non.
 """
 
 import io
@@ -10,8 +12,12 @@ import xml.sax
 import zipfile
 from xml.sax.saxutils import XMLGenerator, escape
 
+from checks import Unsupported, elements, is_date
+
 # Dans une partie en UTF-8 ou en UTF-16.
 SIMPLE_FIELD = re.compile(rb"f\0?l\0?d\0?S\0?i\0?m\0?p\0?l\0?e")
+# Signes qu'aucune date ne contient, sauf si son format les demande.
+NOT_IN_DATES = "{}[]<>«»#$%@_|~=*&"
 
 
 class FieldExpander(XMLGenerator):
@@ -77,3 +83,25 @@ def expand_simple_fields(docx):
                     content = expand(content)
                 expanded.writestr(part.filename, content, part.compress_type)
     return output.getvalue()
+
+
+def body_dates(docx):
+    """Renvoie le résultat enregistré de chaque date où Word chercherait : dans le corps, hors des zones de texte.
+
+    Lève `Unsupported` si l'un d'eux ne dit pas quels textes Word pourrait y trouver.
+    """
+    dates = []
+    with zipfile.ZipFile(io.BytesIO(docx)) as archive:
+        for name in archive.namelist():
+            if name.endswith(".xml"):
+                with archive.open(name) as part:
+                    content = elements(part)
+                    if next(content, [None])[0] == "document":
+                        fields = [field for element, _, field in content if element == "field"]
+                        dates += [field for field in fields if is_date(field["instr"]) and not field["boxed"]]
+    for date in dates:
+        # « \@ » et « \* » annoncent un format, et ne s'affichent pas.
+        shown = date["result"] + re.sub(r"\\[@*]", "", date["instr"])
+        if not date["result"] or {*NOT_IN_DATES} & {*shown}:
+            raise Unsupported("le modèle contient une date vide, ou qui contient un signe inhabituel comme { ou _")
+    return [date["result"] for date in dates]

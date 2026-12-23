@@ -31,6 +31,9 @@ def versions(recent, old, prefix="w14", namespace="2010/wordml"):
     )
 
 
+# Résultat d'un champ de date, tel que Word l'a enregistré un autre jour.
+OLD_DATE = '<w:r><w:rPr><w:color w:val="112233"/></w:rPr><w:t>12 mars 2024</w:t></w:r>'
+
 # Tel que Word l'enregistre quand on le choisit dans le panneau de Windows.
 EMOJI = versions(
     '<w16se:symEx w16se:font="Segoe UI Emoji" w16se:char="1F600"/>', "<w:t>😀</w:t>", "w16se", "2015/wordml/symex"
@@ -41,15 +44,15 @@ def control(content, properties=""):
     return f'<w:sdt><w:sdtPr><w:id w:val="9"/>{properties}</w:sdtPr><w:sdtContent>{content}</w:sdtContent></w:sdt>'
 
 
-def field(*code, attributes=""):
-    """Un champ composé, dont le résultat enregistré est RUN. Son code peut contenir un autre champ."""
+def field(*code, attributes="", result=RUN):
+    """Un champ composé. Son code peut contenir un autre champ."""
     pieces = (
         piece if piece.startswith("<") else f'<w:r><w:instrText xml:space="preserve">{piece}</w:instrText></w:r>'
         for piece in code
     )
     return (
         f'<w:r><w:fldChar w:fldCharType="begin"{attributes}/></w:r>{"".join(pieces)}'
-        f'<w:r><w:fldChar w:fldCharType="separate"/></w:r>{RUN}<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+        f'<w:r><w:fldChar w:fldCharType="separate"/></w:r>{result}<w:r><w:fldChar w:fldCharType="end"/></w:r>'
     )
 
 
@@ -80,7 +83,7 @@ BODIES = {
     "un contrôle de contenu lié à une propriété ou à des données XML": control(
         f"<w:p>{RUN}</w:p>", '<w:dataBinding w:xpath="/nom" w:storeItemID="{00000000-0000-0000-0000-000000000009}"/>'
     ),
-    "un champ que Word met à jour à l'ouverture": f"<w:p>{field(' DATE ')}</w:p>",
+    "un champ que Word met à jour à l'ouverture": f"<w:p>{field(' SAVEDATE ')}</w:p>",
     "un contrôle de contenu inséré ou supprimé en suivi des modifications": f"<w:p><w:del {REVISION}>"
     + control("<w:r><w:delText>{{nom}}</w:delText></w:r>")
     + "</w:del></w:p>",
@@ -132,6 +135,8 @@ UNPRINTABLE = {
             field(" FORMDROPDOWN "),
         )
     ],
+    f"{RECALCULATED}, comme DATE": [f"<w:p>{field(' date ', result=OLD_DATE)}</w:p>"],
+    f"{RECALCULATED}, comme TIME": [f"<w:p>{simple_field('TIME', result=OLD_DATE)}</w:p>"],
 }
 # Dans un pied de page, Word recalcule aussi la plupart des champs dont il imprime ailleurs le résultat enregistré.
 UNPRINTABLE_IN_FOOTER = [field(" TITLE "), simple_field("PAGE \\* CardText"), field(' PAGE \\# "000" ')]
