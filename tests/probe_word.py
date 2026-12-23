@@ -17,6 +17,7 @@ import win32com.client
 import win32con
 import win32file
 from damaged_docx import damaged_templates
+from unsupported_docx import unsupported_templates
 from word_layout import VALUES as LAYOUT_VALUES
 from word_layout import describe
 
@@ -195,6 +196,14 @@ def main(fixtures, output):
                     answers.write(json.dumps(answer, ensure_ascii=False) + "\n")
                 document.SaveAs2(str(output / f"emplacements-{number}.docx"), DOCX)
                 document.Close(0)
+
+        for number, (reason, content) in enumerate(unsupported_templates(templates[0]).items()):
+            path = fixtures / f"refus-{number}.docx"
+            path.write_bytes(content)
+            document = open_document(path)
+            for value in ("Dupont", ""):
+                report(f"{reason}, {value!r}", lambda: [replace(document, "{{nom}}", value), document.Content.Text])
+            document.Close(0)
 
         document = open_document(fixtures / "template-limites.docx")
         document.TrackRevisions = True

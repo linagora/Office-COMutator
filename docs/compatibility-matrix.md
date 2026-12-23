@@ -2,7 +2,7 @@
 
 Ce que l'application cliente demande à Word, ce que Word répond et ce que fait le proxy. Relevé les 22 et 23 décembre 2026 avec Word 16.0.20625 et pywin32 312. **L'adaptateur COM n'existe pas encore** : cette liste est son cahier des charges.
 
-« Refusé » veut dire que le proxy rend l'erreur `0x80004001` sans toucher au document. C'est le sort de toute demande dont le résultat n'est pas garanti identique à celui de Word.
+« Refusé » veut dire que le proxy rend l'erreur `0x80004001` sans toucher au document. C'est le sort de toute demande dont le résultat n'est pas garanti identique à celui de Word, à deux exceptions près : les apostrophes et guillemets droits d'une valeur [restent droits](#selon-la-valeur), et [une partie de la mise en forme](#mise-en-forme-perdue-par-les-moteurs) se perd.
 
 ## Appels de l'application cliente
 
@@ -49,6 +49,7 @@ pywin32 trouve ces numéros dans la bibliothèque de types de Word, sans jamais 
 | Modèle qui n'est pas un DOCX, ou dont le corps est tronqué | `0x80020009` | `0x800A1401` | même code |
 | Classeur, archive tronquée, ou DOCX dont une partie est absente ou illisible | `0x80020009` | `0x800A16A0` | `0x800A1401` |
 | Contenu d'un modèle DOTX ou d'un document DOCM dans un fichier `.docx` | `0x80020009` | `0x800A141F` | `0x800A1401` |
+| Remplacement dans un document protégé contre les modifications | `0x80020009` | `0x800A11FD` | modèle refusé dès l'ouverture |
 | Dossier de sortie absent | `0x80020009` | `0x800A1420` | |
 | Fichier de sortie verrouillé | `0x80020009` | `0x800A14E9` | |
 | Export PDF vers un dossier absent ou un fichier verrouillé | `0x80020009` | `0x80004005` | |
@@ -119,6 +120,27 @@ Word mesure la valeur avant de l'interpréter : `^p` compte pour deux caractère
 | Code `^`, tabulation, saut de ligne, trait d'union insécable U+2011, autre alphabet que le latin | non comparé | refusé |
 
 Une espace, une apostrophe et un trait d'union trouvent les mêmes caractères au bord du texte cherché qu'au milieu.
+
+## Modèles refusés à l'ouverture
+
+Les moteurs perdent ou changent le contenu de ces modèles, ou n'y remplacent pas le texte comme Word. Le message nomme le contenu en cause. Word, lui, les ouvre tous ; le document importé et le sous-document ne lui ont pas été soumis.
+
+- **Suivi des modifications** : suivi activé, déplacement, cellule de tableau insérée ou supprimée, contrôle de contenu inséré ou supprimé.
+- **Contrôles de contenu** : groupe verrouillé, contrôle autour d'une ligne ou d'une cellule de tableau.
+- **Texte** : guide phonétique, sens d'écriture imposé, trait d'union conditionnel, tabulation d'alignement, numéro de page ou date d'un ancien format.
+- **Autres** : balisage XML personnalisé, ligne de tableau masquée, document importé, sous-document, protection contre les modifications. Une protection inactive est acceptée, sauf celle qui impose le suivi des modifications : les moteurs activent alors ce suivi.
+
+La liste vient d'essais : un contenu qui n'y figure pas et que le moteur perdrait n'est pas détecté.
+
+## Mise en forme perdue par les moteurs
+
+Relevé en ouvrant puis en enregistrant une propriété à la fois. Le proxy accepte ces modèles, car leur texte est intact.
+
+- **Caractères** : bordure, contour, ombre, relief, gravure, animation, point d'accentuation, largeur imposée, couleur du soulignement.
+- **Paragraphes** : coupure de mots interdite, retraits en miroir, justification répartie, réglages propres aux langues d'Asie.
+- **Tableaux** : diagonales des cellules.
+- **Pages** : alignement vertical, bac de l'imprimante.
+- **Écrits autrement** : un caractère spécial devient une lettre dans sa police, et un dessin VML, comme un filigrane, une forme plus récente.
 
 ## Piège de pywin32
 

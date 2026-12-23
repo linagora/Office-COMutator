@@ -9,4 +9,5 @@ L'adaptateur COM se contente de traduire les appels en HTTP et de lire ou d'écr
 
 ## Conséquences
 
-Le contenu de chaque document traverse le réseau à l'ouverture et à l'enregistrement.
+- Le contenu de chaque document traverse le réseau à l'ouverture et à l'enregistrement.
+- Le proxy ne lit pas les documents ([ADR 0003](0003-moteur-sans-reseau.md)). C'est donc l'adaptateur moteur, seul à les lire, qui refuse un modèle ou un repère que le moteur ne rendrait pas comme Word.

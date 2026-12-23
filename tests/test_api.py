@@ -22,6 +22,7 @@ from pathlib import Path
 import check_documents
 from damaged_docx import damaged, damaged_templates
 from docx_text import W, paragraph_text, parse, texts
+from unsupported_docx import unsupported_templates, with_body, with_settings
 from word_layout import LAYOUT, VALUES, describe
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
@@ -409,6 +410,28 @@ class ApiTest(unittest.TestCase):
                 session.open(template)
         self.assertEqual(session.open().replace("{{nom}}", "Dupont")["count"], 3)
         self.assertNothingSensitiveInLogs()
+
+    def test_refuses_a_template_that_the_engine_would_change(self):
+        """Word ouvre ces modèles. Seuls les deux derniers ne lui ont pas été soumis."""
+        session = self.session()
+        for content, template in {
+            **unsupported_templates(TEMPLATE),
+            "un document importé": with_body(TEMPLATE, "<w:altChunk/>"),
+            "un sous-document": with_body(TEMPLATE, "<w:subDoc/>"),
+        }.items():
+            with self.subTest(content), self.assertRefused("not-compared", content):
+                session.open(template)
+
+    def test_refuses_a_protected_template_unless_its_protection_is_off(self):
+        """Le moteur traduit la protection « trackedChanges », même inactive, par un suivi des modifications."""
+        session = self.session()
+        for kind, enforced in (("trackedChanges", 1), ("trackedChanges", 0), ("comments", 1), ("forms", 1)):
+            protection = f'<w:documentProtection w:edit="{kind}" w:enforcement="{enforced}"/>'
+            with self.subTest(protection), self.assertRefused("not-compared", "une protection"):
+                session.open(with_settings(TEMPLATE, protection))
+        document = session.open(with_settings(TEMPLATE, '<w:documentProtection w:edit="readOnly" w:enforcement="0"/>'))
+        document.replace("{{nom}}", "Dupont")
+        self.assertIn("Patient : {{prenom}} Dupont", document.text())
 
     def test_a_document_only_works_in_its_session_until_it_is_closed(self):
         session, other = Session(), self.session()
