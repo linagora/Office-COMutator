@@ -198,7 +198,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Length", str(len(content)))
         self.end_headers()
-        self.wfile.write(content)
+        # Sans contenu, le proxy a déjà toute la réponse et a pu raccrocher : écrire, même rien, échouerait.
+        if content:
+            self.wfile.write(content)
 
     def log_message(self, *arguments):
         """N'écrit rien : la bibliothèque standard citerait le chemin, donc l'identifiant du document."""
