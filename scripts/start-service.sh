@@ -11,4 +11,8 @@ COMUTATOR_TOKEN="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
 export COMUTATOR_TOKEN
 
 trap 'docker compose --progress quiet down --volumes --remove-orphans' EXIT
-docker compose --progress quiet up --build --wait
+# Selon sa version, `up --wait` ne montre pas les journaux d'un démarrage raté.
+docker compose --progress quiet up --build --detach --wait || {
+  docker compose logs >&2
+  exit 1
+}
