@@ -16,6 +16,7 @@ import pythoncom
 import win32com.client
 import win32con
 import win32file
+from damaged_docx import damaged_templates
 from word_layout import VALUES as LAYOUT_VALUES
 from word_layout import describe
 
@@ -112,7 +113,7 @@ def found_by(document, character, match_case):
 
 def main(fixtures, output):
     fixtures, output = Path(fixtures).resolve(), Path(output).resolve()
-    corrupted, locked = output / "corrompu.docx", output / "verrouille.docx"
+    locked = output / "verrouille.docx"
     word = win32com.client.Dispatch("Word.Application")
     word.DisplayAlerts = 0
 
@@ -150,8 +151,11 @@ def main(fixtures, output):
         report("membre inconnu", lambda: word.Inexistant)
 
         report("modèle absent", lambda: open_document(fixtures / "absent.docx").Name)
-        corrupted.write_bytes(b"pas un zip")
-        report("modèle corrompu", lambda: open_document(corrupted).Name)
+        templates = [(fixtures / name).read_bytes() for name in ("template.docx", "template-limites.docx")]
+        for number, (case, content) in enumerate(damaged_templates(*templates).items()):
+            path = fixtures / f"abime-{number}.docx"
+            path.write_bytes(content)
+            report(f"modèle abîmé, {case}", lambda: open_document(path).Content.Text)
 
         for case, value in VALUES.items():
             report(case, lambda: replaced_text(value))

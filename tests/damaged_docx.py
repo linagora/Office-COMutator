@@ -1,0 +1,78 @@
+"""Modèles abîmés, pour comparer le service à Word."""
+
+import io
+import zipfile
+
+
+def damaged(docx, name, change=lambda content: None):
+    """Récrit un DOCX en changeant une partie. Sans changement donné, la partie est retirée."""
+    output = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(docx)) as source, zipfile.ZipFile(output, "w") as target:
+        for part in source.namelist():
+            content = change(source.read(part)) if part == name else source.read(part)
+            if content is not None:
+                target.writestr(part, content)
+    return output.getvalue()
+
+
+def corrupted_bytes(docx):
+    """Quelques octets compressés du corps, et leur version abîmée."""
+    with zipfile.ZipFile(io.BytesIO(docx)) as archive:
+        part = archive.getinfo("word/document.xml")
+    middle = part.header_offset + 30 + len(part.filename) + part.compress_size // 2
+    original = docx[middle : middle + 8]
+    return original, bytes(byte ^ 0xFF for byte in original)
+
+
+def workbook():
+    """Un classeur minimal : une archive valide, mais pas un document Word."""
+    relations = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    package = "http://schemas.openxmlformats.org/package/2006"
+    kind = "application/vnd.openxmlformats-officedocument.spreadsheetml"
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w") as target:
+        for name, content in {
+            "[Content_Types].xml": f'<Types xmlns="{package}/content-types">'
+            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+            f'<Override PartName="/xl/workbook.xml" ContentType="{kind}.sheet.main+xml"/>'
+            f'<Override PartName="/xl/sheet1.xml" ContentType="{kind}.worksheet+xml"/></Types>',
+            "_rels/.rels": f'<Relationships xmlns="{package}/relationships">'
+            f'<Relationship Id="r1" Type="{relations}/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+            "xl/_rels/workbook.xml.rels": f'<Relationships xmlns="{package}/relationships">'
+            f'<Relationship Id="r1" Type="{relations}/worksheet" Target="sheet1.xml"/></Relationships>',
+            "xl/workbook.xml": f'<workbook xmlns="{main}" xmlns:r="{relations}">'
+            '<sheets><sheet name="A" sheetId="1" r:id="r1"/></sheets></workbook>',
+            "xl/sheet1.xml": f'<worksheet xmlns="{main}"><sheetData/></worksheet>',
+        }.items():
+            target.writestr(name, content)
+    return output.getvalue()
+
+
+def damaged_templates(template, hard_cases):
+    """Renvoie {cas: contenu}, à partir de template.docx et de template-limites.docx."""
+
+    def half(part):
+        return part[: len(part) // 2]
+
+    return {
+        "vide": b"",
+        "pas un DOCX": b"pas un zip",
+        "fichier tronqué": half(template),
+        "types absents": damaged(template, "[Content_Types].xml"),
+        "classeur": workbook(),
+        "contenu d'un modèle DOTX": damaged(
+            template, "[Content_Types].xml", lambda part: part.replace(b".document.main+xml", b".template.main+xml")
+        ),
+        "corps absent": damaged(template, "word/document.xml"),
+        "corps tronqué": damaged(template, "word/document.xml", half),
+        "styles tronqués": damaged(template, "word/styles.xml", half),
+        "octets abîmés": template.replace(*corrupted_bytes(template)),
+        "en-tête absent": damaged(hard_cases, "word/header1.xml"),
+        "pied de page absent": damaged(hard_cases, "word/footer1.xml"),
+        "notes de bas de page absentes": damaged(hard_cases, "word/footnotes1.xml"),
+        "notes de fin absentes": damaged(
+            hard_cases, "word/document.xml", lambda part: part.replace(b"footnoteReference", b"endnoteReference")
+        ),
+        "relations absentes": damaged(hard_cases, "word/_rels/document.xml.rels"),
+    }

@@ -20,6 +20,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import check_documents
+from damaged_docx import damaged, damaged_templates
 from docx_text import W, paragraph_text, parse, texts
 from word_layout import LAYOUT, VALUES, describe
 
@@ -120,51 +121,6 @@ def send_raw(request):
         response = http.client.HTTPResponse(connection)
         response.begin()
         return response.status, dict(response.getheaders()), response.read()
-
-
-def damaged(docx, name, change=lambda content: None):
-    """Récrit un DOCX en changeant une partie. Sans changement donné, la partie est retirée."""
-    output = io.BytesIO()
-    with zipfile.ZipFile(io.BytesIO(docx)) as source, zipfile.ZipFile(output, "w") as target:
-        for part in source.namelist():
-            content = change(source.read(part)) if part == name else source.read(part)
-            if content is not None:
-                target.writestr(part, content)
-    return output.getvalue()
-
-
-def corrupted_bytes(docx):
-    """Quelques octets compressés du corps, et leur version abîmée."""
-    with zipfile.ZipFile(io.BytesIO(docx)) as archive:
-        part = archive.getinfo("word/document.xml")
-    middle = part.header_offset + 30 + len(part.filename) + part.compress_size // 2
-    original = docx[middle : middle + 8]
-    return original, bytes(byte ^ 0xFF for byte in original)
-
-
-def workbook():
-    """Un classeur minimal : une archive valide, mais pas un document Word."""
-    relations = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
-    main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
-    package = "http://schemas.openxmlformats.org/package/2006"
-    kind = "application/vnd.openxmlformats-officedocument.spreadsheetml"
-    output = io.BytesIO()
-    with zipfile.ZipFile(output, "w") as target:
-        for name, content in {
-            "[Content_Types].xml": f'<Types xmlns="{package}/content-types">'
-            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
-            f'<Override PartName="/xl/workbook.xml" ContentType="{kind}.sheet.main+xml"/>'
-            f'<Override PartName="/xl/sheet1.xml" ContentType="{kind}.worksheet+xml"/></Types>',
-            "_rels/.rels": f'<Relationships xmlns="{package}/relationships">'
-            f'<Relationship Id="r1" Type="{relations}/officeDocument" Target="xl/workbook.xml"/></Relationships>',
-            "xl/_rels/workbook.xml.rels": f'<Relationships xmlns="{package}/relationships">'
-            f'<Relationship Id="r1" Type="{relations}/worksheet" Target="sheet1.xml"/></Relationships>',
-            "xl/workbook.xml": f'<workbook xmlns="{main}" xmlns:r="{relations}">'
-            '<sheets><sheet name="A" sheetId="1" r:id="r1"/></sheets></workbook>',
-            "xl/sheet1.xml": f'<worksheet xmlns="{main}"><sheetData/></worksheet>',
-        }.items():
-            target.writestr(name, content)
-    return output.getvalue()
 
 
 def with_title(*texts):
@@ -448,25 +404,8 @@ class ApiTest(unittest.TestCase):
     def test_refuses_a_damaged_template_instead_of_losing_text(self):
         """Les deux moteurs ouvrent sans erreur la plupart de ces modèles, avec un document vide ou incomplet."""
         session = self.session()
-        for case, template in {
-            "vide": b"",
-            "pas un DOCX": b"pas un zip",
-            "fichier tronqué": TEMPLATE[: len(TEMPLATE) // 2],
-            "types absents": damaged(TEMPLATE, "[Content_Types].xml"),
-            "classeur": workbook(),
-            "corps absent": damaged(TEMPLATE, "word/document.xml"),
-            "corps tronqué": damaged(TEMPLATE, "word/document.xml", lambda part: part[: len(part) // 2]),
-            "styles tronqués": damaged(TEMPLATE, "word/styles.xml", lambda part: part[: len(part) // 2]),
-            "octets abîmés": TEMPLATE.replace(*corrupted_bytes(TEMPLATE)),
-            "en-tête absent": damaged(HARD_CASES, "word/header1.xml"),
-            "pied de page absent": damaged(HARD_CASES, "word/footer1.xml"),
-            "notes de bas de page absentes": damaged(HARD_CASES, "word/footnotes1.xml"),
-            "notes de fin absentes": damaged(
-                HARD_CASES, "word/document.xml", lambda part: part.replace(b"footnoteReference", b"endnoteReference")
-            ),
-            "relations absentes": damaged(HARD_CASES, "word/_rels/document.xml.rels"),
-        }.items():
-            with self.subTest(case), self.assertRefused("corrupted-template"):
+        for damage, template in damaged_templates(TEMPLATE, HARD_CASES).items():
+            with self.subTest(damage), self.assertRefused("corrupted-template"):
                 session.open(template)
         self.assertEqual(session.open().replace("{{nom}}", "Dupont")["count"], 3)
         self.assertNothingSensitiveInLogs()

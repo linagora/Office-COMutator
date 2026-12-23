@@ -31,7 +31,7 @@ LOOP = Path(__file__).with_name("document.js").read_text(encoding="utf-8").repla
 
 # Le corps désigne un en-tête ou un pied de page par l'identifiant de sa relation, et les notes par son type.
 NOTES = {"footnoteReference": "footnotes", "endnoteReference": "endnotes"}
-LINKS = {"Relationship", "headerReference", "footerReference", *NOTES}
+LINKS = {"Relationship", "Default", "Override", "headerReference", "footerReference", *NOTES}
 
 documents = {}
 
@@ -65,6 +65,13 @@ def is_sound(docx):
                     with archive.open(name) as part:
                         parts[name] = read_links(part)
         body = targets(parts, "")["officeDocument"]
+        types = {
+            link.get("PartName") or link["Extension"]: link["ContentType"]
+            for _, link in parts["[Content_Types].xml"][1:]
+        }
+        # Un modèle de Word (DOTX) ou un document à macros (DOCM) a le même contenu, mais un autre type.
+        if not types.get(f"/{body}", types.get("xml", "")).endswith(".document.main+xml"):
+            return False
         (root, _), *references = parts[body]
         linked = targets(parts, body)
         return root == "document" and all(linked[NOTES.get(name, link["id"])] in parts for name, link in references)
