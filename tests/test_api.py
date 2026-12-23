@@ -174,7 +174,7 @@ def count_pages(pdf):
 
 def font_names(pdf):
     """Noms des polices d'un PDF, que les deux moteurs y écrivent en clair après un préfixe."""
-    return {name.decode() for name in re.findall(rb"/BaseFont\s*/[A-Z]{6}\+([^\s/<>]+)", pdf)}
+    return {name.decode().replace("#20", " ") for name in re.findall(rb"/BaseFont\s*/[A-Z]{6}\+([^\s/<>]+)", pdf)}
 
 
 class Session:
@@ -590,6 +590,43 @@ class ApiTest(unittest.TestCase):
                 with self.assertRefused("not-compared", "PDF d'un texte qui contient U+"):
                     document.export()
                 self.assertIn(f"Du{character}pont", document.text())
+
+    def test_logs_the_fonts_missing_from_a_pdf(self):
+        """Le moteur ne reconnaît pas « CALIBRI »."""
+        fonts = ("CALIBRI", "CARLITO", "Aptos", "Une police au nom interminable {{nom}}")
+        document = self.session().open(with_body(TEMPLATE, f"<w:p>{''.join(map(text_in, fonts))}</w:p>"))
+        skipped = len(read_log("proxy"))
+        self.assertEqual(count_pages(document.export()), 1)
+        document.save()
+        pdf, docx = read_log("proxy", skipped, 2)
+        self.assertEqual(pdf["missing_fonts"], ["Aptos", "CALIBRI", "Une police au nom interminable "])
+        self.assertNotIn("missing_fonts", docx)
+
+    def test_logs_the_missing_fonts_that_make_a_pdf_refused(self):
+        """L'administrateur sait ainsi lesquelles ajouter."""
+        content = text_in("Aptos") + symbol("Wingdings", "F0FE") + symbol("Webdings", "F061")
+        document = self.session().open(with_body(TEMPLATE, f"<w:p>{content}</w:p>"))
+        skipped = len(read_log("proxy"))
+        with self.assertRefused("not-compared", "PDF d'un symbole dont la police manque"):
+            document.export()
+        (refused,) = read_log("proxy", skipped, 1)
+        self.assertEqual(refused["missing_fonts"], ["Aptos", "Webdings", "Wingdings"])
+
+    def test_prints_six_fonts_of_word_with_others_of_the_same_width(self):
+        """Le journal ne les dit donc pas manquantes."""
+        replacements = {
+            "Arial": "Liberation Sans",
+            "Arial Narrow": "Liberation Sans Narrow",
+            "Calibri": "Carlito",
+            "Cambria": "Caladea",
+            "Courier New": "Liberation Mono",
+            "Times New Roman": "Liberation Serif",
+        }
+        document = self.session().open(with_body(TEMPLATE, f"<w:p>{''.join(map(text_in, replacements))}</w:p>"))
+        skipped = len(read_log("proxy"))
+        self.assertLessEqual(set(replacements.values()), font_names(document.export()))
+        (saved,) = read_log("proxy", skipped, 1)
+        self.assertEqual(saved["missing_fonts"], [])
 
     def test_refuses_a_protected_template_unless_its_protection_is_off(self):
         """Le moteur traduit la protection « trackedChanges », même inactive, par un suivi des modifications."""
@@ -1078,6 +1115,14 @@ class ApiTest(unittest.TestCase):
     def test_prints_with_the_fonts_of_the_site_after_a_restart(self):
         """La police d'essai est Carlito, livrée avec les deux moteurs, sous un nom inventé."""
         template = damaged(TEMPLATE, "word/styles.xml", lambda part: part.replace(b"Calibri", b"Xarlito"))
+
+        def print_and_log():
+            """Dit si le PDF contient la police, et quelles polices manquent d'après le journal."""
+            skipped = len(read_log("proxy"))
+            pdf = self.session().open(template).export()
+            _, _, saved = read_log("proxy", skipped, 3)
+            return "Xarlito" in font_names(pdf), saved["missing_fonts"]
+
         folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
         folder.chmod(0o755)
         self.addCleanup(compose, "up", "--wait", "engine")
@@ -1092,10 +1137,10 @@ class ApiTest(unittest.TestCase):
         (folder / "xarlito.ttf").write_bytes(content)
         (folder / "abimee.ttf").write_bytes(b"Bonjour")
 
-        self.assertNotIn("Xarlito", font_names(self.session().open(template).export()))
+        self.assertEqual(print_and_log(), (False, ["Xarlito"]))
         compose("restart", "engine")
         compose("up", "--wait", "engine")
-        self.assertIn("Xarlito", font_names(self.session().open(template).export()))
+        self.assertEqual(print_and_log(), (True, []))
 
     def test_both_containers_are_locked_down_and_write_nothing_to_disk(self):
         # Un processus plante après avoir relevé sa limite de copie de la mémoire autant que possible.

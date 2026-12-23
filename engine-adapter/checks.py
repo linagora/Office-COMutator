@@ -61,7 +61,10 @@ OFF = {"0", "false", "off"}
 
 
 class Unsupported(Exception):
-    """Le moteur ne rendrait pas le même document que Word. Le message dit pourquoi."""
+    """Le moteur ne rendrait pas le même document que Word.
+
+    Dit pourquoi et, pour un PDF refusé faute d'une police, donne toutes celles qui manquent.
+    """
 
 
 def is_sound_pdf(pdf):

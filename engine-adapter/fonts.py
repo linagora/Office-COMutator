@@ -1,9 +1,11 @@
-"""Polices et caractères d'un PDF : ce que le moteur n'imprimerait pas comme Word."""
+"""Polices d'un PDF : celles qui manquent au moteur, et les caractères qu'il n'imprimerait pas comme Word."""
 
 import json
 
 from checks import Unsupported
 
+# Polices de Word que le moteur remplace par une police libre de mêmes largeurs, à condition de lire exactement ce nom.
+SAME_WIDTHS = {"Arial", "Arial Narrow", "Calibri", "Cambria", "Courier New", "Times New Roman"}
 # Polices dont chaque code désigne un dessin, et non une lettre.
 SYMBOL_FONTS = {"marlett", "mt extra", "symbol", "webdings", "wingdings", "wingdings 2", "wingdings 3"}
 # Codes que le moteur sait dessiner sans elles.
@@ -19,12 +21,26 @@ def read_index(path):
 
 
 def check_characters(printed, installed):
-    """Lève `Unsupported` si le moteur n'imprimerait pas comme Word ces caractères, donnés par police."""
+    """Contrôle les caractères à imprimer, donnés par police.
+
+    Renvoie les polices qui manquent et que rien ne remplace avec les mêmes largeurs. Lève `Unsupported` si le moteur
+    n'imprimerait pas les mêmes caractères que Word.
+    """
+    missing, undrawn = [], []
     for font, characters in printed.items():
         if hidden := HIDDEN_BY_ENGINE & set(characters):
             raise Unsupported(f"PDF d'un texte qui contient U+{ord(min(hidden)):04X}, que le moteur n'imprime pas")
-        if font.lower() not in installed and not all(is_drawn(font, character) for character in characters):
-            raise Unsupported(f"PDF d'un symbole dont la police manque au moteur, {font}")
+        if font.lower() in installed:
+            continue
+        if not all(is_drawn(font, character) for character in characters):
+            undrawn.append(font)
+        if font not in SAME_WIDTHS:
+            missing.append(font)
+    # Le journal reste court, même pour un modèle hostile. Windows limite lui aussi un nom de police à 31 caractères.
+    missing = sorted(font[:31] for font in missing)[:20]
+    if undrawn:
+        raise Unsupported(f"PDF d'un symbole dont la police manque au moteur, {undrawn[0]}", missing)
+    return missing
 
 
 def is_drawn(font, character):

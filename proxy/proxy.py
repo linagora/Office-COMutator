@@ -122,16 +122,17 @@ session_counter = itertools.count(1)
 
 
 def log(**entry):
-    """Écrit une ligne du journal. Rien de ce qu'envoie l'appelant n'y figure, sauf la taille d'un modèle."""
+    """Écrit une ligne du journal. De l'appelant, n'y figurent que la taille d'un modèle et des noms de polices."""
     now = datetime.datetime.now(datetime.UTC).isoformat(timespec="milliseconds")
     logging.info(json.dumps({"time": now, **{name: value for name, value in entry.items() if value is not None}}))
 
 
 class Refusal(Exception):
-    """Une demande refusée, avec l'une des erreurs ci-dessus."""
+    """Une demande refusée, avec l'une des erreurs ci-dessus, et les polices qui manquent si elles en sont la cause."""
 
-    def __init__(self, name, detail=""):
+    def __init__(self, name, detail="", missing_fonts=None):
         self.name = name
+        self.missing_fonts = missing_fonts
         self.status, code, message = ERRORS[name]
         self.answer = {"error": {"id": name, "code": code, "message": message.format(detail)}}
 
@@ -161,7 +162,7 @@ def call_engine(method, path, content=b""):
         case 422:
             raise Refusal("corrupted-template")
         case 501:
-            raise Refusal("not-compared", answer.decode())
+            raise Refusal("not-compared", *json.loads(answer))
         case _:
             raise Refusal("engine-failure")
 
@@ -233,10 +234,11 @@ def read_format(arguments):
 
 
 class SavedFile(typing.NamedTuple):
-    """Un document enregistré, en « docx » ou en « pdf »."""
+    """Un document enregistré, en « docx » ou en « pdf », avec les polices qui manquent au PDF."""
 
     content: bytes
     extension: str
+    missing_fonts: list | None
 
 
 class Session:
@@ -298,8 +300,11 @@ class Session:
 
     def save(self, document, extension):
         """Enregistre le document, qui reste ouvert et modifiable."""
+        missing_fonts = None
+        if extension == "pdf":
+            missing_fonts = json.loads(call_engine("POST", f"/{document}/check-printing"))
         content = call_engine("POST", f"/{document}/save", json.dumps({"extension": extension}))
-        return SavedFile(content, extension)
+        return SavedFile(content, extension, missing_fonts)
 
     def close(self, document):
         call_engine("POST", f"/{document}/close")
@@ -338,11 +343,13 @@ class Handler(BaseHTTPRequestHandler):
     def respond(self):
         """Exécute la demande et la note dans le journal, puis envoie la réponse."""
         started = time.monotonic()
-        self.entry = dict.fromkeys(("operation", "session", "document", "bytes", "count", "repeated"))
+        keys = ("operation", "session", "document", "bytes", "count", "missing_fonts", "repeated")
+        self.entry = dict.fromkeys(keys)
         try:
             status, answer, result = 200, self.route(), "ok"
         except Refusal as refusal:
             status, answer, result = refusal.status, refusal.answer, refusal.name
+            self.entry["missing_fonts"] = refusal.missing_fonts
         # Docker demande sans cesse l'état du service : seuls les échecs sont notés.
         if (self.entry["operation"], result) != ("health", "ok"):
             log(**self.entry, result=result, seconds=round(time.monotonic() - started, 3))
@@ -421,7 +428,7 @@ class Handler(BaseHTTPRequestHandler):
                 return {"found": count > 0, "count": count}
             case "save":
                 file = session.save(document, read_format(read_arguments(content)))
-                self.entry["bytes"] = len(file.content)
+                self.entry.update(bytes=len(file.content), missing_fonts=file.missing_fonts)
                 return file
             case "close":
                 check(read_arguments(content), CLOSE)
