@@ -1,0 +1,282 @@
+{"place": "titre", "value": "Dupont", "found": true, "content": ["heading 1 | Dupont"]}
+{"place": "titre_milieu", "value": "Dupont", "found": true, "content": ["heading 1 | avant Dupont après"]}
+{"place": "debut", "value": "Dupont", "found": true, "content": ["normal | Dupont après"]}
+{"place": "milieu", "value": "Dupont", "found": true, "content": ["normal | avant Dupont après"]}
+{"place": "fin", "value": "Dupont", "found": true, "content": ["normal | avant Dupont"]}
+{"place": "seul", "value": "Dupont", "found": true, "content": ["normal | Dupont"]}
+{"place": "plusieurs", "value": "Dupont", "found": true, "content": ["normal | avant Dupont puis DupontDupont après"]}
+{"place": "retrait", "value": "Dupont", "found": true, "content": ["normal, spacing=240, ind=720, jc=center | avant Dupont après"]}
+{"place": "liste", "value": "Dupont", "found": true, "content": ["normal, numPr/numId=1 | avant Dupont après"]}
+{"place": "cellule", "value": "Dupont", "found": true, "content": ["normal | avant Dupont", "normal | Dupont"]}
+{"place": "gras", "value": "Dupont", "found": true, "content": ["normal | avant <b>Dupont</> après"]}
+{"place": "mise_en_forme", "value": "Dupont", "found": true, "content": ["normal | avant <strike rFonts=courier new color=ff0000 sz=40 highlight=yellow u=single>Dupont</> après"]}
+{"place": "mises_en_forme", "value": "Dupont", "found": true, "content": ["normal | avant <b>Dupont</> après"]}
+{"place": "droite_a_gauche", "value": "Dupont", "found": true, "content": ["normal | avant Dupont après"]}
+{"place": "correcteur", "value": "Dupont", "found": true, "content": ["normal | avant Dupont après"]}
+{"place": "signet", "value": "Dupont", "found": true, "content": ["normal | avant Dupont après"]}
+{"place": "saut_de_page", "value": "Dupont", "found": true, "content": ["normal | avant Dupont après"]}
+{"place": "tabulation", "value": "Dupont", "found": true, "content": ["normal | avant\tDupont\u000baprès"]}
+{"place": "trait-d-union", "value": "Dupont", "found": true, "content": ["normal | avant Dupont après"]}
+{"place": "l'apostrophe", "value": "Dupont", "found": true, "content": ["normal | avant Dupont après"]}
+{"place": "une espace", "value": "Dupont", "found": true, "content": ["normal | avant Dupont après"]}
+{"place": "lien", "value": "Dupont", "found": true, "content": ["normal | avant <lien>Dupont</> après"]}
+{"place": "bord_de_lien", "value": "Dupont", "found": false, "content": ["normal | avant {{bo<lien>rd_de_lien}} après</>"]}
+{"place": "champ", "value": "Dupont", "found": true, "content": ["normal | avant <champ>Dupont</> après"]}
+{"place": "champ_simple", "value": "Dupont", "found": true, "content": ["normal | avant <champ>Dupont</> après"]}
+{"place": "champ_au_milieu", "value": "Dupont", "found": false, "content": ["normal | avant {{ch<champ>x</>amp_au_milieu}} après"]}
+{"place": "code_de_champ", "value": "Dupont", "found": false, "content": ["normal | avant <champ>x</> après"]}
+{"place": "controle", "value": "Dupont", "found": true, "content": ["normal | avant <contrôle>Dupont</> après"]}
+{"place": "controle_partiel", "value": "Dupont", "found": true, "content": ["normal | avant <contrôle>x Dupont y</> après"]}
+{"place": "controle_bloc", "value": "Dupont", "found": true, "content": ["normal | <contrôle>Dupont</>"]}
+{"place": "controles_imbriques", "value": "Dupont", "found": true, "content": ["normal | avant <contrôle>x </><contrôle contrôle>Dupont</><contrôle> y</> après"]}
+{"place": "bord_de_controle", "value": "Dupont", "found": false, "content": ["normal | avant {{bo<contrôle>rd_de_controle}} x</> après"]}
+{"place": "texte_brut", "value": "Dupont", "found": true, "content": ["normal | avant <contrôle>Dupont</> après"]}
+{"place": "date", "value": "Dupont", "found": true, "content": ["normal | avant <contrôle>Dupont</> après"]}
+{"place": "liste_modifiable", "value": "Dupont", "found": true, "content": ["normal | avant <contrôle>Dupont</> après"]}
+{"place": "liste_deroulante", "value": "Dupont", "found": true, "content": ["normal | avant <contrôle>{{liste_deroulante}}</> après"]}
+{"place": "texte_d_attente", "value": "Dupont", "found": true, "content": ["normal | avant <contrôle>Dupont</> après"]}
+{"place": "controle_verrouille", "value": "Dupont", "found": true, "content": ["normal | avant <contrôle>{{controle_verrouille}}</> après"]}
+{"place": "insertion", "value": "Dupont", "found": true, "content": ["normal | <insertion>avant </>Dupont<insertion> après</>"]}
+{"place": "suppression", "value": "Dupont", "found": true, "content": ["normal | avant Dupont après"]}
+{"place": "insertion_partielle", "value": "Dupont", "found": true, "content": ["normal | avant Dupont après"]}
+{"place": "insertion_surlignee", "value": "Dupont", "found": true, "content": ["normal | avant <highlight=yellow>Dupont</> après"]}
+{"place": "suppression_au_milieu", "value": "Dupont", "found": false, "content": ["normal | avant {{su<suppression>XX</>ppression_au_milieu}} après"]}
+{"place": "texte_masque", "value": "Dupont", "found": false, "content": ["normal | avant <vanish>{{texte_masque}}</> après"]}
+{"place": "formule", "value": "Dupont", "found": false, "content": ["normal | avant <formule>{{formule}}</> après"]}
+{"place": "zone_de_texte", "value": "Dupont", "found": false, "content": ["normal | {{zone_de_texte}}", "normal | "]}
+{"place": "dernier", "value": "Dupont", "found": true, "content": ["normal | avant Dupont"]}
+{"place": "titre", "value": "un^pdeux", "found": true, "content": ["heading 1 | un", "heading 1 | deux"]}
+{"place": "titre_milieu", "value": "un^pdeux", "found": true, "content": ["heading 1 | avant un", "heading 1 | deux après"]}
+{"place": "debut", "value": "un^pdeux", "found": true, "content": ["normal | un", "normal | deux après"]}
+{"place": "milieu", "value": "un^pdeux", "found": true, "content": ["normal | avant un", "normal | deux après"]}
+{"place": "fin", "value": "un^pdeux", "found": true, "content": ["normal | avant un", "normal | deux"]}
+{"place": "seul", "value": "un^pdeux", "found": true, "content": ["normal | un", "normal | deux"]}
+{"place": "plusieurs", "value": "un^pdeux", "found": true, "content": ["normal | avant un", "normal | deux puis un", "normal | deuxun", "normal | deux après"]}
+{"place": "retrait", "value": "un^pdeux", "found": true, "content": ["normal, spacing=240, ind=720, jc=center | avant un", "normal, spacing=240, ind=720, jc=center | deux après"]}
+{"place": "liste", "value": "un^pdeux", "found": true, "content": ["normal, numPr/numId=1 | avant un", "normal, numPr/numId=1 | deux après"]}
+{"place": "cellule", "value": "un^pdeux", "found": true, "content": ["normal | avant un", "normal | deux", "normal | un", "normal | deux"]}
+{"place": "gras", "value": "un^pdeux", "found": true, "content": ["normal | avant <b>un</>", "normal | <b>deux</> après"]}
+{"place": "mise_en_forme", "value": "un^pdeux", "found": true, "content": ["normal | avant <strike rFonts=courier new color=ff0000 sz=40 highlight=yellow u=single>un</>", "normal | <strike rFonts=courier new color=ff0000 sz=40 highlight=yellow u=single>deux</> après"]}
+{"place": "mises_en_forme", "value": "un^pdeux", "found": true, "content": ["normal | avant <b>un</>", "normal | <b>deux</> après"]}
+{"place": "droite_a_gauche", "value": "un^pdeux", "found": true, "content": ["normal | avant un", "normal | deux après"]}
+{"place": "correcteur", "value": "un^pdeux", "found": true, "content": ["normal | avant un", "normal | deux après"]}
+{"place": "signet", "value": "un^pdeux", "found": true, "content": ["normal | avant un", "normal | deux après"]}
+{"place": "saut_de_page", "value": "un^pdeux", "found": true, "content": ["normal | avant un", "normal | deux après"]}
+{"place": "tabulation", "value": "un^pdeux", "found": true, "content": ["normal | avant\tun", "normal | deux\u000baprès"]}
+{"place": "trait-d-union", "value": "un^pdeux", "found": true, "content": ["normal | avant un", "normal | deux après"]}
+{"place": "l'apostrophe", "value": "un^pdeux", "found": true, "content": ["normal | avant un", "normal | deux après"]}
+{"place": "une espace", "value": "un^pdeux", "found": true, "content": ["normal | avant un", "normal | deux après"]}
+{"place": "lien", "value": "un^pdeux", "found": true, "content": ["normal | avant <lien>un</>", "normal | <lien>deux</> après"]}
+{"place": "bord_de_lien", "value": "un^pdeux", "found": false, "content": ["normal | avant {{bo<lien>rd_de_lien}} après</>"]}
+{"place": "champ", "value": "un^pdeux", "found": true, "content": ["normal | avant <champ>un</>", "normal | <champ>deux</> après"]}
+{"place": "champ_simple", "value": "un^pdeux", "found": true, "content": ["normal | avant <champ>un</>", "normal | <champ>deux</> après"]}
+{"place": "champ_au_milieu", "value": "un^pdeux", "found": false, "content": ["normal | avant {{ch<champ>x</>amp_au_milieu}} après"]}
+{"place": "code_de_champ", "value": "un^pdeux", "found": false, "content": ["normal | avant <champ>x</> après"]}
+{"place": "controle", "value": "un^pdeux", "found": true, "content": ["normal | avant <contrôle>un</>", "normal | deux après"]}
+{"place": "controle_partiel", "value": "un^pdeux", "found": true, "content": ["normal | avant <contrôle>x un</>", "normal | deux y après"]}
+{"place": "controle_bloc", "value": "un^pdeux", "found": true, "content": ["normal | <contrôle>un</>", "normal | <contrôle>deux</>"]}
+{"place": "controles_imbriques", "value": "un^pdeux", "found": true, "content": ["normal | avant <contrôle>x </><contrôle contrôle>un</>", "normal | deux y après"]}
+{"place": "bord_de_controle", "value": "un^pdeux", "found": false, "content": ["normal | avant {{bo<contrôle>rd_de_controle}} x</> après"]}
+{"place": "texte_brut", "value": "un^pdeux", "found": true, "content": ["normal | avant <contrôle>un</>", "normal | deux après"]}
+{"place": "date", "value": "un^pdeux", "found": true, "content": ["normal | avant <contrôle>un</>", "normal | deux après"]}
+{"place": "liste_modifiable", "value": "un^pdeux", "found": true, "content": ["normal | avant <contrôle>un</>", "normal | deux après"]}
+{"place": "liste_deroulante", "value": "un^pdeux", "found": true, "content": ["normal | avant <contrôle>{{liste_deroulante}}</> après"]}
+{"place": "texte_d_attente", "value": "un^pdeux", "found": true, "content": ["normal | avant <contrôle>un</>", "normal | deux après"]}
+{"place": "controle_verrouille", "value": "un^pdeux", "found": true, "content": ["normal | avant <contrôle>{{controle_verrouille}}</> après"]}
+{"place": "insertion", "value": "un^pdeux", "found": true, "content": ["normal | <insertion>avant </>un", "normal | deux<insertion> après</>"]}
+{"place": "suppression", "value": "un^pdeux", "found": true, "content": ["normal | avant un", "normal | deux après"]}
+{"place": "insertion_partielle", "value": "un^pdeux", "found": true, "content": ["normal | avant un", "normal | deux après"]}
+{"place": "insertion_surlignee", "value": "un^pdeux", "found": true, "content": ["normal | avant <highlight=yellow>un</>", "normal | <highlight=yellow>deux</> après"]}
+{"place": "suppression_au_milieu", "value": "un^pdeux", "found": false, "content": ["normal | avant {{su<suppression>XX</>ppression_au_milieu}} après"]}
+{"place": "texte_masque", "value": "un^pdeux", "found": false, "content": ["normal | avant <vanish>{{texte_masque}}</> après"]}
+{"place": "formule", "value": "un^pdeux", "found": false, "content": ["normal | avant <formule>{{formule}}</> après"]}
+{"place": "zone_de_texte", "value": "un^pdeux", "found": false, "content": ["normal | {{zone_de_texte}}", "normal | "]}
+{"place": "dernier", "value": "un^pdeux", "found": true, "content": ["normal | avant un", "normal | deux"]}
+{"place": "titre", "value": "^p", "found": true, "content": ["heading 1 | ", "heading 1 | "]}
+{"place": "titre_milieu", "value": "^p", "found": true, "content": ["heading 1 | avant ", "heading 1 |  après"]}
+{"place": "debut", "value": "^p", "found": true, "content": ["normal | ", "normal |  après"]}
+{"place": "milieu", "value": "^p", "found": true, "content": ["normal | avant ", "normal |  après"]}
+{"place": "fin", "value": "^p", "found": true, "content": ["normal | avant ", "normal | "]}
+{"place": "seul", "value": "^p", "found": true, "content": ["normal | ", "normal | "]}
+{"place": "plusieurs", "value": "^p", "found": true, "content": ["normal | avant ", "normal |  puis ", "normal | ", "normal |  après"]}
+{"place": "retrait", "value": "^p", "found": true, "content": ["normal, spacing=240, ind=720, jc=center | avant ", "normal, spacing=240, ind=720, jc=center |  après"]}
+{"place": "liste", "value": "^p", "found": true, "content": ["normal, numPr/numId=1 | avant ", "normal, numPr/numId=1 |  après"]}
+{"place": "cellule", "value": "^p", "found": true, "content": ["normal | avant ", "normal | ", "normal | ", "normal | "]}
+{"place": "gras", "value": "^p", "found": true, "content": ["normal | avant ", "normal |  après"]}
+{"place": "mise_en_forme", "value": "^p", "found": true, "content": ["normal | avant ", "normal |  après"]}
+{"place": "mises_en_forme", "value": "^p", "found": true, "content": ["normal | avant ", "normal |  après"]}
+{"place": "droite_a_gauche", "value": "^p", "found": true, "content": ["normal | avant ", "normal |  après"]}
+{"place": "correcteur", "value": "^p", "found": true, "content": ["normal | avant ", "normal |  après"]}
+{"place": "signet", "value": "^p", "found": true, "content": ["normal | avant ", "normal |  après"]}
+{"place": "saut_de_page", "value": "^p", "found": true, "content": ["normal | avant ", "normal |  après"]}
+{"place": "tabulation", "value": "^p", "found": true, "content": ["normal | avant\t", "normal | \u000baprès"]}
+{"place": "trait-d-union", "value": "^p", "found": true, "content": ["normal | avant ", "normal |  après"]}
+{"place": "l'apostrophe", "value": "^p", "found": true, "content": ["normal | avant ", "normal |  après"]}
+{"place": "une espace", "value": "^p", "found": true, "content": ["normal | avant ", "normal |  après"]}
+{"place": "lien", "value": "^p", "found": true, "content": ["normal | avant ", "normal |  après"]}
+{"place": "bord_de_lien", "value": "^p", "found": false, "content": ["normal | avant {{bo<lien>rd_de_lien}} après</>"]}
+{"place": "champ", "value": "^p", "found": true, "content": ["normal | avant ", "normal |  après"]}
+{"place": "champ_simple", "value": "^p", "found": true, "content": ["normal | avant ", "normal |  après"]}
+{"place": "champ_au_milieu", "value": "^p", "found": false, "content": ["normal | avant {{ch<champ>x</>amp_au_milieu}} après"]}
+{"place": "code_de_champ", "value": "^p", "found": false, "content": ["normal | avant <champ>x</> après"]}
+{"place": "controle", "value": "^p", "found": true, "content": ["normal | avant ", "normal |  après"]}
+{"place": "controle_partiel", "value": "^p", "found": true, "content": ["normal | avant <contrôle>x</> ", "normal |  y après"]}
+{"place": "controle_bloc", "value": "^p", "found": true, "content": ["normal | ", "normal | "]}
+{"place": "controles_imbriques", "value": "^p", "found": true, "content": ["normal | avant <contrôle>x </>", "normal |  y après"]}
+{"place": "bord_de_controle", "value": "^p", "found": false, "content": ["normal | avant {{bo<contrôle>rd_de_controle}} x</> après"]}
+{"place": "texte_brut", "value": "^p", "found": true, "content": ["normal | avant ", "normal |  après"]}
+{"place": "date", "value": "^p", "found": true, "content": ["normal | avant ", "normal |  après"]}
+{"place": "liste_modifiable", "value": "^p", "found": true, "content": ["normal | avant ", "normal |  après"]}
+{"place": "liste_deroulante", "value": "^p", "found": true, "content": ["normal | avant <contrôle>{{liste_deroulante}}</> après"]}
+{"place": "texte_d_attente", "value": "^p", "found": true, "content": ["normal | avant ", "normal |  après"]}
+{"place": "controle_verrouille", "value": "^p", "found": true, "content": ["normal | avant <contrôle>{{controle_verrouille}}</> après"]}
+{"place": "insertion", "value": "^p", "found": true, "content": ["normal | <insertion>avant </>", "normal | <insertion> après</>"]}
+{"place": "suppression", "value": "^p", "found": true, "content": ["normal | avant ", "normal |  après"]}
+{"place": "insertion_partielle", "value": "^p", "found": true, "content": ["normal | avant ", "normal |  après"]}
+{"place": "insertion_surlignee", "value": "^p", "found": true, "content": ["normal | avant ", "normal |  après"]}
+{"place": "suppression_au_milieu", "value": "^p", "found": false, "content": ["normal | avant {{su<suppression>XX</>ppression_au_milieu}} après"]}
+{"place": "texte_masque", "value": "^p", "found": false, "content": ["normal | avant <vanish>{{texte_masque}}</> après"]}
+{"place": "formule", "value": "^p", "found": false, "content": ["normal | avant <formule>{{formule}}</> après"]}
+{"place": "zone_de_texte", "value": "^p", "found": false, "content": ["normal | {{zone_de_texte}}", "normal | "]}
+{"place": "dernier", "value": "^p", "found": true, "content": ["normal | avant ", "normal | "]}
+{"place": "titre", "value": "un^p^pdeux", "found": true, "content": ["heading 1 | un", "heading 1 | ", "heading 1 | deux"]}
+{"place": "titre_milieu", "value": "un^p^pdeux", "found": true, "content": ["heading 1 | avant un", "heading 1 | ", "heading 1 | deux après"]}
+{"place": "debut", "value": "un^p^pdeux", "found": true, "content": ["normal | un", "normal | ", "normal | deux après"]}
+{"place": "milieu", "value": "un^p^pdeux", "found": true, "content": ["normal | avant un", "normal | ", "normal | deux après"]}
+{"place": "fin", "value": "un^p^pdeux", "found": true, "content": ["normal | avant un", "normal | ", "normal | deux"]}
+{"place": "seul", "value": "un^p^pdeux", "found": true, "content": ["normal | un", "normal | ", "normal | deux"]}
+{"place": "plusieurs", "value": "un^p^pdeux", "found": true, "content": ["normal | avant un", "normal | ", "normal | deux puis un", "normal | ", "normal | deuxun", "normal | ", "normal | deux après"]}
+{"place": "retrait", "value": "un^p^pdeux", "found": true, "content": ["normal, spacing=240, ind=720, jc=center | avant un", "normal, spacing=240, ind=720, jc=center | ", "normal, spacing=240, ind=720, jc=center | deux après"]}
+{"place": "liste", "value": "un^p^pdeux", "found": true, "content": ["normal, numPr/numId=1 | avant un", "normal, numPr/numId=1 | ", "normal, numPr/numId=1 | deux après"]}
+{"place": "cellule", "value": "un^p^pdeux", "found": true, "content": ["normal | avant un", "normal | ", "normal | deux", "normal | un", "normal | ", "normal | deux"]}
+{"place": "gras", "value": "un^p^pdeux", "found": true, "content": ["normal | avant <b>un</>", "normal | ", "normal | <b>deux</> après"]}
+{"place": "mise_en_forme", "value": "un^p^pdeux", "found": true, "content": ["normal | avant <strike rFonts=courier new color=ff0000 sz=40 highlight=yellow u=single>un</>", "normal | ", "normal | <strike rFonts=courier new color=ff0000 sz=40 highlight=yellow u=single>deux</> après"]}
+{"place": "mises_en_forme", "value": "un^p^pdeux", "found": true, "content": ["normal | avant <b>un</>", "normal | ", "normal | <b>deux</> après"]}
+{"place": "droite_a_gauche", "value": "un^p^pdeux", "found": true, "content": ["normal | avant un", "normal | ", "normal | deux après"]}
+{"place": "correcteur", "value": "un^p^pdeux", "found": true, "content": ["normal | avant un", "normal | ", "normal | deux après"]}
+{"place": "signet", "value": "un^p^pdeux", "found": true, "content": ["normal | avant un", "normal | ", "normal | deux après"]}
+{"place": "saut_de_page", "value": "un^p^pdeux", "found": true, "content": ["normal | avant un", "normal | ", "normal | deux après"]}
+{"place": "tabulation", "value": "un^p^pdeux", "found": true, "content": ["normal | avant\tun", "normal | ", "normal | deux\u000baprès"]}
+{"place": "trait-d-union", "value": "un^p^pdeux", "found": true, "content": ["normal | avant un", "normal | ", "normal | deux après"]}
+{"place": "l'apostrophe", "value": "un^p^pdeux", "found": true, "content": ["normal | avant un", "normal | ", "normal | deux après"]}
+{"place": "une espace", "value": "un^p^pdeux", "found": true, "content": ["normal | avant un", "normal | ", "normal | deux après"]}
+{"place": "lien", "value": "un^p^pdeux", "found": true, "content": ["normal | avant <lien>un</>", "normal | ", "normal | <lien>deux</> après"]}
+{"place": "bord_de_lien", "value": "un^p^pdeux", "found": false, "content": ["normal | avant {{bo<lien>rd_de_lien}} après</>"]}
+{"place": "champ", "value": "un^p^pdeux", "found": true, "content": ["normal | avant <champ>un</>", "normal | ", "normal | <champ>deux</> après"]}
+{"place": "champ_simple", "value": "un^p^pdeux", "found": true, "content": ["normal | avant <champ>un</>", "normal | ", "normal | <champ>deux</> après"]}
+{"place": "champ_au_milieu", "value": "un^p^pdeux", "found": false, "content": ["normal | avant {{ch<champ>x</>amp_au_milieu}} après"]}
+{"place": "code_de_champ", "value": "un^p^pdeux", "found": false, "content": ["normal | avant <champ>x</> après"]}
+{"place": "controle", "value": "un^p^pdeux", "found": true, "content": ["normal | avant <contrôle>un</>", "normal | ", "normal | deux après"]}
+{"place": "controle_partiel", "value": "un^p^pdeux", "found": true, "content": ["normal | avant <contrôle>x un</>", "normal | ", "normal | deux y après"]}
+{"place": "controle_bloc", "value": "un^p^pdeux", "found": true, "content": ["normal | <contrôle>un</>", "normal | ", "normal | <contrôle>deux</>"]}
+{"place": "controles_imbriques", "value": "un^p^pdeux", "found": true, "content": ["normal | avant <contrôle>x </><contrôle contrôle>un</>", "normal | ", "normal | deux y après"]}
+{"place": "bord_de_controle", "value": "un^p^pdeux", "found": false, "content": ["normal | avant {{bo<contrôle>rd_de_controle}} x</> après"]}
+{"place": "texte_brut", "value": "un^p^pdeux", "found": true, "content": ["normal | avant <contrôle>un</>", "normal | ", "normal | deux après"]}
+{"place": "date", "value": "un^p^pdeux", "found": true, "content": ["normal | avant <contrôle>un</>", "normal | ", "normal | deux après"]}
+{"place": "liste_modifiable", "value": "un^p^pdeux", "found": true, "content": ["normal | avant <contrôle>un</>", "normal | ", "normal | deux après"]}
+{"place": "liste_deroulante", "value": "un^p^pdeux", "found": true, "content": ["normal | avant <contrôle>{{liste_deroulante}}</> après"]}
+{"place": "texte_d_attente", "value": "un^p^pdeux", "found": true, "content": ["normal | avant <contrôle>un</>", "normal | ", "normal | deux après"]}
+{"place": "controle_verrouille", "value": "un^p^pdeux", "found": true, "content": ["normal | avant <contrôle>{{controle_verrouille}}</> après"]}
+{"place": "insertion", "value": "un^p^pdeux", "found": true, "content": ["normal | <insertion>avant </>un", "normal | ", "normal | deux<insertion> après</>"]}
+{"place": "suppression", "value": "un^p^pdeux", "found": true, "content": ["normal | avant un", "normal | ", "normal | deux après"]}
+{"place": "insertion_partielle", "value": "un^p^pdeux", "found": true, "content": ["normal | avant un", "normal | ", "normal | deux après"]}
+{"place": "insertion_surlignee", "value": "un^p^pdeux", "found": true, "content": ["normal | avant <highlight=yellow>un</>", "normal | ", "normal | <highlight=yellow>deux</> après"]}
+{"place": "suppression_au_milieu", "value": "un^p^pdeux", "found": false, "content": ["normal | avant {{su<suppression>XX</>ppression_au_milieu}} après"]}
+{"place": "texte_masque", "value": "un^p^pdeux", "found": false, "content": ["normal | avant <vanish>{{texte_masque}}</> après"]}
+{"place": "formule", "value": "un^p^pdeux", "found": false, "content": ["normal | avant <formule>{{formule}}</> après"]}
+{"place": "zone_de_texte", "value": "un^p^pdeux", "found": false, "content": ["normal | {{zone_de_texte}}", "normal | "]}
+{"place": "dernier", "value": "un^p^pdeux", "found": true, "content": ["normal | avant un", "normal | ", "normal | deux"]}
+{"place": "titre", "value": "", "found": true, "content": ["heading 1 | "]}
+{"place": "titre_milieu", "value": "", "found": true, "content": ["heading 1 | avant  après"]}
+{"place": "debut", "value": "", "found": true, "content": ["normal |  après"]}
+{"place": "milieu", "value": "", "found": true, "content": ["normal | avant  après"]}
+{"place": "fin", "value": "", "found": true, "content": ["normal | avant "]}
+{"place": "seul", "value": "", "found": true, "content": ["normal | "]}
+{"place": "plusieurs", "value": "", "found": true, "content": ["normal | avant  puis  après"]}
+{"place": "retrait", "value": "", "found": true, "content": ["normal, spacing=240, ind=720, jc=center | avant  après"]}
+{"place": "liste", "value": "", "found": true, "content": ["normal, numPr/numId=1 | avant  après"]}
+{"place": "cellule", "value": "", "found": true, "content": ["normal | avant ", "normal | "]}
+{"place": "gras", "value": "", "found": true, "content": ["normal | avant  après"]}
+{"place": "mise_en_forme", "value": "", "found": true, "content": ["normal | avant  après"]}
+{"place": "mises_en_forme", "value": "", "found": true, "content": ["normal | avant  après"]}
+{"place": "droite_a_gauche", "value": "", "found": true, "content": ["normal | avant  après"]}
+{"place": "correcteur", "value": "", "found": true, "content": ["normal | avant  après"]}
+{"place": "signet", "value": "", "found": true, "content": ["normal | avant  après"]}
+{"place": "saut_de_page", "value": "", "found": true, "content": ["normal | avant  après"]}
+{"place": "tabulation", "value": "", "found": true, "content": ["normal | avant\t\u000baprès"]}
+{"place": "trait-d-union", "value": "", "found": true, "content": ["normal | avant  après"]}
+{"place": "l'apostrophe", "value": "", "found": true, "content": ["normal | avant  après"]}
+{"place": "une espace", "value": "", "found": true, "content": ["normal | avant  après"]}
+{"place": "lien", "value": "", "found": true, "content": ["normal | avant  après"]}
+{"place": "bord_de_lien", "value": "", "found": false, "content": ["normal | avant {{bo<lien>rd_de_lien}} après</>"]}
+{"place": "champ", "value": "", "found": true, "content": ["normal | avant  après"]}
+{"place": "champ_simple", "value": "", "found": true, "content": ["normal | avant  après"]}
+{"place": "champ_au_milieu", "value": "", "found": false, "content": ["normal | avant {{ch<champ>x</>amp_au_milieu}} après"]}
+{"place": "code_de_champ", "value": "", "found": false, "content": ["normal | avant <champ>x</> après"]}
+{"place": "controle", "value": "", "found": true, "content": ["normal | avant <contrôle>     </> après"]}
+{"place": "controle_partiel", "value": "", "found": true, "content": ["normal | avant <contrôle>x  y</> après"]}
+{"place": "controle_bloc", "value": "", "found": true, "content": ["normal | <contrôle>     </>"]}
+{"place": "controles_imbriques", "value": "", "found": true, "content": ["normal | avant <contrôle>x </><contrôle contrôle>     </><contrôle> y</> après"]}
+{"place": "bord_de_controle", "value": "", "found": false, "content": ["normal | avant {{bo<contrôle>rd_de_controle}} x</> après"]}
+{"place": "texte_brut", "value": "", "found": true, "content": ["normal | avant <contrôle>     </> après"]}
+{"place": "date", "value": "", "found": true, "content": ["normal | avant <contrôle>     </> après"]}
+{"place": "liste_modifiable", "value": "", "found": true, "content": ["normal | avant <contrôle>     </> après"]}
+{"place": "liste_deroulante", "value": "", "found": true, "content": ["normal | avant <contrôle>{{liste_deroulante}}</> après"]}
+{"place": "texte_d_attente", "value": "", "found": true, "content": ["normal | avant <contrôle>     </> après"]}
+{"place": "controle_verrouille", "value": "", "found": true, "content": ["normal | avant <contrôle>{{controle_verrouille}}</> après"]}
+{"place": "insertion", "value": "", "found": true, "content": ["normal | <insertion>avant  après</>"]}
+{"place": "suppression", "value": "", "found": true, "content": ["normal | avant  après"]}
+{"place": "insertion_partielle", "value": "", "found": true, "content": ["normal | avant  après"]}
+{"place": "insertion_surlignee", "value": "", "found": true, "content": ["normal | avant  après"]}
+{"place": "suppression_au_milieu", "value": "", "found": false, "content": ["normal | avant {{su<suppression>XX</>ppression_au_milieu}} après"]}
+{"place": "texte_masque", "value": "", "found": false, "content": ["normal | avant <vanish>{{texte_masque}}</> après"]}
+{"place": "formule", "value": "", "found": false, "content": ["normal | avant <formule>{{formule}}</> après"]}
+{"place": "zone_de_texte", "value": "", "found": false, "content": ["normal | {{zone_de_texte}}", "normal | "]}
+{"place": "dernier", "value": "", "found": true, "content": ["normal | avant "]}
+{"place": "titre", "value": "a^&b", "found": true, "content": ["heading 1 | a{{titre}}b"]}
+{"place": "titre_milieu", "value": "a^&b", "found": true, "content": ["heading 1 | avant a{{titre_milieu}}b après"]}
+{"place": "debut", "value": "a^&b", "found": true, "content": ["normal | a{{debut}}b après"]}
+{"place": "milieu", "value": "a^&b", "found": true, "content": ["normal | avant a{{milieu}}b après"]}
+{"place": "fin", "value": "a^&b", "found": true, "content": ["normal | avant a{{fin}}b"]}
+{"place": "seul", "value": "a^&b", "found": true, "content": ["normal | a{{seul}}b"]}
+{"place": "plusieurs", "value": "a^&b", "found": true, "content": ["normal | avant a{{plusieurs}}b puis a{{plusieurs}}ba{{plusieurs}}b après"]}
+{"place": "retrait", "value": "a^&b", "found": true, "content": ["normal, spacing=240, ind=720, jc=center | avant a{{retrait}}b après"]}
+{"place": "liste", "value": "a^&b", "found": true, "content": ["normal, numPr/numId=1 | avant a{{liste}}b après"]}
+{"place": "cellule", "value": "a^&b", "found": true, "content": ["normal | avant a{{cellule}}b", "normal | a{{cellule}}b"]}
+{"place": "gras", "value": "a^&b", "found": true, "content": ["normal | avant <b>a{{gras}}b</> après"]}
+{"place": "mise_en_forme", "value": "a^&b", "found": true, "content": ["normal | avant <strike rFonts=courier new color=ff0000 sz=40 highlight=yellow u=single>a{{mise_en_forme}}b</> après"]}
+{"place": "mises_en_forme", "value": "a^&b", "found": true, "content": ["normal | avant <b>a{{mi</><i>ses_en_forme}}</><b>b</> après"]}
+{"place": "droite_a_gauche", "value": "a^&b", "found": true, "content": ["normal | avant a{{droite_a_gauche}}b après"]}
+{"place": "correcteur", "value": "a^&b", "found": true, "content": ["normal | avant a{{correcteur}}b après"]}
+{"place": "signet", "value": "a^&b", "found": true, "content": ["normal | avant a{{signet}}b après"]}
+{"place": "saut_de_page", "value": "a^&b", "found": true, "content": ["normal | avant a{{saut_de_page}}b après"]}
+{"place": "tabulation", "value": "a^&b", "found": true, "content": ["normal | avant\ta{{tabulation}}b\u000baprès"]}
+{"place": "trait-d-union", "value": "a^&b", "found": true, "content": ["normal | avant a{{trait‑d-union}}b après"]}
+{"place": "l'apostrophe", "value": "a^&b", "found": true, "content": ["normal | avant a{{l’apostrophe}}b après"]}
+{"place": "une espace", "value": "a^&b", "found": true, "content": ["normal | avant a{{une espace}}b après"]}
+{"place": "lien", "value": "a^&b", "found": true, "content": ["normal | avant <lien>a{{lien}}b</> après"]}
+{"place": "bord_de_lien", "value": "a^&b", "found": false, "content": ["normal | avant {{bo<lien>rd_de_lien}} après</>"]}
+{"place": "champ", "value": "a^&b", "found": true, "content": ["normal | avant <champ>a{{champ}}b</> après"]}
+{"place": "champ_simple", "value": "a^&b", "found": true, "content": ["normal | avant <champ>a{{champ_simple}}b</> après"]}
+{"place": "champ_au_milieu", "value": "a^&b", "found": false, "content": ["normal | avant {{ch<champ>x</>amp_au_milieu}} après"]}
+{"place": "code_de_champ", "value": "a^&b", "found": false, "content": ["normal | avant <champ>x</> après"]}
+{"place": "controle", "value": "a^&b", "found": true, "content": ["normal | avant <contrôle>a{{controle}}b</> après"]}
+{"place": "controle_partiel", "value": "a^&b", "found": true, "content": ["normal | avant <contrôle>x a{{controle_partiel}}b y</> après"]}
+{"place": "controle_bloc", "value": "a^&b", "found": true, "content": ["normal | <contrôle>a{{controle_bloc}}b</>"]}
+{"place": "controles_imbriques", "value": "a^&b", "found": true, "content": ["normal | avant <contrôle>x </><contrôle contrôle>a{{controles_imbriques}}b</><contrôle> y</> après"]}
+{"place": "bord_de_controle", "value": "a^&b", "found": false, "content": ["normal | avant {{bo<contrôle>rd_de_controle}} x</> après"]}
+{"place": "texte_brut", "value": "a^&b", "found": true, "content": ["normal | avant <contrôle>a{{texte_brut}}b</> après"]}
+{"place": "date", "value": "a^&b", "found": true, "content": ["normal | avant <contrôle>a{{date}}b</> après"]}
+{"place": "liste_modifiable", "value": "a^&b", "found": true, "content": ["normal | avant <contrôle>a{{liste_modifiable}}b</> après"]}
+{"place": "liste_deroulante", "value": "a^&b", "found": true, "content": ["normal | avant <contrôle>{{liste_deroulante}}</> après"]}
+{"place": "texte_d_attente", "value": "a^&b", "found": true, "content": ["normal | avant <contrôle>a{{texte_d_attente}}b</> après"]}
+{"place": "controle_verrouille", "value": "a^&b", "found": true, "content": ["normal | avant <contrôle>{{controle_verrouille}}</> après"]}
+{"place": "insertion", "value": "a^&b", "found": true, "content": ["normal | <insertion>avant </>a<insertion>{{insertion}}</>b<insertion> après</>"]}
+{"place": "suppression", "value": "a^&b", "found": true, "content": ["normal | avant a<suppression>{{suppression}}</>b après"]}
+{"place": "insertion_partielle", "value": "a^&b", "found": true, "content": ["normal | avant a{{in<insertion>sertion_partielle}}</>b après"]}
+{"place": "insertion_surlignee", "value": "a^&b", "found": true, "content": ["normal | avant <highlight=yellow>a</><insertion highlight=yellow>{{insertion_surlignee}}</><highlight=yellow>b</> après"]}
+{"place": "suppression_au_milieu", "value": "a^&b", "found": false, "content": ["normal | avant {{su<suppression>XX</>ppression_au_milieu}} après"]}
+{"place": "texte_masque", "value": "a^&b", "found": false, "content": ["normal | avant <vanish>{{texte_masque}}</> après"]}
+{"place": "formule", "value": "a^&b", "found": false, "content": ["normal | avant <formule>{{formule}}</> après"]}
+{"place": "zone_de_texte", "value": "a^&b", "found": false, "content": ["normal | {{zone_de_texte}}", "normal | "]}
+{"place": "dernier", "value": "a^&b", "found": true, "content": ["normal | avant a{{dernier}}b"]}

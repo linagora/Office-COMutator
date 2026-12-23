@@ -1,6 +1,6 @@
 # Constats
 
-Relevés le 22 décembre 2026. Tout ce qui n'a pas été testé est signalé comme tel.
+Relevés les 22 et 23 décembre 2026. Tout ce qui n'a pas été testé est signalé comme tel.
 
 ## Résultat de la porte G1
 
@@ -71,11 +71,13 @@ La suite complète passe avec les deux moteurs sur les machines gratuites de Git
 - Le moteur réécrit tout le DOCX : identifiants de styles renommés, parties ajoutées. Texte, gras, titre et tableau sont conservés, mais le fichier n'est pas identique au modèle.
 - **Les deux moteurs ouvrent sans erreur un DOCX abîmé** et donnent un document vide ou incomplet : corps tronqué ou absent, en-tête, pied de page ou notes manquants. L'adaptateur moteur vérifie donc que chaque partie du modèle est lisible et que le texte auquel le corps renvoie est présent. Sinon, il refuse le modèle.
 - **Les deux moteurs annoncent un enregistrement réussi quand la mémoire temporaire est pleine**, avec un fichier vide ou tronqué. L'adaptateur moteur vérifie donc aussi chaque document avant de le rendre, et répond par une erreur de panne s'il est abîmé. Ouvrir un modèle dans ces conditions échoue ou réussit entièrement (testé de 0 à 900 Ko libres).
-- `SearchAndReplace` couvre aussi en-têtes, pieds de page, notes et zones de texte, alors que `Document.Content.Find` de Word s'arrête au corps du document. L'adaptateur moteur choisit donc lui-même les occurrences à remplacer.
-- `EnterText`, qui saisit un texte à un endroit précis, altère les apostrophes et les espaces. Il ne sert qu'à poser un marqueur, que `SearchAndReplace` remplace ensuite par la valeur exacte.
-- `SearchAndReplace` interprète certains codes : `^p` dans une valeur disparaît sans erreur et `^^` devient `^`. Un retour chariot disparaît aussi. Le proxy refuse ces valeurs tant que les règles de Word ne sont pas écrites.
-- Un saut de ligne dans une valeur reste un caractère brut, sans nouvelle ligne dans le document.
-- `SearchAndReplace` renvoie toujours `true`. Le nombre d'occurrences vient donc d'un appel à `Search`.
+- `SearchAndReplace` remplace dans tout le document, en-têtes, pieds de page, notes et zones de texte compris, alors que `Document.Content.Find` de Word s'arrête au corps. L'adaptateur moteur ajoute donc d'abord un marqueur à chaque repère du corps, puis ne remplace que les repères marqués.
+- `SearchAndReplace` laisse supprimée la valeur mise à la place d'un repère supprimé en suivi des modifications. Dans une révision, le marqueur est donc saisi à la place du repère par `EnterText`, qui sort de la révision. Ailleurs, il est ajouté par `AddText`, car `EnterText` altère les apostrophes, les espaces et la mise en forme.
+- `SearchAndReplace` interprète certains codes : `^p` dans une valeur disparaît sans erreur et `^^` devient `^`. Un retour chariot disparaît aussi. Le proxy traduit donc lui-même les codes de Word, et l'adaptateur moteur crée les paragraphes.
+- `InsertParagraphBreak` agit comme la touche Entrée : au bout d'un titre, le paragraphe suivant perd son style. L'adaptateur moteur garde donc un marqueur de chaque côté du curseur.
+- Chaque plage de texte créée par le script ralentit toutes les modifications qui suivent. Avec une plage par nouveau paragraphe, une valeur de 255 paragraphes placée à trois endroits dépassait 20 s. Avec une plage par occurrence, elle prend 0,3 s avec les deux moteurs.
+- `SearchAndReplace` renvoie toujours `true`. L'adaptateur moteur compte donc les occurrences dans le texte du corps, et vérifie après coup que seules elles ont changé. Sinon, le document est fermé et l'appelant reçoit une erreur de panne.
+- Les deux moteurs ne lisent pas le texte tout à fait de la même façon. `GetText` d'Euro-Office coupe à 16 bits le code des emojis, et son `Search` échoue si le texte cherché se trouve dans une formule ou dans un lien qui contient un signet.
 - `CreateFile` échoue avec Euro-Office ([DocumentServer#709](https://github.com/Euro-Office/DocumentServer/issues/709)). `OpenFile` suffit à notre usage.
 
 ## Environnement relevé
@@ -91,7 +93,6 @@ La suite complète passe avec les deux moteurs sur les machines gratuites de Git
 
 ## Points ouverts
 
-- **Phase 2** : traiter les codes `^` comme Word, puis les autres tickets de la [spec](https://github.com/linagora/Office-COMutator/issues/3).
-- **Phase 2** : relever dans la VM si Word refuse lui aussi un modèle dont une partie manque, et s'il compte un emoji pour un ou deux caractères dans la limite de 255.
+- **Phase 2** : les autres tickets de la [spec](https://github.com/linagora/Office-COMutator/issues/3).
 - **Phase 3** : la connexion de la VM vers le Mac n'est pas testée.
 - **Phase 3** : écrire le serveur COM avec le `csc.exe` de Windows éviterait toute dépendance. Non testé.

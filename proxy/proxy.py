@@ -25,27 +25,37 @@ TOKEN = os.environ.get("COMUTATOR_TOKEN", "")
 ENGINE_SOCKET = "/run/comutator/engine.sock"
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
-# Seules demandes acceptées : celles qui ont été comparées à Word, avec la valeur de chaque argument.
+# Seules demandes acceptées : celles qui ont été comparées à Word, avec les valeurs de chaque argument ou leur motif.
 # Toute autre pourrait donner un document faux sans le dire.
-CREATE = {"application": "word"}
+CREATE = {"application": ["word"]}
 # Ni code « ^ », ni caractère de contrôle, ni caractère interdit en XML.
 TEXT = r"[^\^\x00-\x1f\ud800-\udfff\ufffe\uffff]"
 REPLACE = {
-    "FindText": re.compile(TEXT + "{1,255}"),
-    "MatchCase": True,
-    "MatchWholeWord": False,
-    "MatchWildcards": False,
-    "MatchSoundsLike": False,
-    "MatchAllWordForms": False,
-    "Forward": True,
-    "Wrap": 0,
-    "Format": False,
-    # Tabulation, \n et \v (saut de ligne de Word) n'ont été comparés que dans la valeur.
-    "ReplaceWith": re.compile(rf"(?:{TEXT}|[\t\n\v]){{0,255}}"),
-    "Replace": 2,
+    # Lettres latines et ponctuation : pour elles seules, on sait ce que Word trouve d'autre. Exclus : « ^ », les
+    # guillemets droits, dont la recherche varie selon leur voisinage, et U+2011, que le moteur prend pour « - ».
+    "FindText": re.compile("[ !#-\\]_-~\u00a0-\u017f\u2010\u2012-\u2027\u2030-\u205e€]{1,255}"),
+    "MatchCase": [True, False],
+    "MatchWholeWord": [False],
+    "MatchWildcards": [False],
+    "MatchSoundsLike": [False],
+    "MatchAllWordForms": [False],
+    "Forward": [True],
+    "Wrap": [0],
+    "Format": [False],
+    # Codes « ^ », tabulation, \n, \v (saut de ligne de Word) et \r n'ont été comparés que dans la valeur.
+    "ReplaceWith": re.compile(rf"(?:{TEXT}|[\^\t\n\v\r])*"),
+    "Replace": [2],
 }
-SAVE = {"method": "SaveAs2", "FileFormat": 12}
-CLOSE = {"SaveChanges": 0}
+SAVE = {"method": ["SaveAs2"], "FileFormat": [12]}
+CLOSE = {"SaveChanges": [0]}
+
+# Code « ^ » d'une valeur, avec le caractère qui le précise. Seul en fin de valeur, il n'en a pas.
+CODE = re.compile(r"\^.?")
+# Autres caractères que Word trouve quand il cherche celui de gauche. L'inverse n'est pas vrai.
+LOOKALIKES = {" ": "\u00a0\u2005", "'": "‘’", "Ş": "Ș", "ş": "ș", "Ţ": "Ț", "ţ": "ț"}
+# Quand la casse est ignorée, Word adapte celle de la valeur au mot trouvé, sauf si le texte cherché commence par
+# un symbole. Il ne passe pas non plus d'une casse à l'autre comme Python pour µ, İ et ſ.
+CASELESS = re.compile(r"[]{}[()<>«»“”‘’#$%@_*&'+=/\\|~.,;:!?§°€-][^µİſ]*")
 
 # Identifiant stable, statut HTTP, code transmis à l'application cliente, message.
 ERRORS = {
@@ -54,7 +64,8 @@ ERRORS = {
     "unknown-session": (404, "0x800706BA", "La session n'existe pas, ou elle a été quittée."),
     "unknown-document": (404, "0x80010108", "Le document n'existe pas dans cette session, ou il a été fermé."),
     "corrupted-template": (422, "0x800A1401", "Le modèle est corrompu, ou n'est pas un DOCX."),
-    "not-compared": (501, "0x80004001", "Demande jamais comparée à Word, donc refusée : {}."),
+    "value-too-long": (422, "0x800A16DE", "La valeur dépasse 255 caractères."),
+    "not-compared": (501, "0x80004001", "Demande refusée, faute de garantie d'un résultat identique à Word : {}."),
     "engine-failure": (502, "0x80004005", "Le moteur a échoué ou ne répond pas."),
 }
 
@@ -93,9 +104,15 @@ def call_engine(method, path, content=b""):
             answer = response.read()
         except (OSError, http.client.HTTPException):
             raise Refusal("engine-failure") from None
-    if response.status != 200:
-        raise Refusal("corrupted-template" if response.status == 422 else "engine-failure")
-    return answer
+    match response.status:
+        case 200:
+            return answer
+        case 422:
+            raise Refusal("corrupted-template")
+        case 501:
+            raise Refusal("not-compared", answer.decode())
+        case _:
+            raise Refusal("engine-failure")
 
 
 def check(content, compared):
@@ -108,14 +125,43 @@ def check(content, compared):
     if not isinstance(arguments, dict):
         raise Refusal("invalid-request", "objet JSON attendu")
     for name in {**compared, **arguments}:
-        value, expected = arguments.get(name), compared.get(name)
+        value, expected = arguments.get(name), compared.get(name, [])
         if isinstance(expected, re.Pattern):
             accepted = isinstance(value, str) and expected.fullmatch(value)
         else:
-            accepted = value == expected
+            accepted = value in expected
         if not accepted:
             raise Refusal("not-compared", name)
     return arguments
+
+
+def translate(arguments):
+    """Traduit les arguments de `Find.Execute` en ordre littéral pour le moteur, selon les règles de Word."""
+    text, value, match_case = arguments["FindText"], arguments["ReplaceWith"], arguments["MatchCase"]
+    if not match_case and not CASELESS.fullmatch(text):
+        raise Refusal("not-compared", "MatchCase")
+    # Word mesure la valeur en UTF-16, avant de l'interpréter : un emoji compte pour deux caractères.
+    if len(value.encode("utf-16-le")) > 2 * 255:
+        raise Refusal("value-too-long")
+    find = [found_by(character, match_case) for character in text]
+    codes = {"^p": "\r", "^^": "^"}
+    # « ^& » reprend le texte trouvé, pas le texte cherché : « - » trouve aussi le trait d'union insécable de Word.
+    if match_case and max(map(len, find)) == 1 and "-" not in text:
+        codes["^&"] = text
+    used = CODE.findall(value)
+    if not set(used) <= set(codes):
+        raise Refusal("not-compared", "ReplaceWith")
+    paragraphs = CODE.sub(lambda code: codes[code[0]], value).split("\r")
+    return {"find": find, "paragraphs": paragraphs, "reuses_text": "^&" in used}
+
+
+def found_by(character, match_case):
+    """Renvoie les caractères que Word trouve quand il cherche celui-ci."""
+    found = character + LOOKALIKES.get(character, "")
+    if match_case:
+        return found
+    forms = [form for one in found for form in (one, one.lower(), one.upper())]
+    return "".join(dict.fromkeys(form for form in forms if len(form) == 1))
 
 
 class Session:
@@ -134,12 +180,12 @@ class Session:
         self.document_numbers[document] = next(self.document_counter)
         return document
 
-    def replace(self, document, find, value):
+    def replace(self, document, arguments):
         """Remplace dans le corps du document seulement, comme `Document.Content.Find` dans Word.
 
         Renvoie le nombre d'occurrences.
         """
-        return json.loads(call_engine("POST", f"/{document}/replace", json.dumps({"find": find, "value": value})))
+        return json.loads(call_engine("POST", f"/{document}/replace", json.dumps(translate(arguments))))
 
     def save(self, document):
         return call_engine("POST", f"/{document}/save")
@@ -150,9 +196,9 @@ class Session:
 
     def quit(self):
         """Ferme tous les documents. Une panne du moteur sur l'un d'eux n'empêche ni les autres, ni de quitter."""
-        for document in self.document_numbers:
+        for document in list(self.document_numbers):
             with contextlib.suppress(Refusal):
-                call_engine("POST", f"/{document}/close")
+                self.close(document)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -253,8 +299,7 @@ class Handler(BaseHTTPRequestHandler):
             case "POST", ["v1", "sessions", name, "documents", document, "replace"]:
                 self.entry["operation"] = "replace"
                 with self.reserve(name, document) as session:
-                    arguments = check(content, REPLACE)
-                    count = session.replace(document, arguments["FindText"], arguments["ReplaceWith"])
+                    count = session.replace(document, check(content, REPLACE))
                     self.entry["count"] = count
                     return {"found": count > 0, "count": count}
             case "POST", ["v1", "sessions", name, "documents", document, "save"]:

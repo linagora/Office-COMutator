@@ -40,6 +40,10 @@ class CorruptedTemplate(Exception):
     """Le modèle ne peut pas être ouvert, ou pas sans perdre du texte."""
 
 
+class Unsupported(Exception):
+    """Le moteur ne rendrait pas le même document que Word. Le message dit pourquoi."""
+
+
 class EngineFailure(Exception):
     """Le moteur s'est arrêté, n'a pas répondu à temps ou n'a pas pu enregistrer."""
 
@@ -145,8 +149,16 @@ class Document:
         draft.rename(self.folder / f"{self.commands}.json")
         return self.answer()
 
-    def replace(self, find, value):
-        return self.ask("replace", find, value, secrets.token_hex(16).upper())
+    def replace(self, find, paragraphs, reuses_text):
+        """Remplace dans le corps, et renvoie le nombre d'occurrences.
+
+        `find` donne, pour chaque position, les caractères acceptés. `reuses_text` dit que la valeur reprend le texte
+        trouvé. Si le moteur ne sait pas donner le même document que Word, il ne touche à rien et dit pourquoi.
+        """
+        answer = self.ask("replace", find, paragraphs, reuses_text, secrets.token_hex(16).upper())
+        if isinstance(answer, str):
+            raise Unsupported(answer)
+        return answer
 
     def save(self):
         output = self.folder / "output.docx"
@@ -188,6 +200,8 @@ class Handler(BaseHTTPRequestHandler):
             status, answer = 200, self.act(name, action, content)
         except KeyError:
             status, answer = 404, b""
+        except Unsupported as error:
+            status, answer = 501, str(error).encode()
         except (CorruptedTemplate, EngineFailure, OSError) as error:
             # Le moteur attend peut-être encore une commande qui n'a pas pu être écrite.
             close(name)
