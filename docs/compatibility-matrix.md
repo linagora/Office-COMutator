@@ -215,6 +215,7 @@ Relevé en ouvrant puis en enregistrant une propriété à la fois. Le proxy acc
 - **Paragraphes** : coupure de mots interdite, retraits en miroir, justification répartie, réglages propres aux langues d'Asie.
 - **Tableaux** : diagonales des cellules.
 - **Pages** : alignement vertical, bac de l'imprimante.
+- **Document** : variables, affichage du fond de page, impression en livret ou à deux pages par feuille, polices incorporées, lien entre deux zones de texte, réglages fins de la ponctuation et des bordures de page.
 - **Écrits autrement** : un caractère spécial devient une lettre dans sa police, et un dessin VML, comme un filigrane, une forme plus récente.
 
 ## Piège de pywin32
