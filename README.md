@@ -42,6 +42,8 @@ La commande rend la main quand le service est prêt, sur `http://127.0.0.1:9673`
 | `COMUTATOR_MAX_SILENCE_SECONDS` | `600` secondes sans demande avant de supprimer une session |
 | `COMUTATOR_ENGINE_MEMORY` | `4g` pour le moteur, documents ouverts et fichiers temporaires compris ([mesures](docs/findings.md#gros-documents)) |
 
+Les réglages `COMUTATOR_MAX_…` sont des nombres entiers, de 1 à 999999.
+
 Opérations, erreurs et exemple complet : [docs/api.md](docs/api.md). `GET /v1/health` dit, sans jeton, si le service est prêt.
 
 Docker relance un conteneur qui s'arrête tout seul. Un redémarrage du moteur ferme tous les documents ; un redémarrage du proxy fait aussi oublier les sessions.
