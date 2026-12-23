@@ -73,21 +73,24 @@ class Document:
         self.folder = Path(tempfile.mkdtemp())
         self.template = self.folder / "template.docx"
         self.process = None
+        self.process_lock = threading.Lock()
         self.commands = 0
 
     def open(self, template):
         script = self.folder / "script"
         self.template.write_bytes(template)
         script.write_text(f'builder.OpenFile("{self.template}", "");\n{LOOP}("{self.folder}");\n', encoding="utf-8")
-        self.process = subprocess.Popen(
-            [DOCBUILDER, script],
-            cwd=self.folder,
-            env={"TMPDIR": str(self.folder)},
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            start_new_session=True,
-        )
+        # Si le document est fermé avant ce lancement, son dossier n'existe plus, et le lancement échoue.
+        with self.process_lock:
+            self.process = subprocess.Popen(
+                [DOCBUILDER, script],
+                cwd=self.folder,
+                env={"TMPDIR": str(self.folder)},
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
         try:
             self.answer()
         except EngineFailure:
@@ -155,10 +158,14 @@ class Document:
             os.killpg(self.process.pid, signal.SIGKILL)
 
     def close(self):
-        if self.process:
-            self.kill()
-            self.process.wait()
-        shutil.rmtree(self.folder)
+        """Arrête le moteur, même en plein travail, et efface le dossier."""
+        with self.process_lock:
+            if self.process:
+                self.kill()
+                self.process.wait()
+            # L'opération interrompue peut encore écrire un instant dans le dossier.
+            while self.folder.exists():
+                shutil.rmtree(self.folder, ignore_errors=True)
 
 
 def open_document(name, template):
@@ -224,10 +231,16 @@ class Handler(BaseHTTPRequestHandler):
             status = 503
         except Exception:
             status = 502
-            log_unexpected_error()
+            # Un document fermé en plein travail fait échouer l'opération n'importe où : rien d'imprévu.
+            if name in documents:
+                log_unexpected_error()
         if action == "open" and status != 200:
             close(name)
-        self.reply(status, answer)
+        try:
+            self.reply(status, answer)
+        except ConnectionError:
+            # Le proxy n'attend plus : pour lui, le document est fermé.
+            close(name)
 
     def act(self, name, action, content):
         document = documents.get(name)
@@ -260,9 +273,13 @@ class Handler(BaseHTTPRequestHandler):
 
 class Server(ThreadingMixIn, UnixStreamServer):
     daemon_threads = True
+    # Un socket Unix refuse aussitôt les ordres qui débordent de sa file d'attente, au lieu de les faire patienter.
+    request_queue_size = 1024
 
     def handle_error(self, *arguments):
-        log_unexpected_error()
+        # Le proxy raccroche quand une réponse tarde trop.
+        if not isinstance(sys.exception(), ConnectionError):
+            log_unexpected_error()
 
 
 if __name__ == "__main__":
