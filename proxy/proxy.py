@@ -63,13 +63,18 @@ ERRORS = {
     "unauthorized": (401, "0x80070005", "Jeton absent ou faux."),
     "unknown-session": (404, "0x800706BA", "La session n'existe pas, ou elle a été quittée."),
     "unknown-document": (404, "0x80010108", "Le document n'existe pas dans cette session, ou il a été fermé."),
+    "unexpected-number": (409, "0x80004005", "En-tête Operation-Number absent ou inattendu : le prochain est {}."),
     "corrupted-template": (422, "0x800A1401", "Le modèle est corrompu, ou n'est pas un DOCX."),
     "value-too-long": (422, "0x800A16DE", "La valeur dépasse 255 caractères."),
     "not-compared": (501, "0x80004001", "Demande refusée, faute de garantie d'un résultat identique à Word : {}."),
     "engine-failure": (502, "0x80004005", "Le moteur a échoué ou ne répond pas."),
 }
 
+# Durée pendant laquelle une session quittée peut encore répondre à une demande répétée.
+QUITTED_SESSION_SECONDS = 600
+
 sessions = {}
+sessions_lock = threading.Lock()
 # Le journal désigne une session par son numéro, car son identifiant donne accès aux documents.
 session_counter = itertools.count(1)
 
@@ -87,6 +92,10 @@ class Refusal(Exception):
         self.name = name
         self.status, code, message = ERRORS[name]
         self.answer = {"error": {"id": name, "code": code, "message": message.format(detail)}}
+
+    def without_trace(self):
+        """Renvoie la même erreur, sans la trace qui garderait en mémoire le contenu de la demande."""
+        return Refusal(*self.args)
 
 
 class EngineConnection(http.client.HTTPConnection):
@@ -172,6 +181,40 @@ class Session:
         self.lock = threading.Lock()
         self.document_numbers = {}
         self.document_counter = itertools.count(1)
+        self.quitted_at = None
+        self.last_number = 0
+        self.last_request_hash = None
+        self.last_outcome = None
+
+    def has_received(self, number, request_hash):
+        """Dit si l'appelant renvoie sa dernière demande."""
+        return (number, request_hash) == (str(self.last_number), self.last_request_hash)
+
+    def apply_once(self, number, request_hash, operation):
+        """Exécute une opération, sauf si l'appelant renvoie sa dernière demande : il reçoit alors le même résultat.
+
+        Seul un document enregistré n'est pas gardé, car il peut être gros : il est enregistré de nouveau.
+        """
+        if not self.has_received(number, request_hash):
+            if self.quitted_at:
+                raise Refusal("unknown-session")
+            if number != str(self.last_number + 1):
+                raise Refusal("unexpected-number", self.last_number + 1)
+            self.last_number += 1
+            self.last_request_hash, self.last_outcome = request_hash, None
+        if self.last_outcome is None:
+            # Reste si une erreur imprévue interrompt l'opération, qui a pu être appliquée quand même.
+            self.last_outcome = Refusal("engine-failure")
+            try:
+                self.last_outcome = operation()
+            except Refusal as refusal:
+                self.last_outcome = refusal.without_trace()
+        outcome = self.last_outcome
+        if isinstance(outcome, bytes):
+            self.last_outcome = None
+        if isinstance(outcome, Refusal):
+            raise outcome.without_trace()
+        return outcome
 
     def open(self, template):
         """Ouvre un document et renvoie son identifiant."""
@@ -199,6 +242,22 @@ class Session:
         for document in list(self.document_numbers):
             with contextlib.suppress(Refusal):
                 self.close(document)
+        self.document_numbers.clear()
+        self.quitted_at = time.monotonic()
+
+
+def create_session(name):
+    """Crée une session, ou retrouve celle qui porte cet identifiant et n'a pas été quittée.
+
+    Oublie au passage les sessions quittées depuis trop longtemps pour répondre encore.
+    """
+    with sessions_lock:
+        for old_name, session in list(sessions.items()):
+            if session.quitted_at and time.monotonic() - session.quitted_at > QUITTED_SESSION_SECONDS:
+                del sessions[old_name]
+        if name not in sessions or sessions[name].quitted_at:
+            sessions[name] = Session()
+        return sessions[name]
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -211,7 +270,7 @@ class Handler(BaseHTTPRequestHandler):
     def respond(self):
         """Exécute la demande et la note dans le journal, puis envoie la réponse."""
         started = time.monotonic()
-        self.entry = dict.fromkeys(("operation", "session", "document", "bytes", "count"))
+        self.entry = dict.fromkeys(("operation", "session", "document", "bytes", "count", "repeated"))
         try:
             status, answer, result = 200, self.route(), "ok"
         except Refusal as refusal:
@@ -244,33 +303,66 @@ class Handler(BaseHTTPRequestHandler):
     def authorize_and_read(self):
         """Vérifie le jeton et lit le contenu de la demande, dont la longueur doit être annoncée."""
         allowed = hmac.compare_digest(self.headers.get("Authorization", "").encode(), f"Bearer {TOKEN}".encode())
-        length = self.headers.get("Content-Length", "0")
+        # Un PUT ou un POST sans longueur a pu être coupé dans ses en-têtes, ce que la bibliothèque standard ne dit pas.
+        length = self.headers.get("Content-Length", "" if self.command in ("PUT", "POST") else "0")
         if not length.isdecimal() or "Transfer-Encoding" in self.headers:
             # Sans savoir où s'arrête cette demande, impossible de lire la suivante.
             self.close_connection = True
             raise Refusal("invalid-request", "en-tête Content-Length attendu") if allowed else Refusal("unauthorized")
         length = int(length)
         if allowed:
-            return self.rfile.read(length)
+            content = self.rfile.read(length)
+            if len(content) < length:
+                # Connexion coupée en plein envoi : l'appelant renverra sa demande, qui ne doit pas compter deux fois.
+                raise ConnectionAbortedError
+            return content
         # L'appelant ne lit la réponse qu'après avoir tout envoyé : le contenu est lu, sans être gardé.
         while length and (block := self.rfile.read(min(length, 65536))):
             length -= len(block)
         raise Refusal("unauthorized")
 
-    @contextlib.contextmanager
-    def reserve(self, name, document=None):
-        """Réserve une session, qui ne traite qu'une demande à la fois, et note son numéro et celui du document."""
+    def apply_once(self, operation, name, document, content):
+        """Exécute une opération d'une session et renvoie la réponse, en complétant la ligne du journal."""
+        self.entry["operation"] = operation
         session = sessions.get(name)
         if not session:
             raise Refusal("unknown-session")
+        number, request_hash = self.headers.get("Operation-Number"), hash((self.path, content))
+        # Une session ne traite qu'une demande à la fois : une demande répétée attend ici la fin de la première.
         with session.lock:
-            # Quittée pendant l'attente.
-            if sessions.get(name) is not session:
-                raise Refusal("unknown-session")
             self.entry.update(session=session.number, document=session.document_numbers.get(document))
-            if document is not None and document not in session.document_numbers:
-                raise Refusal("unknown-document")
-            yield session
+            if session.has_received(number, request_hash):
+                self.entry["repeated"] = True
+            return session.apply_once(number, request_hash, lambda: self.apply(operation, session, document, content))
+
+    def apply(self, operation, session, document, content):
+        """Exécute une opération et renvoie la réponse, en complétant la ligne du journal."""
+        if document is not None and document not in session.document_numbers:
+            raise Refusal("unknown-document")
+        match operation:
+            case "open":
+                document = session.open(content)
+                self.entry["document"] = session.document_numbers[document]
+                return {"document": document}
+            case "replace":
+                count = session.replace(document, check(content, REPLACE))
+                self.entry["count"] = count
+                return {"found": count > 0, "count": count}
+            case "save":
+                check(content, SAVE)
+                docx = session.save(document)
+                self.entry["bytes"] = len(docx)
+                return docx
+            case "close":
+                check(content, CLOSE)
+                session.close(document)
+                return {}
+            case "quit":
+                check(content, CLOSE)
+                session.quit()
+                return {}
+            case _:
+                raise Refusal("not-compared", "opération inconnue")
 
     def route(self):
         """Exécute la demande et renvoie la réponse, en complétant la ligne du journal."""
@@ -287,41 +379,17 @@ class Handler(BaseHTTPRequestHandler):
                 check(content, CREATE)
                 if not re.fullmatch("[0-9a-fA-F]{32,}", name):
                     raise Refusal("invalid-request", "identifiant de session trop court ou non hexadécimal")
-                session = sessions.get(name) or sessions.setdefault(name, Session())
-                self.entry["session"] = session.number
+                self.entry["session"] = create_session(name).number
                 return {}
             case "POST", ["v1", "sessions", name, "documents"]:
-                self.entry.update(operation="open", bytes=len(content))
-                with self.reserve(name) as session:
-                    document = session.open(content)
-                    self.entry["document"] = session.document_numbers[document]
-                    return {"document": document}
-            case "POST", ["v1", "sessions", name, "documents", document, "replace"]:
-                self.entry["operation"] = "replace"
-                with self.reserve(name, document) as session:
-                    count = session.replace(document, check(content, REPLACE))
-                    self.entry["count"] = count
-                    return {"found": count > 0, "count": count}
-            case "POST", ["v1", "sessions", name, "documents", document, "save"]:
-                self.entry["operation"] = "save"
-                with self.reserve(name, document) as session:
-                    check(content, SAVE)
-                    docx = session.save(document)
-                    self.entry["bytes"] = len(docx)
-                    return docx
-            case "POST", ["v1", "sessions", name, "documents", document, "close"]:
-                self.entry["operation"] = "close"
-                with self.reserve(name, document) as session:
-                    check(content, CLOSE)
-                    session.close(document)
-                    return {}
+                self.entry["bytes"] = len(content)
+                return self.apply_once("open", name, None, content)
+            case "POST", ["v1", "sessions", name, "documents", document, ("replace" | "save" | "close") as operation]:
+                return self.apply_once(operation, name, document, content)
             case "POST", ["v1", "sessions", name, "quit"]:
-                self.entry["operation"] = "quit"
-                with self.reserve(name) as session:
-                    check(content, CLOSE)
-                    del sessions[name]
-                    session.quit()
-                    return {}
+                return self.apply_once("quit", name, None, content)
+            case "POST", ["v1", "sessions", name, *_]:
+                return self.apply_once(None, name, None, content)
             case _:
                 raise Refusal("not-compared", "opération inconnue")
 
