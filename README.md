@@ -38,13 +38,16 @@ La commande rend la main quand le service est prêt, sur `http://127.0.0.1:9673`
 | `COMUTATOR_MAX_DOCUMENTS` | `20` documents ouverts à la fois, toutes sessions confondues |
 | `COMUTATOR_MAX_SIZE_MB` | `50` Mo par modèle |
 | `COMUTATOR_MAX_UNPACKED_SIZE_MB` | `500` Mo par modèle, une fois décompressé |
+| `COMUTATOR_MAX_SILENCE_SECONDS` | `600` secondes sans demande avant de supprimer une session |
 | `COMUTATOR_ENGINE_MEMORY` | `4g` pour le moteur, documents ouverts et fichiers temporaires compris |
 
 Chaque demande porte l'en-tête `Authorization: Bearer` suivi du jeton. Seul `GET /v1/health` s'en passe, et dit seulement si le service est prêt. Les opérations sont décrites dans la [spec de la phase 2](https://github.com/linagora/Office-COMutator/issues/3).
 
 Une fois la session créée, chacune de ses opérations porte aussi l'en-tête `Operation-Number` : 1, puis 2, et ainsi de suite. Toute réponse à une opération fait passer au numéro suivant, même une erreur. Seules exceptions, car la demande n'a pas atteint la session : jeton refusé (401), session inconnue (404 `unknown-session`), numéro inattendu (409, dont le message donne le bon) et longueur du contenu absente ou illisible (400).
 
-Après une coupure, renvoyer la dernière demande avec le même numéro. Elle n'est pas appliquée deux fois et reçoit la même réponse ; seul un enregistrement est refait, sans effet sur le document. Une demande plus ancienne est refusée. La fin d'une session peut être renvoyée pendant dix minutes.
+Après une coupure, renvoyer la dernière demande avec le même numéro. Elle n'est pas appliquée deux fois et reçoit la même réponse ; seul un enregistrement est refait, sans effet sur le document. Une demande plus ancienne est refusée.
+
+Une session sans demande est supprimée après dix minutes (`COMUTATOR_MAX_SILENCE_SECONDS`), avec ses documents, comme si Word avait été quitté. Toute demande repousse ce délai, qui ne court pas pendant une opération. Pour garder une session au repos, envoyer `POST /v1/sessions/{session}/alive`, sans numéro. Le même délai vaut pour renvoyer la fin d'une session.
 
 Un modèle trop gros est refusé (413 `document-too-large`). Un document de trop l'est aussi (503 `too-many-documents`) : en fermer un, puis renvoyer l'ouverture avec le numéro suivant.
 
@@ -76,7 +79,7 @@ Le DOCX garde toujours le nom des polices du modèle.
 | Clé | Contenu |
 |---|---|
 | `time` | Heure de la réponse, en temps universel |
-| `operation` | `create`, `open`, `replace`, `save`, `close`, `quit` ou `health` (état du service) |
+| `operation` | `create`, `open`, `replace`, `save`, `close`, `quit`, `alive`, `expire` (session supprimée après un silence) ou `health` (état du service) |
 | `session`, `document` | Numéros internes, donnés dans l'ordre depuis le démarrage du proxy et dans la session |
 | `bytes` | Taille du modèle reçu ou du document rendu |
 | `count` | Nombre d'occurrences remplacées |
@@ -85,7 +88,7 @@ Le DOCX garde toujours le nom des polices du modèle.
 | `result` | `ok`, ou l'identifiant de l'erreur rendue |
 | `seconds` | Durée de l'opération |
 
-Une clé sans objet est absente. L'état du service n'est noté que s'il est mauvais, car Docker le demande sans cesse. Une erreur imprévue laisse une ligne avec son type (`error`) et l'endroit du code (`at`), dans le journal du proxy ou du moteur (`docker compose logs engine`). Par défaut, Docker efface le journal avec le conteneur : le copier ailleurs pour le conserver.
+Une clé sans objet est absente. L'état du service et `alive` reviennent sans cesse : ils ne sont notés qu'en cas d'échec. Une erreur imprévue laisse une ligne avec son type (`error`) et l'endroit du code (`at`), dans le journal du proxy ou du moteur (`docker compose logs engine`). Par défaut, Docker efface le journal avec le conteneur : le copier ailleurs pour le conserver.
 
 ## Tester
 
