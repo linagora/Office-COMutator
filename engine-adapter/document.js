@@ -56,7 +56,7 @@
       case "hyperlink":
       case "inlineLvlSdt":
         return `\n${elements(element).map(textOf).join("")}\n`;
-      case "unsupported": /* Un signet, ou un champ simple. */
+      case "unsupported": /* Un signet. */
         return "";
       default:
         return element.GetText ? `\n${element.GetText()}\n` : "\n";
@@ -103,14 +103,7 @@
       try {
         runs = runsOf(JSON.parse(range.ToJSON()));
       } catch (error) { /* Les moteurs ne savent pas décrire une plage qui commence au bout d'un champ. */
-        return "un repère suit immédiatement un champ";
-      }
-      if (!runs.length) {
-        /* Champ simple, dont le moteur ne donne pas le contenu. */
-        readable++;
-        if (several) {
-          return "un repère est dans un champ, et la valeur compte plusieurs paragraphes";
-        }
+        return "un repère suit immédiatement un champ, ou suit une formule placée dans un champ";
       }
       if (reusesText && (runs.length !== 1 || isRevised(runs))) {
         return "la valeur reprend un repère qui a plusieurs mises en forme, ou qui porte une révision";

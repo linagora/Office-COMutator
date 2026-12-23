@@ -17,6 +17,9 @@ RUBY = (
 )
 # Dessin d'un ancien format.
 SHAPE = '<w:pict><v:rect xmlns:v="urn:schemas-microsoft-com:vml" style="width:9pt;height:9pt"/></w:pict>'
+FORMULA = (
+    '<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:r><m:t>x</m:t></m:r></m:oMath>'
+)
 
 
 def versions(recent, old, prefix="w14", namespace="2010/wordml"):
@@ -50,8 +53,8 @@ def field(*code, attributes=""):
     )
 
 
-def simple_field(code, attributes=""):
-    return f'<w:fldSimple w:instr="{code}"{attributes}>{RUN}</w:fldSimple>'
+def simple_field(code, attributes="", result=RUN):
+    return f'<w:fldSimple w:instr="{code}"{attributes}>{result}</w:fldSimple>'
 
 
 def text_in(font, text="Bonjour"):
@@ -152,8 +155,7 @@ def with_body(template, content):
 
 def with_every_prefix(template):
     """Ajoute à template-limites.docx une formule et un dessin d'un ancien format, qui complètent PREFIXES."""
-    math = '<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:r><m:t>x</m:t></m:r>'
-    return with_body(template, f"<w:p>{math}</m:oMath></w:p><w:p><w:r>{SHAPE}</w:r></w:p>")
+    return with_body(template, f"<w:p>{FORMULA}</w:p><w:p><w:r>{SHAPE}</w:r></w:p>")
 
 
 def with_other_prefix(template, prefix):

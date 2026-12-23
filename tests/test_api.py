@@ -24,6 +24,7 @@ import check_documents
 from damaged_docx import damaged, damaged_templates, with_zeros
 from docx_text import W, paragraph_text, parse, texts
 from unsupported_docx import (
+    FORMULA,
     PREFIXES,
     SHAPE,
     control,
@@ -67,7 +68,6 @@ REFUSED_VALUES = {
         "controle, controle_partiel, controles_imbriques, texte_brut, date, liste_modifiable": SEVERAL_PARAGRAPHS
         | {""},
         "controle_bloc": {""},
-        "champ_simple": SEVERAL_PARAGRAPHS | {"a^&b"},
         "mises_en_forme, correcteur, signet, insertion, suppression, insertion_partielle": {"a^&b"},
         "l'apostrophe, une espace, trait-d-union": {"a^&b"},
     }.items()
@@ -500,11 +500,55 @@ class ApiTest(ServiceTest):
         self.assertEqual(document.replace("{{nom}}", "Dupont")["count"], 4)
         self.assertTrue(document.body().endswith("Dupontlien"))
 
+    def test_keeps_the_code_of_every_field(self):
+        """Word met une erreur, à la mise à jour, dans un champ dont le moteur a changé le code."""
+        codes = (
+            "AUTHOR",
+            "TITLE \\* MERGEFORMAT",
+            'IF 1 < 2 "oui & non" ""',
+            "= 1 + 2",
+            "PAGE \\* roman",
+            'HYPERLINK "http://exemple.invalid/a?b=c" \\o "aide"',
+            "FORMCHECKBOX",
+        )
+        content = "".join(f"<w:p>{kind(html.escape(code))}</w:p>" for code in codes for kind in (field, simple_field))
+        for place in with_body, with_footer:
+            with self.subTest(place.__name__):
+                parts = parse(io.BytesIO(self.session().open(place(TEMPLATE, content)).save())).values()
+                saved = [code.text for part in parts for code in part.iter(W + "instrText")]
+                self.assertEqual(saved, [code for code in codes for _ in range(2)])
+
+    def test_keeps_the_namespaces_that_a_simple_field_declares(self):
+        """Son contenu s'en sert encore quand il devient un champ composé. Le PDF demande de relire ce modèle récrit."""
+        run = '<w:r><w:rPr><w14:ligatures w14:val="standard"/></w:rPr><w:t>Ancien nom</w:t></w:r>'
+        namespace = ' xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"'
+        content = simple_field("AUTHOR", namespace, run + simple_field("TITLE", result=run))
+        document = self.session().open(with_body(TEMPLATE, f"<w:p>{content}</w:p>"))
+        self.assertTrue(document.body().endswith("Ancien nomAncien nom"))
+        self.assertEqual(count_pages(document.export()), 1)
+
+    def test_sees_a_formula_in_a_simple_field(self):
+        """Après une formule, ONLYOFFICE écrirait la valeur quelques caractères à côté."""
+        content = simple_field("AUTHOR", result=FORMULA) + text_in("Arial", "_{{ville}}")
+        document = self.session().open(with_body(TEMPLATE, f"<w:p>{content}</w:p>"))
+        with self.assertRefused("not-compared", "une formule"):
+            document.replace("{{ville}}", "Lyon")
+        self.assertEqual(document.replace("{{nom}}", "Dupont")["count"], 3)
+
+    def test_fills_a_control_that_contains_a_simple_field(self):
+        """Euro-Office ne sait pas décrire un tel contrôle de contenu, donc dire si c'est une liste déroulante."""
+        line = f"<w:p>{simple_field('AUTHOR')}{text_in('Arial', '_{{ville}}')}</w:p>"
+        document = self.session().open(with_body(TEMPLATE, control(line)))
+        self.assertEqual(document.replace("{{nom}}", "Dupont")["count"], 4)
+        self.assertEqual(document.replace("{{ville}}", "Lyon")["count"], 1)
+        self.assertTrue(document.body().endswith("Dupont_Lyon"))
+
     def test_refuses_a_placeholder_that_a_field_keeps_the_engine_from_describing(self):
         """Word remplace ces repères. Le moteur ne sait dire ni leurs révisions, ni la sorte du contrôle de contenu."""
         city, country = text_in("Arial", "{{ville}}"), text_in("Arial", "_{{pays}}")
         for reason, content in (
             ("un repère suit immédiatement un champ", field("AUTHOR") + city),
+            ("un repère suit immédiatement un champ", simple_field("AUTHOR") + city),
             ("un contrôle de contenu qui contient aussi un champ", control(city + field("AUTHOR"))),
         ):
             with self.subTest(content):
@@ -811,8 +855,9 @@ class ApiTest(ServiceTest):
 
     def test_logs_the_fonts_missing_from_a_pdf(self):
         """Le moteur ne reconnaît pas « CALIBRI »."""
-        fonts = ("CALIBRI", "CARLITO", "Aptos", "Une police au nom interminable {{nom}}")
-        document = self.session().open(with_body(TEMPLATE, f"<w:p>{''.join(map(text_in, fonts))}</w:p>"))
+        fonts = ("CALIBRI", "CARLITO", "Une police au nom interminable {{nom}}")
+        content = "".join(map(text_in, fonts)) + simple_field("AUTHOR", result=text_in("Aptos"))
+        document = self.session().open(with_body(TEMPLATE, f"<w:p>{content}</w:p>"))
         skipped = len(read_log("proxy"))
         self.assertEqual(count_pages(document.export()), 1)
         document.save()

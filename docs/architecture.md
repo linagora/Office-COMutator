@@ -40,6 +40,7 @@ flowchart LR
 | `engine-adapter/engine_adapter.py` | Ordres du proxy, démarrage et arrêt des moteurs |
 | `engine-adapter/document.js` | Travail dans le moteur : remplacer, relever les caractères à imprimer, enregistrer |
 | `engine-adapter/checks.py` | Contrôle du modèle à l'ouverture, et de chaque document avant de le rendre |
+| `engine-adapter/fields.py` | Champs du modèle récrits avant l'ouverture, pour que les moteurs gardent leur code |
 | `engine-adapter/printing.py`, `fonts.py` | Contrôles avant un PDF : champs, texte masqué, révisions, polices |
 | `engine-adapter/x2t.sh` | Relais devant `x2t`, qui arrête `docbuilder` si `x2t` est tué |
 | `compose.yaml` | Les deux conteneurs, leurs limites et leurs réglages |
