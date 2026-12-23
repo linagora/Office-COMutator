@@ -44,7 +44,7 @@ Le script refuse de démarrer si Word est ouvert : pywin32 se rattache à une in
 | `ressemblances.json` | Caractères que Word trouve quand il en cherche un autre |
 | `objets.jsonl` | Vie des objets de Word, de la demande de `Word.Application` à l'appel qui arrive après `Quit` |
 
-Le script en tire deux fichiers suivis par Git, auxquels les tests comparent le service : `tests/word_layout.jsonl` et `tests/word_lookalikes.json`. S'ils changent, la réponse de Word a changé : relire la différence avant de la verser.
+Le script en tire trois fichiers suivis par Git : `tests/word_layout.jsonl` et `tests/word_lookalikes.json`, auxquels les tests comparent le service, et `tests/word_calls.jsonl`, les appels de l'application cliente, référence de l'adaptateur COM. S'ils changent, la réponse de Word a changé : relire la différence avant de la verser.
 
 ## Retour arrière
 
