@@ -1339,7 +1339,12 @@ class LimitsTest(ServiceTest):
     settings = {
         "COMUTATOR_MAX_SIZE_MB": "1",
         "COMUTATOR_MAX_UNPACKED_SIZE_MB": "5",
+        "COMUTATOR_ENGINE_MEMORY": "3g",
     }
+
+    def test_the_memory_of_the_engine_is_limited_without_swap(self):
+        limits = run_in("engine", "cat", "/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory.swap.max")
+        self.assertEqual(limits, f"{3 * 2**30}\n0\n")
 
     def test_refuses_a_template_that_is_too_big(self):
         session = self.session()
