@@ -2,7 +2,7 @@
 
 Usage : python phase1.py
 Écrit dans artifacts/reference/ trois séries de documents, le journal des appels COM de
-l'application cliente et les comportements relevés. Voir docs/windows-setup.md.
+l'application cliente, les comportements de Word et la vie de ses objets. Voir docs/windows-setup.md.
 """
 
 import shutil
@@ -14,7 +14,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 REFERENCE = REPO / "artifacts" / "reference"
-TIMEOUT_SECONDS = 120
+TIMEOUT_SECONDS = 600
 
 
 def word_is_running():
@@ -58,6 +58,8 @@ def main():
         )
         with open(output / "comportements.jsonl", "wb") as file:
             run("comportements", "-X", "utf8", REPO / "tests" / "probe_word.py", fixtures, output, stdout=file)
+        with open(output / "objets.jsonl", "wb") as file:
+            run("objets", "-X", "utf8", REPO / "tests" / "probe_objects.py", fixtures, stdout=file)
         shutil.rmtree(REFERENCE, ignore_errors=True)
         shutil.copytree(output, REFERENCE)
 

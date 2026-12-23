@@ -33,7 +33,7 @@ Fermer Word dans la VM, puis depuis le Mac :
 scripts/phase1.sh
 ```
 
-Le script refuse de démarrer si Word est ouvert : pywin32 se rattache à une instance existante, et l'application cliente finirait par la fermer. Il faut environ une minute et demie. Résultat dans `artifacts/reference/` :
+Le script refuse de démarrer si Word est ouvert : pywin32 se rattache à une instance existante, et l'application cliente finirait par la fermer. Ne pas ouvrir Word non plus avant la fin, soit 4 à 10 minutes : le relevé ferme les fenêtres de question que Word affiche. Il écrit aussi un instant, sous un nom tiré au hasard, dans le dossier « Documents » du compte Windows, qui peut être celui du Mac. Résultat dans `artifacts/reference/` :
 
 | Fichier | Contenu |
 |---|---|
@@ -42,6 +42,7 @@ Le script refuse de démarrer si Word est ouvert : pywin32 se rattache à une in
 | `comportements.jsonl`, `limites.docx`, `suivi.docx` | Réponses de Word aux erreurs et aux cas particuliers |
 | `emplacements-N.docx`, `emplacements.jsonl` | Une valeur par document, à chaque emplacement possible d'un repère |
 | `ressemblances.json` | Caractères que Word trouve quand il en cherche un autre |
+| `objets.jsonl` | Vie des objets de Word, de la demande de `Word.Application` à l'appel qui arrive après `Quit` |
 
 Le script en tire deux fichiers suivis par Git, auxquels les tests comparent le service : `tests/word_layout.jsonl` et `tests/word_lookalikes.json`. S'ils changent, la réponse de Word a changé : relire la différence avant de la verser.
 
