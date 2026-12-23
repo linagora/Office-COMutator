@@ -39,6 +39,7 @@ def read_number(name):
 
 TOKEN = read_setting("COMUTATOR_TOKEN", "[!-~]{32,}", "compter au moins 32 caractères, sans espace ni accent")
 MAX_CONTENT_SIZE = read_number("COMUTATOR_MAX_SIZE_MB") * 2**20
+MAX_OPERATION_SECONDS = read_number("COMUTATOR_MAX_OPERATION_SECONDS")
 MAX_SILENCE_SECONDS = read_number("COMUTATOR_MAX_SILENCE_SECONDS")
 ENGINE_SOCKET = "/run/comutator/engine.sock"
 CONTENT_TYPES = {
@@ -129,6 +130,7 @@ ERRORS = {
     "not-compared": (501, "0x80004001", "Demande refusée, faute de garantie d'un résultat identique à Word : {}."),
     "engine-failure": (502, "0x80004005", "Le moteur a échoué ou ne répond pas."),
     "too-many-documents": (503, "0x8007000E", "Trop de documents sont ouverts : voir COMUTATOR_MAX_DOCUMENTS."),
+    "operation-timeout": (504, "0x80004005", "L'opération a trop duré : voir COMUTATOR_MAX_OPERATION_SECONDS."),
 }
 
 sessions = {}
@@ -167,16 +169,23 @@ class Refusal(Exception):
 class EngineConnection(http.client.HTTPConnection):
     def connect(self):
         self.sock = socket.socket(socket.AF_UNIX)
+        self.sock.settimeout(self.timeout)
         self.sock.connect(ENGINE_SOCKET)
 
 
-def call_engine(method, path, content=b""):
-    """Transmet un ordre à l'adaptateur moteur et renvoie sa réponse."""
-    with contextlib.closing(EngineConnection("engine")) as connection:
+def call_engine(method, path, deadline, content=b""):
+    """Transmet un ordre à l'adaptateur moteur et renvoie sa réponse, attendue jusqu'à `deadline`.
+
+    Plus tard, l'ordre part quand même, mais n'attend plus de réponse : l'adaptateur moteur l'exécutera s'il le peut.
+    """
+    timeout = max(0.01, deadline - time.monotonic())
+    with contextlib.closing(EngineConnection("engine", timeout=timeout)) as connection:
         try:
             connection.request(method, path, content)
             response = connection.getresponse()
             answer = response.read()
+        except TimeoutError:
+            raise Refusal("operation-timeout") from None
         except (OSError, http.client.HTTPException):
             raise Refusal("engine-failure") from None
     match response.status:
@@ -281,6 +290,7 @@ class Session:
         self.requests_in_progress = 0
         self.last_seen = time.monotonic()
         self.quitted = False
+        self.deadline = None
         self.last_number = 0
         self.last_request_hash = None
         self.last_outcome = None
@@ -305,7 +315,7 @@ class Session:
             # Reste si une erreur imprévue interrompt l'opération, qui a pu être appliquée quand même.
             self.last_outcome = Refusal("engine-failure")
             try:
-                self.last_outcome = operation()
+                self.last_outcome = self.perform(operation)
             except Refusal as refusal:
                 self.last_outcome = refusal.without_trace()
         outcome = self.last_outcome
@@ -315,15 +325,21 @@ class Session:
             raise outcome.without_trace()
         return outcome
 
+    def perform(self, operation):
+        """Exécute une opération, dont tous les ordres au moteur partagent la même échéance."""
+        self.deadline = time.monotonic() + MAX_OPERATION_SECONDS
+        return operation()
+
     def order(self, document, action, content=b""):
         """Transmet un ordre au moteur et renvoie sa réponse. Après une panne, le document est considéré comme fermé."""
         try:
-            return call_engine("POST", f"/{document}/{action}", content)
+            return call_engine("POST", f"/{document}/{action}", self.deadline, content)
         except Refusal as refusal:
-            if refusal.name == "engine-failure":
+            if refusal.name in ("engine-failure", "operation-timeout"):
                 self.document_numbers.pop(document, None)
                 with contextlib.suppress(Refusal):
-                    call_engine("POST", f"/{document}/close")
+                    # Une seconde de plus, pour que le moteur soit d'ordinaire arrêté avant que l'appelant l'apprenne.
+                    call_engine("POST", f"/{document}/close", self.deadline + 1)
             raise
 
     def open(self, template):
@@ -400,7 +416,7 @@ def remove_silent_sessions():
         # Une session quittée ne restait que pour répondre à une demande répétée.
         if not session.quitted:
             started = time.monotonic()
-            session.quit()
+            session.perform(session.quit)
             log(operation="expire", session=session.number, result="ok", seconds=round(time.monotonic() - started, 3))
 
 
@@ -561,7 +577,10 @@ class Handler(BaseHTTPRequestHandler):
             # Seule opération sans jeton. Un contenu éventuel n'est pas lu : impossible de lire la demande suivante.
             self.close_connection = True
             self.entry["operation"] = "health"
-            call_engine("GET", "/")
+            try:
+                call_engine("GET", "/", time.monotonic() + 5)
+            except Refusal:
+                raise Refusal("engine-failure") from None
             return {"ready": True}
         self.authorize()
         session = self.until_answered.enter_context(session_of(self.path))

@@ -41,7 +41,6 @@ FONT_INDEX = Path("/run/fonts")
 SOCKET = Path("/run/comutator/engine.sock")
 MAX_DOCUMENTS = read_number("COMUTATOR_MAX_DOCUMENTS")
 MAX_UNPACKED_SIZE = read_number("COMUTATOR_MAX_UNPACKED_SIZE_MB") * 2**20
-TIMEOUT_SECONDS = 60
 ANSWER_PREFIX = b"COMUTATOR:"
 LOOP = Path(__file__).with_name("document.js").read_text(encoding="utf-8").replace("\n", " ")
 
@@ -63,7 +62,7 @@ class CorruptedTemplate(Exception):
 
 
 class EngineFailure(Exception):
-    """Le moteur s'est arrêté, n'a pas répondu à temps ou n'a pas pu enregistrer."""
+    """Le moteur s'est arrêté ou n'a pas pu enregistrer."""
 
 
 class Document:
@@ -100,16 +99,11 @@ class Document:
             raise
 
     def answer(self):
-        """Attend la réponse du moteur."""
-        deadline = threading.Timer(TIMEOUT_SECONDS, self.kill)
-        deadline.start()
-        try:
-            for line in self.process.stdout:
-                if line.startswith(ANSWER_PREFIX):
-                    return json.loads(line.removeprefix(ANSWER_PREFIX))
-            self.process.wait()
-        finally:
-            deadline.cancel()
+        """Attend la réponse du moteur. Si elle tarde trop, le proxy fait fermer le document, donc arrêter le moteur."""
+        for line in self.process.stdout:
+            if line.startswith(ANSWER_PREFIX):
+                return json.loads(line.removeprefix(ANSWER_PREFIX))
+        self.process.wait()
         raise EngineFailure
 
     def ask(self, *command):
@@ -152,16 +146,13 @@ class Document:
             raise EngineFailure
         return content
 
-    def kill(self):
-        """Arrête docbuilder, et x2t qu'il lance pour ouvrir et enregistrer."""
-        with contextlib.suppress(ProcessLookupError):
-            os.killpg(self.process.pid, signal.SIGKILL)
-
     def close(self):
         """Arrête le moteur, même en plein travail, et efface le dossier."""
         with self.process_lock:
             if self.process:
-                self.kill()
+                # Tout le groupe : docbuilder, et x2t qu'il lance pour ouvrir et enregistrer.
+                with contextlib.suppress(ProcessLookupError):
+                    os.killpg(self.process.pid, signal.SIGKILL)
                 self.process.wait()
             # L'opération interrompue peut encore écrire un instant dans le dossier.
             while self.folder.exists():
@@ -188,7 +179,11 @@ def close(name):
 def index_fonts():
     """Relève les polices du moteur et du site : docbuilder en écrit l'index à la première ouverture."""
     blank = Document()
+    # Ce relevé dure 2 s pour 3 000 polices. S'il se bloque, le conteneur s'arrête, et Docker le relance.
+    deadline = threading.Timer(60, blank.close)
+    deadline.start()
     blank.open(BLANK_TEMPLATE.read_bytes())
+    deadline.cancel()
     blank.close()
     # Sinon, il le récrirait dès qu'une police est ajoutée, pendant que d'autres documents le lisent.
     for path in (*FONT_INDEX.iterdir(), FONT_INDEX):

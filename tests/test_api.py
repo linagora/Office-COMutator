@@ -82,6 +82,7 @@ ERRORS = {
     "not-compared": (501, "0x80004001"),
     "engine-failure": (502, "0x80004005"),
     "too-many-documents": (503, "0x8007000E"),
+    "operation-timeout": (504, "0x80004005"),
 }
 
 
@@ -132,6 +133,12 @@ def suspended(program):
     finally:
         # Certains de ces processus ont pu être arrêtés.
         in_engine(f"kill -CONT {numbers} || true")
+
+
+def suspend_next(program):
+    """Suspend un programme du moteur dès qu'il démarre : l'opération qui l'a lancé n'en finit plus."""
+    script = f"until kill -STOP {processes(program)} 2> /dev/null; do :; done"
+    run_in("engine", "timeout", "10", "sh", "-c", script)
 
 
 def wait_until(check):
@@ -1350,6 +1357,14 @@ class ApiTest(ServiceTest):
             session.repeat()
         self.assertEqual(session.open().replace("{{nom}}", "Dupont")["count"], 3)
 
+    def test_quickly_tells_that_the_engine_no_longer_answers(self):
+        """Bien avant la durée maximale d'une opération, une minute."""
+        with suspended("python3"):
+            started = time.monotonic()
+            with self.assertRefused("engine-failure"):
+                call("GET", "/v1/health")
+            self.assertLess(time.monotonic() - started, 10)
+
     def test_waits_for_an_engine_that_starts_slowly(self):
         """Le socket du moteur précédent existe encore : il ne doit pas faire passer le nouveau pour prêt."""
         self.addCleanup(compose, "up", "--wait", "engine")
@@ -1385,6 +1400,7 @@ class ApiTest(ServiceTest):
             ("proxy", "COMUTATOR_TOKEN", "é" * 32, token),
             ("proxy", "COMUTATOR_MAX_SIZE_MB", "0", number),
             ("proxy", "COMUTATOR_MAX_SIZE_MB", "50 Mo", number),
+            ("proxy", "COMUTATOR_MAX_OPERATION_SECONDS", "-1", number),
             ("proxy", "COMUTATOR_MAX_SILENCE_SECONDS", "1000000", number),
             ("engine", "COMUTATOR_MAX_DOCUMENTS", "0", number),
             ("engine", "COMUTATOR_MAX_UNPACKED_SIZE_MB", "0.5", number),
@@ -1486,6 +1502,95 @@ class LimitsTest(ServiceTest):
             self.assertIn(b" 100 ", answer)
             connection.send(TEMPLATE)
             self.assertEqual(connection.getresponse().status, 200)
+
+
+class DeadlineTest(ServiceTest):
+    """Le service, avec une durée maximale d'opération assez courte pour l'atteindre."""
+
+    # Moins, et une machine chargée n'aurait pas toujours le temps d'ouvrir un document.
+    limit = 4
+    settings = {"COMUTATOR_MAX_OPERATION_SECONDS": str(limit)}
+
+    def test_stops_the_engine_of_an_operation_that_takes_too_long(self):
+        operations = {
+            "remplacement": lambda document: document.replace("{{nom}}", "Dupont"),
+            "DOCX": Document.save,
+            "PDF": Document.export,
+        }
+        documents = [self.session().open() for _ in operations]
+        with suspended("docbuilder"), ThreadPoolExecutor() as pool:
+            started = time.monotonic()
+            stopping = [pool.submit(operation, document) for operation, document in zip(operations.values(), documents)]
+            for name, document, stopped in zip(operations, documents, stopping):
+                with self.subTest(name):
+                    with self.assertRefused("operation-timeout", "COMUTATOR_MAX_OPERATION_SECONDS"):
+                        stopped.result()
+                    with self.assertRefused("operation-timeout"):
+                        document.session.repeat()
+                    with self.assertRefused("unknown-document"):
+                        document.save()
+            self.assertAlmostEqual(time.monotonic() - started, self.limit, delta=2)
+            wait_until(lambda: leftovers() == [])
+
+    def test_stops_an_opening_that_takes_too_long(self):
+        """Le document n'a pas encore d'identifiant pour l'appelant, mais son moteur tourne déjà."""
+        session = self.session()
+        with ThreadPoolExecutor() as pool:
+            suspending = pool.submit(suspend_next, "docbuilder")
+            # Le temps que Docker lance cette commande.
+            time.sleep(1)
+            with self.assertRefused("operation-timeout"):
+                session.open()
+            suspending.result()
+        wait_until(lambda: leftovers() == [])
+
+    def test_the_limit_covers_the_whole_operation(self):
+        """Un PDF demande deux ordres au moteur, ici plus courts que la limite. Le second lance x2t."""
+        document = self.session().open()
+        with ThreadPoolExecutor() as pool, suspended("docbuilder") as process:
+            suspending = pool.submit(suspend_next, "x2t")
+            started = time.monotonic()
+            exporting = pool.submit(document.export)
+            time.sleep(2.5)
+            in_engine(f"kill -CONT {process}")
+            with self.assertRefused("operation-timeout"):
+                exporting.result()
+            self.assertAlmostEqual(time.monotonic() - started, self.limit, delta=2)
+            suspending.result()
+
+    def test_leaves_nothing_open_when_the_engine_answers_too_late(self):
+        """Suspendu, l'adaptateur moteur garde les ordres du proxy, et les exécute tous ensemble à son réveil."""
+
+        def refusal(operation):
+            try:
+                operation()
+            except Refused as refused:
+                return refused.error["id"]
+
+        session, *others = [self.session() for _ in range(10)]
+        document = session.open()
+        operations = [document.save, *[other.open for other in others]]
+        skipped = len(read_log("engine"))
+        with suspended("python3"):
+            with ThreadPoolExecutor(len(operations)) as pool:
+                self.assertEqual({*pool.map(refusal, operations)}, {"operation-timeout"})
+            with self.assertRefused("unknown-document"):
+                document.save()
+        self.assertEqual(session.open().replace("{{nom}}", "Dupont")["count"], 3)
+        wait_until(lambda: len(leftovers()) == 2)
+        self.assertEqual(read_log("engine", skipped), [])
+
+    def test_the_limit_covers_all_the_documents_of_a_session_that_quits(self):
+        """Même si l'adaptateur moteur ne répond plus, chaque document est fermé à son réveil."""
+        session = Session()
+        for _ in range(5):
+            session.open()
+        with suspended("python3"):
+            started = time.monotonic()
+            session.quit()
+            # Le proxy attend une seconde de plus que le moteur s'arrête.
+            self.assertAlmostEqual(time.monotonic() - started, self.limit + 1, delta=2)
+        wait_until(lambda: leftovers() == [])
 
 
 class SilenceTest(ServiceTest):

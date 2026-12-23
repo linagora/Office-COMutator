@@ -22,6 +22,7 @@ services:
     environment:
       COMUTATOR_TOKEN: "${COMUTATOR_TOKEN:?créer un jeton dans le fichier .env, voir README.md}"
       COMUTATOR_MAX_SIZE_MB: "${COMUTATOR_MAX_SIZE_MB:-50}"
+      COMUTATOR_MAX_OPERATION_SECONDS: "${COMUTATOR_MAX_OPERATION_SECONDS:-60}"
       COMUTATOR_MAX_SILENCE_SECONDS: "${COMUTATOR_MAX_SILENCE_SECONDS:-600}"
     depends_on: {engine: {condition: service_healthy}}
     ports: ["${COMUTATOR_ADDRESS:-127.0.0.1}:${COMUTATOR_PORT:-9673}:8080"]

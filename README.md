@@ -38,6 +38,7 @@ La commande rend la main quand le service est prêt, sur `http://127.0.0.1:9673`
 | `COMUTATOR_MAX_DOCUMENTS` | `20` documents ouverts à la fois, toutes sessions confondues |
 | `COMUTATOR_MAX_SIZE_MB` | `50` Mo par modèle |
 | `COMUTATOR_MAX_UNPACKED_SIZE_MB` | `500` Mo par modèle, une fois décompressé |
+| `COMUTATOR_MAX_OPERATION_SECONDS` | `60` secondes par opération, avant d'arrêter le moteur de ce document |
 | `COMUTATOR_MAX_SILENCE_SECONDS` | `600` secondes sans demande avant de supprimer une session |
 | `COMUTATOR_ENGINE_MEMORY` | `4g` pour le moteur, documents ouverts et fichiers temporaires compris ([mesures](docs/findings.md#gros-documents)) |
 
@@ -51,7 +52,7 @@ Une session sans demande est supprimée après dix minutes (`COMUTATOR_MAX_SILEN
 
 Un modèle trop gros est refusé (413 `document-too-large`). Un document de trop l'est aussi (503 `too-many-documents`) : en fermer un, puis renvoyer l'ouverture avec le numéro suivant.
 
-Après une panne du moteur (502 `engine-failure`), le document est fermé : ses demandes suivantes reçoivent 404 `unknown-document`. Les autres restent ouverts, et on peut en ouvrir un nouveau aussitôt.
+Après une panne du moteur (502 `engine-failure`) ou une opération trop longue (504 `operation-timeout`), le document est fermé : ses demandes suivantes reçoivent 404 `unknown-document`. Les autres restent ouverts, et on peut en ouvrir un nouveau aussitôt.
 
 **Le jeton et les documents circulent en clair**, car le service n'a pas de TLS. N'ouvrir `COMUTATOR_ADDRESS` qu'à un réseau de confiance, jamais à Internet.
 
