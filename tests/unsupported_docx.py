@@ -19,6 +19,21 @@ RUBY = (
 SHAPE = '<w:pict><v:rect xmlns:v="urn:schemas-microsoft-com:vml" style="width:9pt;height:9pt"/></w:pict>'
 
 
+def versions(recent, old, prefix="w14", namespace="2010/wordml"):
+    """Un contenu, et ce que Word enregistre à côté pour les logiciels qui n'en connaissent pas l'espace de noms."""
+    return (
+        '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">'
+        f'<mc:Choice xmlns:{prefix}="http://schemas.microsoft.com/office/word/{namespace}" Requires="{prefix}">'
+        f"{recent}</mc:Choice><mc:Fallback>{old}</mc:Fallback></mc:AlternateContent>"
+    )
+
+
+# Tel que Word l'enregistre quand on le choisit dans le panneau de Windows.
+EMOJI = versions(
+    '<w16se:symEx w16se:font="Segoe UI Emoji" w16se:char="1F600"/>', "<w:t>😀</w:t>", "w16se", "2015/wordml/symex"
+)
+
+
 def control(content, properties=""):
     return f'<w:sdt><w:sdtPr><w:id w:val="9"/>{properties}</w:sdtPr><w:sdtContent>{content}</w:sdtContent></w:sdt>'
 
@@ -75,6 +90,9 @@ BODIES = {
     "une cellule de tableau supprimée en suivi des modifications": f"{OPEN_TABLE}<w:tr>"
     + CELL.replace("</w:tcPr>", f"<w:cellDel {REVISION}/></w:tcPr>")
     + "</w:tr></w:tbl>",
+    "du texte en plusieurs versions, comme un emoji": f"<w:p><w:r>{EMOJI}</w:r></w:p>",
+    "du texte dans un balisage étranger à Word": '<w:p xmlns:x="urn:x" mc:Ignorable="x" mc:ProcessContent="x:y">'
+    f"<x:y>{RUN}</x:y></w:p>",
 }
 # Motif du refus, et réglage du document.
 SETTINGS = {

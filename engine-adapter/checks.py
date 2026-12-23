@@ -74,6 +74,9 @@ PREFIXES = {
     "http://schemas.openxmlformats.org/markup-compatibility/2006": "mc",
     "urn:schemas-microsoft-com:vml": "v",
 }
+# Seuls contenus que les moteurs lisent dans un bloc qui en donne plusieurs versions, ou dont ils ne perdent que la
+# mise en forme.
+SAFE_ALTERNATES = {"drawing", "pict", "numFmt", "rFonts"}
 OFF = {"0", "false", "off"}
 
 
@@ -161,6 +164,8 @@ def read_links(part):
     """
     links = []
     for name, parent, attributes in elements(part):
+        if parent in ("Choice", "Fallback") and name not in SAFE_ALTERNATES:
+            raise Unsupported("le modèle contient du texte en plusieurs versions, comme un emoji du panneau de Windows")
         if name in UNSUPPORTED:
             check_support(name, parent, attributes)
         if not parent or name in LINKS:
@@ -179,6 +184,8 @@ def elements(part):
     def start(name, attributes):
         space, name = split_name(name)
         attributes = {split_name(key)[1]: value for key, value in attributes.items()}
+        if "ProcessContent" in attributes:
+            raise Unsupported("le modèle contient du texte dans un balisage étranger à Word")
         if space in NAMESPACES:
             found.append((name, parents[-1], attributes))
             if name == "fldChar" and attributes.get("fldCharType") == "begin":
