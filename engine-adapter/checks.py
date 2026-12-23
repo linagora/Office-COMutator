@@ -49,7 +49,8 @@ UNSUPPORTED = {
     "trackRevisions": "le suivi des modifications activé",
     "documentProtection": "une protection contre les modifications",
 }
-UPDATED_ON_OPENING = {"DATE", "TIME", "SAVEDATE"}
+# Champs que Word met à jour en ouvrant le DOCX rendu comme en ouvrant le modèle, avec la même valeur.
+DATE_FIELDS = {"DATE", "TIME"}
 NAMESPACES = {
     "http://schemas.openxmlformats.org/package/2006/content-types",
     "http://schemas.openxmlformats.org/package/2006/relationships",
@@ -177,13 +178,18 @@ def read_links(part):
 def elements(part):
     """Lit tout le XML d'une partie et donne le nom, le parent et les attributs de chaque élément de NAMESPACES.
 
-    Un champ, simple ou composé, est donné à sa fin sous le nom « field », avec son code dans l'attribut « instr ».
+    Un champ, simple ou composé, est donné à sa fin sous le nom « field ». Ses attributs disent aussi son code, `instr`,
+    avec celui d'un champ imbriqué entre accolades, le texte de son résultat, `result`, et s'il est dans une zone de
+    texte, `boxed`.
     Lève `Unsupported` si un nom ne porte pas le préfixe que les moteurs attendent, et `ValueError` devant une DTD.
     """
     found, parents, fields = [], [""], []
 
     def end_field():
-        found.append(("field", parents[-1], fields.pop()))
+        field = fields.pop()
+        found.append(("field", parents[-1], {"result": "", **field, "boxed": "txbxContent" in parents}))
+        if fields and "result" not in fields[-1]:
+            fields[-1]["instr"] += "{%s}" % field["instr"]
 
     def start(name, attributes):
         space, name = split_name(name)
@@ -194,9 +200,11 @@ def elements(part):
             found.append((name, parents[-1], attributes))
             match name, attributes.get("fldCharType"):
                 case "fldSimple", _:
-                    fields.append(attributes)
+                    fields.append({**attributes, "result": ""})
                 case "fldChar", "begin":
                     fields.append({**attributes, "instr": ""})
+                case "fldChar", "separate" if fields:
+                    fields[-1]["result"] = ""
                 case "fldChar", "end" if fields:
                     end_field()
         parents.append(name)
@@ -206,8 +214,12 @@ def elements(part):
             end_field()
 
     def text(content):
-        if parents[-1] in ("instrText", "delInstrText") and fields:
+        if not fields:
+            return
+        if parents[-1] in ("instrText", "delInstrText"):
             fields[-1]["instr"] += content
+        elif parents[-1] in ("t", "delText") and "result" in fields[-1]:
+            fields[-1]["result"] += content
 
     def doctype(*_):
         raise ValueError("Word refuse toute DTD. Les moteurs perdraient le texte de ses entités.")
@@ -239,16 +251,24 @@ def split_name(name):
 
 def field_type(instruction):
     """Renvoie le type d'un champ, comme « DATE » pour « date \\@ "d MMMM" »."""
-    return re.match(r'\s*(=|[^\s\\"]*)', instruction)[1].upper()
+    return re.match(r'\s*(=|[^\s\\"{}]*)', instruction)[1].upper()
+
+
+def is_date(instruction):
+    return field_type(instruction) in DATE_FIELDS
 
 
 def check_field(field):
     """Refuse un champ dont Word ne montrerait pas le même texte dans le DOCX rendu que dans le modèle."""
-    kind = field_type(field["instr"])
+    code, kind = field["instr"], field_type(field["instr"])
     if kind == "DOCVARIABLE":
         reason = "un champ DOCVARIABLE, dont le moteur perdrait la variable"
-    elif kind in UPDATED_ON_OPENING or field.get("dirty", "0") not in OFF:
-        reason = "un champ que Word met à jour à l'ouverture, comme DATE"
+    elif kind == "SAVEDATE" or field.get("dirty", "0") not in OFF:
+        reason = "un champ que Word met à jour à l'ouverture, comme SAVEDATE"
+    elif any(map(is_date, code.split("{")[1:])):
+        reason = "une date dans le code d'un autre champ, que Word peut mettre à jour avec elle"
+    elif is_date(code) and field.get("fldLock", "0") not in OFF:
+        reason = "une date verrouillée, que le moteur déverrouillerait"
     else:
         return
     raise Unsupported(f"le modèle contient {reason}")

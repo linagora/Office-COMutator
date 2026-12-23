@@ -165,6 +165,7 @@ Les tests comparent le résultat du proxy à celui de Word pour six valeurs à 4
 | Corps, tableau imbriqué, repère à cheval sur plusieurs mises en forme ou sur un signet | remplacé, avec la mise en forme du premier caractère | comme Word |
 | Lien | remplacé, et tous les paragraphes de la valeur restent dans le lien | comme Word ; refusé dans un contrôle de contenu placé dans le lien et, avec Euro-Office, si le lien contient un signet |
 | Champ | remplacé, et tous les paragraphes de la valeur restent dans le champ | comme Word |
+| Date du jour (`DATE`, `TIME`) | `False` : à l'ouverture, Word a déjà mis la date du jour à la place du repère | refusé : dès [l'ouverture](#modèles-refusés-à-louverture) pour un repère comme `{{nom}}`, à la recherche pour un mot comme `NOM` |
 | Juste après un champ | remplacé | refusé |
 | Contrôle de contenu dans un paragraphe | remplacé ; une valeur vide laisse cinq espaces ; après le premier paragraphe, la suite de la valeur sort du contrôle | comme Word, sauf ces deux sortes de valeurs, ou si le contrôle contient aussi un champ : refusé |
 | Contrôle de contenu autour d'un paragraphe ou plus | remplacé ; une valeur vide laisse cinq espaces | comme Word, sauf valeur vide : refusé |
@@ -207,12 +208,15 @@ Word mesure la valeur avant de l'interpréter : `^p` compte pour deux caractère
 | Trait d'union | trouve aussi le trait d'union insécable de Word (`w:noBreakHyphen`), mais pas U+2011 | comme Word |
 | Guillemet droit | trouve `«` et `»`, et parfois `“`, `”` et `„` | refusé |
 | Texte séparé dans le document par un caractère invisible | trouvé ou non, selon le caractère | refusé ; de même quand un tel caractère, ou un accent séparé de sa lettre, touche le repère |
+| Texte qui pourrait se trouver dans une date du corps (`DATE`, `TIME`), comme `2026`, `mars` ou `NOM` | cherché dans la date du jour | refusé |
 | Plus de 255 caractères | accepté | refusé |
 | Code `^`, tabulation, saut de ligne, trait d'union insécable U+2011, autre alphabet que le latin | non comparé | refusé |
 
 Une recherche sans `MatchCase` est acceptée si le texte commence par l'un de ces symboles : `{ } [ ] ( ) < > « » “ ” ‘ ’ ' # $ % @ _ * & + = / \ | ~ . , ; : ! ? § ° € -`. Il ne doit contenir ni `µ`, ni `İ`, ni `ſ`.
 
 Une espace, une apostrophe et un trait d'union trouvent les mêmes caractères au bord du texte cherché qu'au milieu.
+
+Le proxy ne connaît pas la date que Word affiche. Il considère qu'elle peut contenir tous les caractères, sauf `{ } [ ] < > « » # $ % @ _ | ~ = * &`. Un repère comme `{{nom}}` ou `NOM_CLIENT` est donc accepté, sauf si une date est collée à ces mêmes signes, comme dans `{{12 mars 2024}}`. Un texte sans aucun de ces signes, comme `NOM` ou `JJ/MM/AAAA`, est refusé dès que le corps contient une date, même loin d'elle.
 
 ### Arguments omis
 
@@ -271,7 +275,7 @@ Les moteurs impriment le document tel qu'il est enregistré. Word en recalcule u
 | Modification suivie | document final avec `ExportAsFixedFormat`, marques de révision avec `SaveAs2` |
 | Commentaire | bulles avec `SaveAs2` seulement ; refusé avec les deux méthodes |
 | Texte masqué, même si seul un style inutilisé le demande | texte absent ; les moteurs l'impriment |
-| Champ recalculé à l'impression, comme `REF`, `PAGEREF`, `SEQ`, `STYLEREF` ou `PRINTDATE` | valeur du moment |
+| Champ recalculé à l'ouverture ou à l'impression, comme `DATE`, `TIME`, `REF`, `PAGEREF`, `SEQ`, `STYLEREF` ou `PRINTDATE` | valeur du moment |
 | Symbole dont la police manque au moteur, comme une case cochée en Wingdings | le symbole ; les moteurs impriment une lettre, un autre signe ou rien |
 | Caractère U+00AD, U+2028 ou U+2029, même dans une valeur | trait d'union ou blanc ; les moteurs n'impriment rien |
 
@@ -304,12 +308,15 @@ Les moteurs perdent ou changent le contenu de ces modèles, ou n'y remplacent pa
 
 - **Suivi des modifications** : suivi activé, déplacement, cellule de tableau insérée ou supprimée, contrôle de contenu inséré ou supprimé.
 - **Contrôles de contenu** : groupe verrouillé, contrôle autour d'une ligne ou d'une cellule de tableau, contrôle lié à une propriété du document ou à des données XML. Word remplace aussi le repère dans la propriété ou dans les données ; les moteurs l'y laissent, et Word l'afficherait de nouveau à l'ouverture du document rendu.
-- **Champs** : `DATE`, `TIME`, `SAVEDATE`, champ marqué comme périmé (`w:dirty`), réglage qui met à jour tous les champs (`w:updateFields`). Word les recalcule à l'ouverture, les moteurs gardent l'ancien résultat. `DOCVARIABLE` est refusé aussi : les moteurs perdent les variables du document, et Word y mettrait une erreur à la prochaine mise à jour des champs.
+- **Champs** : `SAVEDATE`, champ marqué comme périmé (`w:dirty`), réglage qui met à jour tous les champs (`w:updateFields`). Word les recalcule à l'ouverture, les moteurs gardent l'ancien résultat. `DOCVARIABLE` est refusé aussi : les moteurs perdent les variables du document, et Word y mettrait une erreur à la prochaine mise à jour des champs.
+- **Date du jour** (`DATE`, `TIME`) : seulement si elle est verrouillée (`w:fldLock`), ou placée dans le code d'un autre champ. Dans le corps, aussi si son résultat enregistré est vide, ou si ce résultat ou son format contient [un signe étranger aux dates](#selon-le-texte-cherché).
 - **XML** : préfixe autre que l'habituel pour les espaces de noms `w`, `r`, `m`, `a`, `wp`, `mc` et `v`, texte en plusieurs versions (`mc:AlternateContent`), texte dans un balisage étranger à Word (`mc:ProcessContent`). Les moteurs perdent ce contenu. Word écrit lui-même en deux versions un emoji choisi dans le panneau de Windows.
 - **Texte** : guide phonétique, sens d'écriture imposé, trait d'union conditionnel, tabulation d'alignement, numéro de page ou date d'un ancien format.
 - **Autres** : balisage XML personnalisé, ligne de tableau masquée, document importé, sous-document, protection contre les modifications. Une protection inactive est acceptée, sauf celle qui impose le suivi des modifications : les moteurs activent alors ce suivi.
 
 La liste vient d'essais : un contenu qui n'y figure pas et que le moteur perdrait n'est pas détecté.
+
+Les autres modèles qui affichent la date du jour sont acceptés, mais ne sont rendus [qu'en DOCX](#pdf). Word y met la date du jour à chaque ouverture, comme dans le modèle. Un logiciel qui ne met pas les champs à jour, comme les deux moteurs, montre la date enregistrée dans le modèle.
 
 ## Mise en forme perdue par les moteurs
 
@@ -318,6 +325,7 @@ Relevé en ouvrant puis en enregistrant une propriété à la fois. Le proxy acc
 - **Caractères** : bordure, contour, ombre, relief, gravure, animation, point d'accentuation, largeur imposée, couleur du soulignement.
 - **Paragraphes** : coupure de mots interdite, retraits en miroir, justification répartie, réglages propres aux langues d'Asie.
 - **Tableaux** : diagonales des cellules.
+- **Champs** : verrou (`w:fldLock`), qui empêche Word de les mettre à jour.
 - **Pages** : alignement vertical, bac de l'imprimante.
 - **Document** : variables, affichage du fond de page, impression en livret ou à deux pages par feuille, polices incorporées, lien entre deux zones de texte, réglages fins de la ponctuation et des bordures de page.
 - **Images** : BMP et TIFF deviennent des JPEG, un peu moins nets, et la copie en PNG d'une image SVG est refaite. Euro-Office change aussi EMF et WMF en SVG, avec une copie en PNG. PNG, JPEG et GIF restent identiques.

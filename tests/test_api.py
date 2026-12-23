@@ -25,6 +25,7 @@ from damaged_docx import damaged, damaged_templates, with_zeros
 from docx_text import W, paragraph_text, parse, texts
 from unsupported_docx import (
     FORMULA,
+    OLD_DATE,
     PREFIXES,
     SHAPE,
     control,
@@ -757,22 +758,79 @@ class ApiTest(ServiceTest):
                 session.open(with_other_prefix(template, prefix))
         self.assertEqual(session.open(template).replace("{{nom}}", "Dupont")["found"], True)
 
-    def test_refuses_only_the_fields_that_word_updates_when_opening_the_template(self):
-        """Relevé dans Word. Les moteurs garderaient l'ancien résultat."""
+    def test_refuses_only_the_fields_that_would_not_show_the_same_text_as_in_word(self):
+        """Relevé dans Word, qui met certains champs à jour en ouvrant le modèle."""
         session = self.session()
-        for content in (
-            field(" DA", 'TE \\@ "d MMMM yyyy" '),
-            field('time\\@ "HH:mm"'),
-            simple_field("SAVEDATE \\* MERGEFORMAT"),
-            field(" IF ", field("DATE"), ' = "" "" "" '),
-            field(" AUTHOR ", attributes=' w:dirty="true"'),
-            simple_field("AUTHOR", ' w:dirty="1"'),
+        updated, locked = "un champ que Word met à jour", "une date verrouillée"
+        nested, unknown = "une date dans le code d'un autre champ", "une date vide, ou qui contient un signe inhabituel"
+        braces = " DATE \\@ &quot;'{{'d'}}'&quot; "
+        for reason, content in (
+            (updated, simple_field("SAVEDATE \\* MERGEFORMAT")),
+            (updated, field(" AUTHOR ", attributes=' w:dirty="true"')),
+            (updated, simple_field("AUTHOR", ' w:dirty="1"')),
+            (locked, field(" DATE ", attributes=' w:fldLock="1"', result=OLD_DATE)),
+            (locked, simple_field("time", ' w:fldLock="true"', OLD_DATE)),
+            (nested, field(" IF ", field("DATE", result=OLD_DATE), ' = "" "" "" ', result=OLD_DATE)),
+            (nested, field(" IF ", simple_field("TIME", result=OLD_DATE), ' = "" "" "" ', result=OLD_DATE)),
+            (unknown, field(" DATE ")),
+            (unknown, simple_field("DATE", result="")),
+            (unknown, field(braces, result=OLD_DATE)),
         ):
-            with self.subTest(content), self.assertRefused("not-compared", "un champ que Word met à jour"):
+            with self.subTest(content), self.assertRefused("not-compared", reason):
                 session.open(with_body(TEMPLATE, f"<w:p>{content}</w:p>"))
-        accepted = field(" CREATEDATE ") + simple_field("MERGEFIELD DATE", ' w:dirty="0"')
+        accepted = field(" CREATEDATE ") + simple_field("MERGEFIELD DATE", ' w:dirty="0" w:fldLock="1"')
         template = with_settings(with_body(TEMPLATE, f"<w:p>{accepted}</w:p>"), '<w:updateFields w:val="false"/>')
         self.assertEqual(session.open(template).replace("{{nom}}", "Dupont")["count"], 5)
+
+        # Word ne cherche pas dans un pied de page : peu importe ce qu'il y affichera.
+        dates = field(braces, result=OLD_DATE) + simple_field(" DATE ", result="") + field(" TIME ", result="")
+        saved = parse(io.BytesIO(session.open(with_footer(TEMPLATE, f"<w:p>{dates}</w:p>")).save())).values()
+        codes = [code.text for part in saved for code in part.iter(W + "instrText")]
+        self.assertEqual(codes, [html.unescape(braces), " DATE ", " TIME "])
+
+    def test_keeps_the_dates_for_word_to_update(self):
+        """Relevé dans Word, qui affiche la date du jour en ouvrant le modèle, puis en ouvrant le DOCX rendu."""
+        session, line = self.session(), b'<w:r><w:t xml:space="preserve">CAS-'
+        code = 'DATE \\@ "d MMMM yyyy" \\* MERGEFORMAT'
+        for kind in field, simple_field:
+            dated_line = kind(f" {html.escape(code)} ", result=OLD_DATE).encode() + line
+            template = HARD_CASES
+            for part in ("document", "header1", "footer1", "footnotes1"):
+                template = damaged(template, f"word/{part}.xml", lambda xml, new=dated_line: xml.replace(line, new))
+            document = session.open(template)
+            with self.subTest(kind.__name__):
+                self.assertEqual(document.replace("{{nom}}", "Dupont")["count"], 6)
+                with zipfile.ZipFile(io.BytesIO(document.save())) as docx:
+                    parts = [html.unescape(docx.read(name).decode()) for name in docx.namelist() if "word/" in name]
+                filled = [part for part in parts if "CAS-" in part]
+                self.assertEqual(len(filled), 4)
+                for kept in (code, "12 mars 2024", '<w:color w:val="112233"'):
+                    self.assertEqual([part.count(kept) for part in filled], [part.count("CAS-") for part in filled])
+
+    def test_refuses_to_search_for_a_text_that_word_could_find_in_a_date(self):
+        """Word chercherait dans la date du jour, et le moteur dans l'ancienne."""
+        date = field(" DATE ", result=OLD_DATE)
+        before, between, after = (text_in("Arial", text) for text in ("Fait le&#160;", "_à_{{ville}}_[", "]"))
+        document = self.session().open(with_body(TEMPLATE, f"<w:p>{before}{date}{between}{date}{after}</w:p>"))
+        for text in ("2026", "12 mars 2024", "24_à_{{ville}}", "le\xa01", "{{ville}}_[23", "[2026]", "Dupont"):
+            with self.subTest(text), self.assertRefused("not-compared", "une date"):
+                document.replace(text, "x")
+        for text, count in (("{{ville}}", 1), ("à_{{ville}}", 0), ("[mercredi]_", 0), ("{{nom}}", 3)):
+            with self.subTest(text):
+                self.assertEqual(document.replace(text, "Dupont")["count"], count)
+        self.assertTrue(document.body().endswith("Fait le\xa012 mars 2024_à_Dupont_[12 mars 2024]"))
+
+        in_two_pieces = field(" DATE ", result="<w:r><w:t>12</w:t><w:tab/><w:t>mars</w:t></w:r>")
+        # Rien ne dit au moteur si la date, « 11 », commence au premier ou au deuxième chiffre de « 111 ».
+        after_a_digit = (
+            f"{text_in('Arial', '{1')}{field(' DATE ', result=text_in('Arial', '11'))}{text_in('Arial', '}')}"
+        )
+        for text, content in (("{{nom}}", in_two_pieces), ("{105}", after_a_digit)):
+            with self.subTest(text), self.assertRefused("not-compared", "une date"):
+                self.session().open(with_body(TEMPLATE, f"<w:p>{content}</w:p>")).replace(text, "x")
+
+        in_footer = self.session().open(with_footer(TEMPLATE, f"<w:p>{date}</w:p>"))
+        self.assertEqual(in_footer.replace("2024", "x")["count"], 0)
 
     def test_refuses_the_pdf_of_what_word_prints_in_another_way(self):
         """Relevé dans Word. Le DOCX reste possible."""

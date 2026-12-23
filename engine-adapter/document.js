@@ -2,7 +2,7 @@
    des fichiers numérotés, et répond sur la sortie standard. docbuilder lit son script ligne par ligne :
    l'adaptateur moteur réunit donc ce fichier en une seule ligne. Pas de commentaire « // » ici, et un
    point-virgule après chaque instruction. */
-(function (folder) {
+(function (folder, dates, notInDates) {
   const doc = Api.GetDocument();
   const pause = new Int32Array(new SharedArrayBuffer(4));
   const answer = (value) => console.log("COMUTATOR:" + JSON.stringify(value));
@@ -136,13 +136,40 @@
     return readable === found.length ? null : "un repère chevauche le bord d'un lien ou d'un contrôle de contenu";
   };
 
+  const escaped = (text) => text.replace(/[\\^$.*+?()[\]{}|\/]/g, "\\$&");
+
+  /* Dit si Word pourrait trouver le texte cherché en partie ou en entier dans une date du corps. Il y met celle du jour
+     dès l'ouverture, et le moteur garde l'ancienne : ici, une date vaut toute suite de caractères possibles. */
+  const couldBeInDate = (text, find, positions) => {
+    if (dates.some((date) => !text.includes(date))) {
+      return true; /* Une tabulation dans la date, par exemple, empêche de la situer. */
+    }
+    const longestFirst = [...dates].sort((one, other) => other.length - one.length).map(escaped);
+    const mark = "\ue000";
+    let marked = "";
+    let end = 0;
+    /* Dans « 111 », la date « 11 » est au début ou à la fin : une seule marque pour tous les endroits possibles. */
+    for (const {index, 1: date} of text.matchAll(new RegExp(`(?=(${longestFirst.join("|")}))`, "g"))) {
+      if (index >= end) {
+        marked += text.slice(end, index) + mark;
+      }
+      end = Math.max(end, index + date.length);
+    }
+    marked += text.slice(end);
+    const orDate = find.map((characters, i) => Array.from(characters).every((one) => notInDates.includes(one))
+      ? positions[i] : `(?:${positions[i]}|${mark}|(?<=${mark}))`);
+    return new RegExp(`(?=[^]{0,${find.length - 1}}${mark})${orDate.join("")}`).test(marked);
+  };
+
   /* Remplace, dans le corps, chaque texte dont les caractères sont, position par position, parmi ceux de `find`.
      Renvoie le nombre d'occurrences, ou la raison de n'avoir rien remplacé. */
   const replace = (find, paragraphs, reusesText, marker) => {
-    const escaped = (character) => character.replace(/[\\^$.*+?()[\]{}|\/]/, "\\$&");
     const positions = find.map((characters) => `(?:${Array.from(characters, escaped).join("|")})`);
     const pattern = new RegExp(positions.join(""), "g");
     const before = bodyText();
+    if (dates.length && couldBeInDate(before, find, positions)) {
+      return "le texte cherché pourrait se trouver dans une date, que Word met à jour à l'ouverture";
+    }
     const matches = before.match(pattern) || [];
     /* Word passe par-dessus certains caractères sans largeur, mais pas tous. Euro-Office ne connaît pas \p{…}. */
     const zeroWidth = "[\u00ad\u0300-\u036f\u061c\u180b-\u180e\u1ab0-\u1aff\u1dc0-\u1dff\u200b-\u200f\u202a-\u202e"

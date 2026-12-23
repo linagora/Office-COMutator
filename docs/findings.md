@@ -39,7 +39,7 @@ $ scripts/phase2.sh euro-office
 
 Écarts connus avec Word :
 
-- Certains modèles sont [refusés à l'ouverture](compatibility-matrix.md#modèles-refusés-à-louverture), dont ceux qui contiennent un champ de date, un contrôle lié à des données ou un emoji choisi dans le panneau de Windows. D'autres ne sont rendus [qu'en DOCX](compatibility-matrix.md#pdf).
+- Certains modèles sont [refusés à l'ouverture](compatibility-matrix.md#modèles-refusés-à-louverture), dont ceux qui contiennent un contrôle lié à des données ou un emoji choisi dans le panneau de Windows. D'autres ne sont rendus [qu'en DOCX](compatibility-matrix.md#pdf), dont ceux qui affichent la date du jour.
 - Une partie de la [mise en forme](compatibility-matrix.md#mise-en-forme-perdue-par-les-moteurs) se perd, et les apostrophes droites d'une valeur restent droites.
 - Les moteurs peuvent perdre un contenu qui n'a pas été essayé. Rien ne le signale alors.
 - Un repère présent des centaines de fois est [lent à remplacer](#limites-constatées), jusqu'à une erreur.

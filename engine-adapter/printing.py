@@ -7,7 +7,7 @@ commentaires. Les moteurs impriment le document tel qu'il est enregistré.
 import re
 import zipfile
 
-from checks import OFF, Unsupported, elements, field_type
+from checks import OFF, Unsupported, elements, field_type, is_date
 
 # Champs dont Word imprime le résultat enregistré, comme les moteurs, sauf dans un en-tête ou un pied de page.
 PRINTED_AS_SAVED = {
@@ -81,7 +81,10 @@ def check_part(part):
         elif name in ("vanish", "specVanish") and attributes.get("val") not in OFF:
             reason = "un texte masqué"
         elif name == "field" and not prints_as_saved(attributes["instr"], root):
-            reason = "un champ que Word recalcule à l'impression, comme REF ou SEQ"
+            code = attributes["instr"]
+            # Le code d'un champ peut commencer par le nom d'un signet, que le message ne doit pas citer.
+            example = field_type(code) if is_date(code) else "REF ou SEQ"
+            reason = f"un champ que Word recalcule à l'impression, comme {example}"
         else:
             continue
         raise Unsupported(f"PDF d'un modèle qui contient {reason}")
