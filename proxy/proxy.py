@@ -298,12 +298,13 @@ class Session:
         """
         return json.loads(call_engine("POST", f"/{document}/replace", json.dumps(translate(arguments))))
 
-    def save(self, document, extension):
+    def save(self, document, extension, with_properties):
         """Enregistre le document, qui reste ouvert et modifiable."""
         missing_fonts = None
         if extension == "pdf":
             missing_fonts = json.loads(call_engine("POST", f"/{document}/check-printing"))
-        content = call_engine("POST", f"/{document}/save", json.dumps({"extension": extension}))
+        order = {"extension": extension, "with_properties": with_properties}
+        content = call_engine("POST", f"/{document}/save", json.dumps(order))
         return SavedFile(content, extension, missing_fonts)
 
     def close(self, document):
@@ -427,7 +428,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.entry["count"] = count
                 return {"found": count > 0, "count": count}
             case "save":
-                file = session.save(document, read_format(read_arguments(content)))
+                arguments = read_arguments(content)
+                # SaveAs2 n'a pas cet argument : Word y écrit toujours les propriétés du document.
+                file = session.save(document, read_format(arguments), arguments.get("IncludeDocProps", True))
                 self.entry.update(bytes=len(file.content), missing_fonts=file.missing_fonts)
                 return file
             case "close":

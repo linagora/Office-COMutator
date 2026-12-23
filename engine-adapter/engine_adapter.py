@@ -112,13 +112,14 @@ class Document:
         check_template(self.template)
         return check_characters(self.ask("charactersByFont"), installed_fonts)
 
-    def save(self, extension):
+    def save(self, extension, with_properties):
         """Enregistre en « docx » ou en « pdf », et renvoie le contenu du fichier.
 
+        Sans `with_properties`, le fichier n'a ni titre, ni auteur, ni sujet, ni mots-clés ; le document les garde.
         Un PDF demande d'abord `check_printing`, sans quoi il pourrait différer de celui de Word.
         """
         output = self.folder / f"output.{extension}"
-        self.ask("save", extension, str(output))
+        self.ask("save", extension, str(output), with_properties)
         content = output.read_bytes()
         # Si le moteur n'écrit rien la prochaine fois, ce fichier ne doit pas passer pour le nouveau.
         output.unlink()

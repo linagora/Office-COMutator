@@ -36,6 +36,7 @@ from unsupported_docx import (
     with_body,
     with_bullet,
     with_footer,
+    with_properties,
     with_settings,
 )
 from word_layout import LAYOUT, VALUES, describe
@@ -550,6 +551,21 @@ class ApiTest(unittest.TestCase):
     def test_prints_the_fields_that_word_prints_as_they_are(self):
         document = self.session().open(printable_template(TEMPLATE))
         self.assertEqual(count_pages(document.export()), 1)
+
+    def test_only_saveas2_copies_the_properties_of_the_document_into_a_pdf(self):
+        """Comme Word, dont l'export n'écrit ni titre ni auteur sauf demande contraire."""
+        properties = "Titre du dossier", "Sujet du dossier", "Autrice du dossier", "Mots du dossier"
+        document = self.session().open(with_properties(TEMPLATE, *properties))
+        exported, saved = document.export(), document.save(FileFormat=17)
+        with zipfile.ZipFile(io.BytesIO(document.save())) as docx:
+            core = docx.read("docProps/core.xml")
+        for text in properties:
+            # Un PDF écrit ses propriétés deux fois, dans deux codages.
+            twice = text.encode(), text.encode("utf-16-be").replace(b"\0", b"\\000")
+            with self.subTest(text):
+                self.assertEqual([form in exported for form in twice], [False, False])
+                self.assertEqual([form in saved for form in twice], [True, True])
+                self.assertIn(text.encode(), core)
 
     def test_refuses_the_pdf_of_a_symbol_that_the_engine_cannot_draw(self):
         """Sans les polices de symboles de Windows, le moteur imprime une lettre ou rien. Le DOCX reste possible."""

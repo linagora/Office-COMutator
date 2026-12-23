@@ -131,6 +131,8 @@ Word accepte les formats -1 à 26 dans `SaveAs2`, 17 (PDF) et 18 (XPS) dans `Exp
 
 Les 15 autres arguments de `SaveAs2` sont acceptés s'ils sont omis ou à leur valeur par défaut, car Word rend alors le même document. `CompatibilityMode=65535`, au contraire, le change. L'effet de l'omission des arguments d'`ExportAsFixedFormat` n'a pas été relevé : elle est refusée.
 
+Comme Word, `SaveAs2` copie dans un PDF le titre, l'auteur, le sujet et les mots-clés du document ; `ExportAsFixedFormat` ne les y met pas.
+
 ### PDF
 
 Les moteurs impriment le document tel qu'il est enregistré. Word en recalcule une partie. Le proxy refuse donc le PDF des documents suivants, dont il rend tout de même le DOCX :
