@@ -1305,6 +1305,28 @@ class ApiTest(ServiceTest):
         limit_files("unlimited")
         self.assertEqual(session.open(template).body().count("Bonjour"), 100_000)
 
+    def test_a_killed_engine_loses_only_its_document(self):
+        """Le document répond ensuite comme un document fermé. L'appelant peut en ouvrir un autre aussitôt."""
+        session, other = self.session(), self.session()
+        lost = session.open()
+        skipped = len(read_log("engine"))
+        with ThreadPoolExecutor() as pool, suspended("docbuilder") as process:
+            replacing = pool.submit(lost.replace, "{{nom}}", "Dupont")
+            kept = other.open()
+            in_engine(f"kill -KILL {process}")
+            with self.assertRefused("engine-failure"):
+                replacing.result()
+        self.assertEqual([line["error"] for line in read_log("engine", skipped, 1)], ["EngineFailure"])
+        with self.assertRefused("engine-failure"):
+            session.repeat()
+        for operation in (lambda: lost.replace("{{nom}}", "Dupont"), lost.save, lost.export, lost.close):
+            with self.assertRefused("unknown-document"):
+                operation()
+        self.assertEqual(len(leftovers()), 2)
+        for document in (kept, session.open()):
+            self.assertEqual(document.replace("{{nom}}", "Dupont")["count"], 3)
+        self.assertNothingSensitiveInLogs()
+
     def test_tells_whether_the_service_is_ready(self):
         self.assertEqual(compose("ps", "--format", "{{.Health}}", "proxy"), "healthy\n")
         self.assertEqual(call("GET", "/v1/health"), {"ready": True})

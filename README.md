@@ -51,6 +51,8 @@ Une session sans demande est supprimée après dix minutes (`COMUTATOR_MAX_SILEN
 
 Un modèle trop gros est refusé (413 `document-too-large`). Un document de trop l'est aussi (503 `too-many-documents`) : en fermer un, puis renvoyer l'ouverture avec le numéro suivant.
 
+Après une panne du moteur (502 `engine-failure`), le document est fermé : ses demandes suivantes reçoivent 404 `unknown-document`. Les autres restent ouverts, et on peut en ouvrir un nouveau aussitôt.
+
 **Le jeton et les documents circulent en clair**, car le service n'a pas de TLS. N'ouvrir `COMUTATOR_ADDRESS` qu'à un réseau de confiance, jamais à Internet.
 
 Les documents restent en mémoire vive et disparaissent à la fermeture. Si `docker info` affiche `No swap limit support`, Docker ne peut pas empêcher la machine de copier cette mémoire sur le disque : y désactiver le fichier d'échange (swap).

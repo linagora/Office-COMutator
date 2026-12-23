@@ -54,6 +54,10 @@ class TooManyDocuments(Exception):
     """Il ne reste aucune place pour un document de plus."""
 
 
+class UnknownDocument(Exception):
+    """Le document n'est pas ouvert, par exemple parce que l'adaptateur moteur a redémarré."""
+
+
 class CorruptedTemplate(Exception):
     """Le modèle ne peut pas être ouvert, ou pas sans perdre du texte."""
 
@@ -163,13 +167,9 @@ def open_document(name, template):
         if len(documents) >= MAX_DOCUMENTS:
             raise TooManyDocuments
         documents[name] = document = Document()
-    try:
-        if not is_sound_docx(template, MAX_UNPACKED_SIZE):
-            raise CorruptedTemplate
-        document.open(template)
-    except Exception:
-        close(name)
-        raise
+    if not is_sound_docx(template, MAX_UNPACKED_SIZE):
+        raise CorruptedTemplate
+    document.open(template)
 
 
 def close(name):
@@ -209,32 +209,39 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         content = self.rfile.read(int(self.headers["Content-Length"]))
         _, name, action = self.path.split("/")
+        status, answer = 200, b""
         try:
-            status, answer = 200, self.act(name, action, content)
-        except KeyError:
-            status, answer = 404, b""
+            answer = self.act(name, action, content)
+        except UnknownDocument:
+            status = 404
         except TooLarge:
-            status, answer = 413, b""
+            status = 413
+        except CorruptedTemplate:
+            status = 422
         except Unsupported as error:
             status, answer = 501, json.dumps(error.args).encode()
         except TooManyDocuments:
-            status, answer = 503, b""
-        except (CorruptedTemplate, EngineFailure, OSError) as error:
-            # Le moteur attend peut-être encore une commande qui n'a pas pu être écrite.
+            status = 503
+        except Exception:
+            status = 502
+            log_unexpected_error()
+        if action == "open" and status != 200:
             close(name)
-            status, answer = 422 if isinstance(error, CorruptedTemplate) else 502, b""
         self.reply(status, answer)
 
     def act(self, name, action, content):
+        document = documents.get(name)
+        if not document and action != "open":
+            raise UnknownDocument
         match action:
             case "open":
                 open_document(name, content)
             case "replace":
-                return json.dumps(documents[name].replace(**json.loads(content))).encode()
+                return json.dumps(document.replace(**json.loads(content))).encode()
             case "check-printing":
-                return json.dumps(documents[name].check_printing()).encode()
+                return json.dumps(document.check_printing()).encode()
             case "save":
-                return documents[name].save(**json.loads(content))
+                return document.save(**json.loads(content))
             case "close":
                 close(name)
         return b""
