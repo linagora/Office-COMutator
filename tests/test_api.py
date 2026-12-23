@@ -500,6 +500,20 @@ class ApiTest(ServiceTest):
         self.assertEqual(document.replace("{{nom}}", "Dupont")["count"], 4)
         self.assertTrue(document.body().endswith("Dupontlien"))
 
+    def test_refuses_a_placeholder_that_a_field_keeps_the_engine_from_describing(self):
+        """Word remplace ces repères. Le moteur ne sait dire ni leurs révisions, ni la sorte du contrôle de contenu."""
+        city, country = text_in("Arial", "{{ville}}"), text_in("Arial", "_{{pays}}")
+        for reason, content in (
+            ("un repère suit immédiatement un champ", field("AUTHOR") + city),
+            ("un contrôle de contenu qui contient aussi un champ", control(city + field("AUTHOR"))),
+        ):
+            with self.subTest(content):
+                document = self.session().open(with_body(TEMPLATE, f"<w:p>{content}{country}</w:p>"))
+                with self.assertRefused("not-compared", reason):
+                    document.replace("{{ville}}", "Lyon")
+                self.assertEqual(document.replace("{{pays}}", "France")["count"], 1)
+                self.assertIn("{{ville}}", document.body())
+
     def test_reads_the_codes_of_a_value_like_word(self):
         """Textes relevés dans Word : docs/compatibility-matrix.md."""
         texts = {
