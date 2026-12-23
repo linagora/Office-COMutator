@@ -21,6 +21,7 @@ services:
     build: proxy
     environment:
       COMUTATOR_TOKEN: "${COMUTATOR_TOKEN:?créer un jeton dans le fichier .env, voir README.md}"
+    depends_on: {engine: {condition: service_healthy}}
     ports: ["${COMUTATOR_ADDRESS:-127.0.0.1}:${COMUTATOR_PORT:-9673}:8080"]
     healthcheck:
       test:
@@ -45,7 +46,23 @@ services:
       args:
         ENGINE: "${COMUTATOR_ENGINE:?choisir le moteur avec COMUTATOR_ENGINE=onlyoffice ou COMUTATOR_ENGINE=euro-office}"
     network_mode: none
-    tmpfs: /tmp
+    volumes:
+      - socket:/run/comutator
+      # Polices du site, relevées à chaque démarrage.
+      - type: bind
+        source: "${COMUTATOR_FONTS:-./fonts}"
+        target: /usr/share/fonts/site
+        read_only: true
+        # Une faute dans le chemin arrête le démarrage, au lieu de créer un dossier vide.
+        bind: {create_host_path: false}
+    # Documents ouverts, et index des polices. Sans « uid », ce dernier appartiendrait à root après un arrêt.
+    tmpfs: [/tmp, "/run/fonts:uid=10001"]
+    healthcheck:
+      # Le socket n'est créé qu'une fois les polices relevées.
+      test: [CMD, test, -S, /run/comutator/engine.sock]
+      start_period: 30s
+      start_interval: 500ms
+      interval: 10s
 
 volumes:
   # Le socket Unix qui relie les deux conteneurs, en mémoire.

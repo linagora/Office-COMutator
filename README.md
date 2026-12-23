@@ -34,6 +34,7 @@ La commande rend la main quand le service est prêt, sur `http://127.0.0.1:9673`
 | `COMUTATOR_TOKEN` | aucune, à créer : au moins 32 caractères, sans espace ni accent |
 | `COMUTATOR_ADDRESS` | `127.0.0.1` : le service ne répond qu'à la machine elle-même |
 | `COMUTATOR_PORT` | `9673` |
+| `COMUTATOR_FONTS` | `./fonts` : le dossier des [polices du site](#ajouter-des-polices) |
 
 Chaque demande porte l'en-tête `Authorization: Bearer` suivi du jeton. Seul `GET /v1/health` s'en passe, et dit seulement si le service est prêt. Les opérations sont décrites dans la [spec de la phase 2](https://github.com/linagora/Office-COMutator/issues/3).
 
@@ -44,6 +45,17 @@ Après une coupure, renvoyer la dernière demande avec le même numéro. Elle n'
 **Le jeton et les documents circulent en clair**, car le service n'a pas de TLS. N'ouvrir `COMUTATOR_ADDRESS` qu'à un réseau de confiance, jamais à Internet.
 
 Les documents restent en mémoire vive et disparaissent à la fermeture. Si `docker info` affiche `No swap limit support`, Docker ne peut pas empêcher la machine de copier cette mémoire sur le disque : y désactiver le fichier d'échange (swap).
+
+## Ajouter des polices
+
+Un PDF s'imprime avec les polices du moteur, toutes libres. Pour en ajouter, déposer leurs fichiers (`.ttf`, `.otf` ou `.ttc`), lisibles par tous les comptes, dans `fonts/`, que Git ignore. Un changement dans ce dossier ne compte qu'après un redémarrage du moteur, qui ferme les documents ouverts. La seconde commande attend qu'il soit prêt :
+
+```bash
+docker compose restart engine
+docker compose up --wait
+```
+
+Le DOCX garde toujours le nom des polices du modèle.
 
 ## Lire le journal
 
@@ -96,6 +108,7 @@ Le script lance l'application cliente avec Word, produit les documents de réfé
 | `client/` | Application cliente de démonstration, qui pilote Word par COM |
 | `proxy/` | Proxy : API, sessions et règles de Word |
 | `engine-adapter/` | Adaptateur moteur : pilote `docbuilder`, de la même façon pour les deux moteurs |
+| `fonts/` | Polices du site, ignorées par Git |
 | `fixtures/` | Modèles et patients **fictifs**, recréés par `scripts/make_fixtures.py` |
 | `tests/` | Tests du service, contrôle des documents, journal des appels COM et sondage de Word |
 | `docs/` | Constats, matrice de compatibilité, préparation de Windows et décisions de conception (`docs/adr/`) |

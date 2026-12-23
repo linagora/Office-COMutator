@@ -18,14 +18,11 @@ COPY --from=engine /var/www/*/documentserver/license /opt/engine/license
 COPY --from=engine /var/www/*/documentserver/LICENSE* /var/www/*/documentserver/3rd-Party.txt \
   /var/www/*/documentserver/document-templates/new/default/new.docx /opt/engine/
 
-# Le premier lancement de docbuilder indexe les polices dans son propre dossier : le faire ici
-# évite un premier document lent et permet la lecture seule. Il ouvre un modèle vierge, car
-# CreateFile échoue avec Euro-Office (Euro-Office/DocumentServer#709).
-RUN printf '%s\n' 'builder.OpenFile("/opt/engine/new.docx", "");' \
-      'builder.SaveFile("docx", "/tmp/init.docx");' 'builder.CloseFile();' > /tmp/init.docbuilder \
-    && /opt/engine/server/FileConverter/bin/docbuilder /tmp/init.docbuilder \
-    && test -s /tmp/init.docx \
-    && rm /tmp/init.*
+# docbuilder écrit l'index des polices à côté de son programme. L'image est en lecture seule et le site
+# peut ajouter des polices : l'index est donc écrit en mémoire, à chaque démarrage.
+RUN cd /opt/engine/server/FileConverter/bin \
+    && sed -i 's#\./AllFonts\.js#/run/fonts/AllFonts.js#' DoctRenderer.config \
+    && grep -q '<allfonts>/run/fonts/AllFonts.js</allfonts>' DoctRenderer.config
 
 COPY *.py document.js /opt/adapter/
 USER 10001:10001

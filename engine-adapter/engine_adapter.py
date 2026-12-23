@@ -25,6 +25,8 @@ from checks import Unsupported, is_sound_docx, is_sound_pdf
 from printing import check_template
 
 DOCBUILDER = "/opt/engine/server/FileConverter/bin/docbuilder"
+BLANK_TEMPLATE = Path("/opt/engine/new.docx")
+FONT_INDEX = Path("/run/fonts")
 SOCKET = Path("/run/comutator/engine.sock")
 TIMEOUT_SECONDS = 60
 ANSWER_PREFIX = b"COMUTATOR:"
@@ -135,6 +137,16 @@ def close(name):
         document.close()
 
 
+def index_fonts():
+    """Relève les polices du moteur et du site : docbuilder en écrit l'index à la première ouverture."""
+    blank = Document()
+    blank.open(BLANK_TEMPLATE.read_bytes())
+    blank.close()
+    # Sinon, il le récrirait dès qu'une police est ajoutée, pendant que d'autres documents le lisent.
+    for path in (*FONT_INDEX.iterdir(), FONT_INDEX):
+        path.chmod(0o500)
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         """Dit que l'adaptateur moteur est prêt."""
@@ -197,4 +209,5 @@ class Server(ThreadingMixIn, UnixStreamServer):
 
 if __name__ == "__main__":
     SOCKET.unlink(missing_ok=True)
+    index_fonts()
     Server(str(SOCKET), Handler).serve_forever()
