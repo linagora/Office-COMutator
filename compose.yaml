@@ -58,8 +58,8 @@ services:
     # Documents ouverts, et index des polices. Sans « uid », ce dernier appartiendrait à root après un arrêt.
     tmpfs: [/tmp, "/run/fonts:uid=10001"]
     healthcheck:
-      # Le socket n'est créé qu'une fois les polices relevées.
-      test: [CMD, test, -S, /run/comutator/engine.sock]
+      # Le moteur n'écoute qu'une fois les polices relevées. Le socket d'un conteneur précédent peut rester.
+      test: [CMD, python3, -c, "import socket; socket.socket(socket.AF_UNIX).connect('/run/comutator/engine.sock')"]
       start_period: 30s
       start_interval: 500ms
       interval: 10s
