@@ -1288,14 +1288,27 @@ class ApiTest(ServiceTest):
                 self.assertNotEqual(start.returncode, 0)
                 self.assertIn(advice, start.stderr)
 
-    def test_the_proxy_refuses_to_start_with_a_weak_token(self):
-        for case, token in {"absent": "", "court": "x" * 31, "espace": "x" * 32 + " ", "accent": "é" * 32}.items():
-            with self.subTest(case):
-                command = ["docker", "compose", "run", "--rm", "--no-deps", "-T", "--env", f"COMUTATOR_TOKEN={token}"]
-                start = subprocess.run([*command, "proxy"], capture_output=True, text=True, timeout=20)
-                self.assertEqual(start.returncode, 1)
-                self.assertIn("COMUTATOR_TOKEN doit compter au moins 32 caractères", start.stderr)
-                self.assertNotRegex(start.stderr, "Traceback|x{31}|é{32}")
+    def test_refuses_to_start_with_a_bad_setting(self):
+        """Le message dit quoi corriger, sans citer la valeur, car celle du jeton est secrète."""
+
+        def start(service, name, value, _):
+            command = ["docker", "compose", "run", "--rm", "--no-deps", "-T", "--env", f"{name}={value}", service]
+            return subprocess.run(command, capture_output=True, text=True, timeout=20)
+
+        token = "compter au moins 32 caractères, sans espace ni accent"
+        cases = [
+            ("proxy", "COMUTATOR_TOKEN", "", token),
+            ("proxy", "COMUTATOR_TOKEN", "x" * 31, token),
+            ("proxy", "COMUTATOR_TOKEN", "x" * 32 + " ", token),
+            ("proxy", "COMUTATOR_TOKEN", "é" * 32, token),
+        ]
+        with ThreadPoolExecutor(4) as pool:
+            failures = list(pool.map(start, *zip(*cases, strict=True)))
+        for (_, name, value, advice), failure in zip(cases, failures, strict=True):
+            with self.subTest(name, value=value):
+                self.assertEqual(failure.returncode, 1)
+                self.assertIn(f"{name} doit {advice} : voir README.md.", failure.stderr)
+                self.assertNotRegex(failure.stderr, "Traceback|x{31}|é{32}")
 
 
 if __name__ == "__main__":

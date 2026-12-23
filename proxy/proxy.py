@@ -22,7 +22,16 @@ import typing
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-TOKEN = os.environ.get("COMUTATOR_TOKEN", "")
+
+def read_setting(name, pattern, rule):
+    """Lit un réglage, ou arrête le démarrage en disant quelle règle il enfreint."""
+    value = os.environ.get(name, "")
+    if not re.fullmatch(pattern, value):
+        sys.exit(f"{name} doit {rule} : voir README.md.")
+    return value
+
+
+TOKEN = read_setting("COMUTATOR_TOKEN", "[!-~]{32,}", "compter au moins 32 caractères, sans espace ni accent")
 ENGINE_SOCKET = "/run/comutator/engine.sock"
 CONTENT_TYPES = {
     "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -486,7 +495,5 @@ class Server(ThreadingHTTPServer):
 
 
 if __name__ == "__main__":
-    if not re.fullmatch("[!-~]{32,}", TOKEN):
-        sys.exit("COMUTATOR_TOKEN doit compter au moins 32 caractères, sans espace ni accent : voir README.md.")
     logging.basicConfig(stream=sys.stdout, format="%(message)s", level=logging.INFO)
     Server(("", 8080), Handler).serve_forever()
