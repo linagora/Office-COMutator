@@ -29,9 +29,13 @@ from unsupported_docx import (
     field,
     printable_template,
     simple_field,
+    symbol,
+    text_in,
     unprintable_templates,
     unsupported_templates,
     with_body,
+    with_bullet,
+    with_footer,
     with_settings,
 )
 from word_layout import LAYOUT, VALUES, describe
@@ -546,6 +550,37 @@ class ApiTest(unittest.TestCase):
     def test_prints_the_fields_that_word_prints_as_they_are(self):
         document = self.session().open(printable_template(TEMPLATE))
         self.assertEqual(count_pages(document.export()), 1)
+
+    def test_refuses_the_pdf_of_a_symbol_that_the_engine_cannot_draw(self):
+        """Sans les polices de symboles de Windows, le moteur imprime une lettre ou rien. Le DOCX reste possible."""
+        session = self.session()
+        in_link = symbol("Wingdings 3", "F0E0")
+        for font, template in (
+            ("Wingdings", with_body(TEMPLATE, f"<w:p>{symbol('Wingdings', 'F0FE')}</w:p>")),
+            ("Wingdings", with_body(TEMPLATE, f"<w:p>{text_in('Wingdings', 'J')}</w:p>")),
+            ("wingdings", with_footer(TEMPLATE, f"<w:p>{symbol('wingdings', 'F0FC')}</w:p>")),
+            ("Wingdings 2", with_body(TEMPLATE, control(f"<w:p>{symbol('Wingdings 2', 'F052')}</w:p>"))),
+            ("Symbol", with_body(TEMPLATE, f"<w:p>{symbol('Symbol', 'F061')}</w:p>")),
+            ("Webdings", with_bullet(TEMPLATE, "Webdings", "\uf061")),
+            ("Inconnue", with_body(TEMPLATE, f"<w:p>{text_in('Inconnue', '\uf041')}</w:p>")),
+            ("Calibri", with_body(TEMPLATE, f"<w:p>{text_in('Calibri', '\ue000')}</w:p>")),
+            ("Wingdings 3", with_body(TEMPLATE, f'<w:p><w:hyperlink w:anchor="a">{in_link}</w:hyperlink></w:p>')),
+        ):
+            with self.subTest(font):
+                document = session.open(template)
+                with self.assertRefused("not-compared", f"PDF d'un symbole dont la police manque au moteur, {font}"):
+                    document.export()
+                self.assertIn("{{nom}}", document.text())
+
+    def test_prints_the_symbols_that_the_engine_draws_without_their_font(self):
+        drawn = [*(symbol("Symbol", f"F0{code}") for code in ("B7", "A8")), symbol("Wingdings", "00FC")]
+        for template in (
+            with_body(TEMPLATE, f"<w:p>{''.join(drawn)}{text_in('Wingdings', 'ü ü')}</w:p>"),
+            with_body(TEMPLATE, f"<w:p>{text_in('Calibri', '\U0001f600 ☒ ✓')}</w:p>"),
+            with_bullet(TEMPLATE, "Wingdings", "\uf0d8"),
+            with_bullet(TEMPLATE, "Courier New", "o"),
+        ):
+            self.assertEqual(count_pages(self.session().open(template).export()), 1)
 
     def test_refuses_a_protected_template_unless_its_protection_is_off(self):
         """Le moteur traduit la protection « trackedChanges », même inactive, par un suivi des modifications."""

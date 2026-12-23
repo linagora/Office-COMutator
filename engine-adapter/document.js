@@ -207,9 +207,39 @@
     return matches.length;
   };
 
+  /* Morceaux de texte d'un paragraphe, y compris dans un lien ou un contrôle de contenu. */
+  const textRuns = (parent) => elements(parent).flatMap((element) => {
+    if (element.GetClassType() === "run") {
+      return [element];
+    }
+    return element.GetElementsCount ? textRuns(element) : [];
+  });
+
+  /* Caractères de tout le document, puces, en-têtes et notes compris, par police des lettres latines. */
+  const charactersByFont = () => {
+    const found = {};
+    const add = (font, text) => {
+      if (text) {
+        found[font] = [...new Set((found[font] || "") + text)].join("");
+      }
+    };
+    for (const paragraph of doc.GetAllParagraphs()) {
+      for (const run of textRuns(paragraph)) {
+        add(run.GetFontNames()[0], run.GetText());
+      }
+      const level = paragraph.GetNumbering();
+      if (level) {
+        const [numbered, bare] = [true, false].map((Numbering) => paragraph.GetText({Numbering}));
+        const font = level.GetTextPr().GetFontFamily("ascii") || paragraph.GetFontNames()[0];
+        add(font, numbered.slice(0, numbered.length - bare.length));
+      }
+    }
+    return found;
+  };
+
   const save = (extension, path) => builderJS.SaveFile(extension, path);
 
-  const actions = {replace, save};
+  const actions = {replace, charactersByFont, save};
   answer("ready");
   for (let number = 1; ; number++) {
     let command;

@@ -57,6 +57,7 @@ La suite complète passe avec les deux moteurs sur les machines gratuites de Git
 - L'image officielle d'ONLYOFFICE contient 79 polices propriétaires de Microsoft et Monotype (Calibri, Arial...). Celle d'Euro-Office n'en contient pas.
 - Notre image ne reprend que `docbuilder` et des polices libres : 188 polices, toutes avec une licence libre dans le fichier ou dans leur dossier. `ASC.ttf`, sans licence déclarée, est retirée.
 - Calibri est remplacée au rendu par Carlito, de mêmes dimensions. Le DOCX garde le nom « Calibri ».
+- Symbol, Wingdings et Webdings n'ont pas d'équivalent dans l'image. Le projet Wine en publie des versions libres (LGPL 2.1), que les deux moteurs ont lues lors d'un essai à la main.
 - Redistribuer nos images oblige à respecter l'AGPL et les termes additionnels de chaque moteur (mentions, marques). Les fichiers de licence sont dans `/opt/engine`.
 - À faire confirmer avant un usage commercial : ONLYOFFICE présente son « Document Builder Service » comme une fonction de l'offre payante Docs Developer. Le binaire utilisé ici vient de l'image Community, sans limitation constatée.
 

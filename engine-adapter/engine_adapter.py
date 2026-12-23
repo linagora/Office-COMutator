@@ -22,6 +22,7 @@ from pathlib import Path
 from socketserver import ThreadingMixIn, UnixStreamServer
 
 from checks import Unsupported, is_sound_docx, is_sound_pdf
+from fonts import check_characters, read_index
 from printing import check_template
 
 DOCBUILDER = "/opt/engine/server/FileConverter/bin/docbuilder"
@@ -33,6 +34,7 @@ ANSWER_PREFIX = b"COMUTATOR:"
 LOOP = Path(__file__).with_name("document.js").read_text(encoding="utf-8").replace("\n", " ")
 
 documents = {}
+installed_fonts = set()
 
 
 class CorruptedTemplate(Exception):
@@ -109,6 +111,7 @@ class Document:
         """Enregistre en « docx » ou en « pdf », et renvoie le contenu du fichier."""
         if extension == "pdf":
             check_template(self.template)
+            check_characters(self.ask("charactersByFont"), installed_fonts)
         output = self.folder / f"output.{extension}"
         self.ask("save", extension, str(output))
         content = output.read_bytes()
@@ -145,6 +148,7 @@ def index_fonts():
     # Sinon, il le récrirait dès qu'une police est ajoutée, pendant que d'autres documents le lisent.
     for path in (*FONT_INDEX.iterdir(), FONT_INDEX):
         path.chmod(0o500)
+    installed_fonts.update(read_index(FONT_INDEX / "AllFonts.js"))
 
 
 class Handler(BaseHTTPRequestHandler):

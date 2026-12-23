@@ -36,6 +36,14 @@ def simple_field(code, attributes=""):
     return f'<w:fldSimple w:instr="{code}"{attributes}>{RUN}</w:fldSimple>'
 
 
+def text_in(font, text="Bonjour"):
+    return f'<w:r><w:rPr><w:rFonts w:ascii="{font}" w:hAnsi="{font}"/></w:rPr><w:t>{text}</w:t></w:r>'
+
+
+def symbol(font, code):
+    return f'<w:r><w:sym w:font="{font}" w:char="{code}"/></w:r>'
+
+
 # Motif du refus, et contenu à ajouter au corps.
 BODIES = {
     "un balisage XML personnalisé": f'<w:p><w:customXml w:uri="urn:x" w:element="y">{RUN}</w:customXml></w:p>',
@@ -148,6 +156,16 @@ def with_footer(template, content):
     section = f'<w:sectPr><w:footerReference xmlns:r="{relations}" w:type="default" r:id="footer"/>'.encode()
     template = damaged(template, "word/document.xml", lambda part: part.replace(b"<w:sectPr>", section))
     return with_part(template, "footer", "ftr", content)
+
+
+def with_bullet(template, font, bullet):
+    """Ajoute à un DOCX sans liste un paragraphe précédé d'une puce."""
+    level = f'<w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/><w:lvlText w:val="{bullet}"/>'
+    fonts = f'<w:rPr><w:rFonts w:ascii="{font}" w:hAnsi="{font}"/></w:rPr></w:lvl>'
+    numbering = f'<w:abstractNum w:abstractNumId="1">{level}{fonts}</w:abstractNum><w:num w:numId="1">'
+    template = with_part(template, "numbering", "numbering", f'{numbering}<w:abstractNumId w:val="1"/></w:num>')
+    item = '<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>'
+    return with_body(template, f"<w:p>{item}{RUN}</w:p>")
 
 
 def unsupported_templates(template):

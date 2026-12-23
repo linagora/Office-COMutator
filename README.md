@@ -48,7 +48,9 @@ Les documents restent en mémoire vive et disparaissent à la fermeture. Si `doc
 
 ## Ajouter des polices
 
-Un PDF s'imprime avec les polices du moteur, toutes libres. Pour en ajouter, déposer leurs fichiers (`.ttf`, `.otf` ou `.ttc`), lisibles par tous les comptes, dans `fonts/`, que Git ignore. Un changement dans ce dossier ne compte qu'après un redémarrage du moteur, qui ferme les documents ouverts. La seconde commande attend qu'il soit prêt :
+Un PDF s'imprime avec les polices du moteur, toutes libres. Certains symboles sans police font [refuser le PDF](docs/compatibility-matrix.md#pdf).
+
+Pour ajouter des polices, déposer leurs fichiers (`.ttf`, `.otf` ou `.ttc`), lisibles par tous les comptes, dans `fonts/`, que Git ignore. Un changement dans ce dossier ne compte qu'après un redémarrage du moteur, qui ferme les documents ouverts. La seconde commande attend qu'il soit prêt :
 
 ```bash
 docker compose restart engine
