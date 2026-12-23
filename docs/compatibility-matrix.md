@@ -46,8 +46,8 @@ pywin32 trouve ces numéros dans la bibliothèque de types de Word, sans jamais 
 | Situation | HRESULT | Code de Word (`scode`) | Proxy |
 |---|---|---|---|
 | Modèle absent | `0x80020009` | `0x800A1436` | |
-| Modèle qui n'est pas un DOCX, ou dont le corps est tronqué | `0x80020009` | `0x800A1401` | même code |
-| Classeur, archive tronquée, ou DOCX dont une partie est absente, illisible ou en double | `0x80020009` | `0x800A16A0` | `0x800A1401` |
+| Modèle qui n'est pas un DOCX, ou dont le corps est tronqué ou contient une DTD | `0x80020009` | `0x800A1401` | même code |
+| Classeur, archive tronquée, ou DOCX dont une partie est absente, illisible ou en double, ou dont les styles contiennent une DTD | `0x80020009` | `0x800A16A0` | `0x800A1401` |
 | Contenu d'un modèle DOTX ou d'un document DOCM dans un fichier `.docx` | `0x80020009` | `0x800A141F` | `0x800A1401` |
 | Remplacement dans un document protégé contre les modifications | `0x80020009` | `0x800A11FD` | modèle refusé dès l'ouverture |
 | Dossier de sortie absent | `0x80020009` | `0x800A1420` | |
