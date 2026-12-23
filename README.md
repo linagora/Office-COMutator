@@ -2,7 +2,7 @@
 
 Faire tourner une application Windows qui pilote Word par COM **sans la modifier et sans Word** : un adaptateur COM local transmet les appels à un proxy, qui produit les documents avec un moteur libre.
 
-**État : phase 2 en cours.** Le proxy remplit un modèle et rend le DOCX et le PDF par son [API](docs/api.md), avec les deux moteurs. L'adaptateur COM n'existe pas encore. Constats, limites et licences : [docs/findings.md](docs/findings.md).
+**État : phase 2 en cours.** Le proxy remplit un modèle et rend le DOCX et le PDF par son [API](docs/api.md), avec les deux moteurs. L'adaptateur COM n'existe pas encore. Constats, limites et licences : [docs/findings.md](docs/findings.md). Architecture : [docs/architecture.md](docs/architecture.md).
 
 ## Principes
 
@@ -131,7 +131,7 @@ Le script démarre une installation séparée, produit trois DOCX et trois PDF a
 | `fonts/` | Polices du site, ignorées par Git |
 | `fixtures/` | Modèles et patients **fictifs**, recréés par `scripts/make_fixtures.py` |
 | `tests/` | Tests du service, contrôle des documents, journal des appels COM et sondage de Word |
-| `docs/` | API et son exemple, constats, matrice de compatibilité, préparation de Windows et décisions de conception (`docs/adr/`) |
+| `docs/` | API et son exemple, architecture, constats, matrice de compatibilité, préparation de Windows et décisions de conception (`docs/adr/`) |
 | `artifacts/` | Documents produits, ignorés par Git |
 
 Vocabulaire du projet : [GLOSSARY.md](GLOSSARY.md).

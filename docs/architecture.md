@@ -1,0 +1,66 @@
+# Architecture
+
+Vocabulaire : [GLOSSARY.md](../GLOSSARY.md). Raisons des choix et options écartées : [adr/](adr/).
+
+```mermaid
+flowchart LR
+  subgraph windows["Poste Windows"]
+    client["Application cliente"] -- COM --> com["Adaptateur COM (phase 3)"]
+    com --- files[("Fichiers du poste")]
+  end
+  subgraph service["Service (docker compose)"]
+    subgraph front["Conteneur proxy"]
+      proxy["Proxy"]
+    end
+    subgraph back["Conteneur engine, sans réseau"]
+      adapter["Adaptateur moteur"] --> docbuilder["docbuilder, un par document"]
+    end
+  end
+  com -- "HTTP et jeton" --> proxy
+  proxy -- "socket Unix" --> adapter
+```
+
+## Rôles
+
+- **Adaptateur COM** (phase 3) : traduit les appels COM en demandes, lit et écrit les fichiers du poste. Les noms de fichiers ne quittent pas le poste.
+- **Proxy** : vérifie le jeton, tient les sessions, applique les règles de Word aux arguments, limite la durée des opérations et écrit le journal. Il ne lit jamais un document.
+- **Adaptateur moteur** : lance un moteur par document et lui donne des ordres littéraux. Seul à lire les documents, il refuse ceux que le moteur ne rendrait pas comme Word. Il ne connaît ni session, ni jeton.
+- **Moteur** : `docbuilder`, tel que le livrent ONLYOFFICE et Euro-Office. Il lance `x2t` pour ouvrir et enregistrer.
+
+| Fichier | Contenu |
+|---|---|
+| `proxy/proxy.py` | API, sessions, règles de Word, journal |
+| `engine-adapter/engine_adapter.py` | Ordres du proxy, démarrage et arrêt des moteurs |
+| `engine-adapter/document.js` | Travail dans le moteur : remplacer, relever les caractères à imprimer, enregistrer |
+| `engine-adapter/checks.py` | Contrôle du modèle à l'ouverture, et de chaque document avant de le rendre |
+| `engine-adapter/printing.py`, `fonts.py` | Contrôles avant un PDF : champs, texte masqué, révisions, polices |
+| `engine-adapter/x2t.sh` | Relais devant `x2t`, qui arrête `docbuilder` si `x2t` est tué |
+| `compose.yaml` | Les deux conteneurs, leurs limites et leurs réglages |
+
+## Trajet d'un remplacement
+
+1. L'application cliente appelle `Find.Execute`. L'adaptateur COM envoie les arguments, avec le numéro d'opération suivant.
+2. Le proxy vérifie le jeton, la session et le numéro, puis chaque argument. Une valeur jamais comparée à Word est refusée.
+3. Il traduit la demande en ordre littéral : les caractères acceptés à chaque position, et les paragraphes à écrire. Il ne reste aucun code `^` à interpréter.
+4. L'adaptateur moteur écrit l'ordre dans le dossier du document, où `docbuilder` l'attend.
+5. `document.js` cherche les occurrences dans le corps. Si Word donnait un autre résultat à l'un de ces emplacements, il refuse sans rien changer. Sinon il remplace, puis relit tout le corps.
+6. Le nombre d'occurrences remonte jusqu'à l'adaptateur COM. Le proxy garde la réponse, au cas où la demande serait renvoyée.
+
+## Durées de vie
+
+- **Session** : jusqu'à ce que l'appelant la quitte, ou reste dix minutes sans rien demander.
+- **Document** : un processus `docbuilder` et un dossier en mémoire, jusqu'à la fermeture du document, la fin de la session, une panne ou une opération trop longue. Une panne n'emporte que son document.
+- **Polices** : relevées au démarrage du moteur, puis figées.
+
+Ce que l'appelant reçoit dans chaque cas : [api.md](api.md#coupures-et-pannes).
+
+## Sécurité
+
+- Seul le proxy ouvre un port, joignable par défaut depuis la machine elle-même seulement, et protégé par un jeton.
+- Les documents ne sont lus que dans un conteneur sans réseau.
+- Les deux conteneurs tournent en lecture seule, sans privilège et avec une mémoire limitée.
+- Les documents restent en mémoire vive. Le journal ne contient ni valeur, ni repère, ni identifiant, ni jeton.
+
+## Changer de moteur
+
+`COMUTATOR_ENGINE` choisit l'image d'origine. Tout le reste est commun : aucune ligne de code ne dépend du moteur choisi. Les versions sont figées dans `engine-adapter/Dockerfile`. Avant d'en changer une, relancer la suite de tests et la commande de la porte G2 avec ce moteur.
