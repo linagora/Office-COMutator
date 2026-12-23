@@ -125,6 +125,7 @@ ERRORS = {
     "unknown-export-format": (422, "0x80070057", "ExportAsFixedFormat ne connaît pas ce format."),
     "not-compared": (501, "0x80004001", "Demande refusée, faute de garantie d'un résultat identique à Word : {}."),
     "engine-failure": (502, "0x80004005", "Le moteur a échoué ou ne répond pas."),
+    "too-many-documents": (503, "0x8007000E", "Trop de documents sont ouverts : voir COMUTATOR_MAX_DOCUMENTS."),
 }
 
 # Durée pendant laquelle une session quittée peut encore répondre à une demande répétée.
@@ -180,6 +181,8 @@ def call_engine(method, path, content=b""):
             raise Refusal("corrupted-template")
         case 501:
             raise Refusal("not-compared", *json.loads(answer))
+        case 503:
+            raise Refusal("too-many-documents")
         case _:
             raise Refusal("engine-failure")
 

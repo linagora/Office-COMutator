@@ -39,13 +39,19 @@ DOCBUILDER = "/opt/engine/server/FileConverter/bin/docbuilder"
 BLANK_TEMPLATE = Path("/opt/engine/new.docx")
 FONT_INDEX = Path("/run/fonts")
 SOCKET = Path("/run/comutator/engine.sock")
+MAX_DOCUMENTS = read_number("COMUTATOR_MAX_DOCUMENTS")
 MAX_UNPACKED_SIZE = read_number("COMUTATOR_MAX_UNPACKED_SIZE_MB") * 2**20
 TIMEOUT_SECONDS = 60
 ANSWER_PREFIX = b"COMUTATOR:"
 LOOP = Path(__file__).with_name("document.js").read_text(encoding="utf-8").replace("\n", " ")
 
 documents = {}
+documents_lock = threading.Lock()
 installed_fonts = set()
+
+
+class TooManyDocuments(Exception):
+    """Il ne reste aucune place pour un document de plus."""
 
 
 class CorruptedTemplate(Exception):
@@ -151,6 +157,21 @@ class Document:
         shutil.rmtree(self.folder)
 
 
+def open_document(name, template):
+    """Ouvre un document, s'il reste une place. Il l'occupe dès maintenant, car d'autres peuvent s'ouvrir aussi."""
+    with documents_lock:
+        if len(documents) >= MAX_DOCUMENTS:
+            raise TooManyDocuments
+        documents[name] = document = Document()
+    try:
+        if not is_sound_docx(template, MAX_UNPACKED_SIZE):
+            raise CorruptedTemplate
+        document.open(template)
+    except Exception:
+        close(name)
+        raise
+
+
 def close(name):
     """Ferme un document, s'il est encore ouvert."""
     if document := documents.pop(name, None):
@@ -184,6 +205,8 @@ class Handler(BaseHTTPRequestHandler):
             status, answer = 413, b""
         except Unsupported as error:
             status, answer = 501, json.dumps(error.args).encode()
+        except TooManyDocuments:
+            status, answer = 503, b""
         except (CorruptedTemplate, EngineFailure, OSError) as error:
             # Le moteur attend peut-être encore une commande qui n'a pas pu être écrite.
             close(name)
@@ -193,10 +216,7 @@ class Handler(BaseHTTPRequestHandler):
     def act(self, name, action, content):
         match action:
             case "open":
-                if not is_sound_docx(content, MAX_UNPACKED_SIZE):
-                    raise CorruptedTemplate
-                documents[name] = Document()
-                documents[name].open(content)
+                open_document(name, content)
             case "replace":
                 return json.dumps(documents[name].replace(**json.loads(content))).encode()
             case "check-printing":

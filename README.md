@@ -35,6 +35,7 @@ La commande rend la main quand le service est prêt, sur `http://127.0.0.1:9673`
 | `COMUTATOR_ADDRESS` | `127.0.0.1` : le service ne répond qu'à la machine elle-même |
 | `COMUTATOR_PORT` | `9673` |
 | `COMUTATOR_FONTS` | `./fonts` : le dossier des [polices du site](#ajouter-des-polices) |
+| `COMUTATOR_MAX_DOCUMENTS` | `20` documents ouverts à la fois, toutes sessions confondues |
 | `COMUTATOR_MAX_SIZE_MB` | `50` Mo par modèle |
 | `COMUTATOR_MAX_UNPACKED_SIZE_MB` | `500` Mo par modèle, une fois décompressé |
 | `COMUTATOR_ENGINE_MEMORY` | `4g` pour le moteur, documents ouverts et fichiers temporaires compris |
@@ -45,7 +46,7 @@ Une fois la session créée, chacune de ses opérations porte aussi l'en-tête `
 
 Après une coupure, renvoyer la dernière demande avec le même numéro. Elle n'est pas appliquée deux fois et reçoit la même réponse ; seul un enregistrement est refait, sans effet sur le document. Une demande plus ancienne est refusée. La fin d'une session peut être renvoyée pendant dix minutes.
 
-Un modèle trop gros est refusé (413 `document-too-large`).
+Un modèle trop gros est refusé (413 `document-too-large`). Un document de trop l'est aussi (503 `too-many-documents`) : en fermer un, puis renvoyer l'ouverture avec le numéro suivant.
 
 **Le jeton et les documents circulent en clair**, car le service n'a pas de TLS. N'ouvrir `COMUTATOR_ADDRESS` qu'à un réseau de confiance, jamais à Internet.
 
