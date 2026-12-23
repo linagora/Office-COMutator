@@ -21,6 +21,7 @@ services:
     build: proxy
     environment:
       COMUTATOR_TOKEN: "${COMUTATOR_TOKEN:?créer un jeton dans le fichier .env, voir README.md}"
+      COMUTATOR_MAX_SIZE_MB: "${COMUTATOR_MAX_SIZE_MB:-50}"
     depends_on: {engine: {condition: service_healthy}}
     ports: ["${COMUTATOR_ADDRESS:-127.0.0.1}:${COMUTATOR_PORT:-9673}:8080"]
     healthcheck:

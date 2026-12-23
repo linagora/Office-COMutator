@@ -31,7 +31,12 @@ def read_setting(name, pattern, rule):
     return value
 
 
+def read_number(name):
+    return int(read_setting(name, "[1-9][0-9]{0,5}", "être un nombre entier de 1 à 999999"))
+
+
 TOKEN = read_setting("COMUTATOR_TOKEN", "[!-~]{32,}", "compter au moins 32 caractères, sans espace ni accent")
+MAX_CONTENT_SIZE = read_number("COMUTATOR_MAX_SIZE_MB") * 2**20
 ENGINE_SOCKET = "/run/comutator/engine.sock"
 CONTENT_TYPES = {
     "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -113,6 +118,7 @@ ERRORS = {
     "unknown-session": (404, "0x800706BA", "La session n'existe pas, ou elle a été quittée."),
     "unknown-document": (404, "0x80010108", "Le document n'existe pas dans cette session, ou il a été fermé."),
     "unexpected-number": (409, "0x80004005", "En-tête Operation-Number absent ou inattendu : le prochain est {}."),
+    "document-too-large": (413, "0x8007000E", "Le document est trop gros : voir {}."),
     "corrupted-template": (422, "0x800A1401", "Le modèle est corrompu, ou n'est pas un DOCX."),
     "value-too-long": (422, "0x800A16DE", "La valeur dépasse 255 caractères."),
     "unknown-save-format": (422, "0x800A1200", "SaveAs2 ne connaît pas ce format."),
@@ -349,6 +355,7 @@ class Handler(BaseHTTPRequestHandler):
     default_request_version = "HTTP/1.1"
     # Sans cela, chaque réponse attend 40 ms ou plus sur une connexion gardée ouverte.
     disable_nagle_algorithm = True
+    awaits_invitation = False
 
     def respond(self):
         """Exécute la demande et la note dans le journal, puis envoie la réponse."""
@@ -388,26 +395,47 @@ class Handler(BaseHTTPRequestHandler):
             self.command, self.headers = None, {}
         self.respond()
 
-    def authorize_and_read(self):
-        """Vérifie le jeton et lit le contenu de la demande, dont la longueur doit être annoncée."""
-        allowed = hmac.compare_digest(self.headers.get("Authorization", "").encode(), f"Bearer {TOKEN}".encode())
+    def handle_expect_100(self):
+        """N'invite pas encore l'appelant à envoyer son contenu : `read_content` le fait, une fois la demande admise."""
+        self.awaits_invitation = True
+        return True
+
+    def finish(self):
+        """Laisse l'appelant finir son envoi avant de fermer la connexion : fermer plus tôt lui cacherait la réponse."""
+        deadline = time.monotonic() + 30
+        with contextlib.suppress(OSError):
+            self.connection.shutdown(socket.SHUT_WR)
+            self.connection.settimeout(5)
+            while time.monotonic() < deadline and self.connection.recv(65536):
+                pass
+        super().finish()
+
+    def authorize(self):
+        """Vérifie le jeton."""
+        sent = self.headers.get("Authorization", "")
+        if not hmac.compare_digest(sent.encode(), f"Bearer {TOKEN}".encode()):
+            # Le contenu n'est pas lu : impossible de lire la demande suivante.
+            self.close_connection = True
+            raise Refusal("unauthorized")
+
+    def read_content(self):
+        """Lit le contenu de la demande, ou renvoie None s'il dépasse la taille permise."""
         # Un PUT ou un POST sans longueur a pu être coupé dans ses en-têtes, ce que la bibliothèque standard ne dit pas.
         length = self.headers.get("Content-Length", "" if self.command in ("PUT", "POST") else "0")
-        if not length.isdecimal() or "Transfer-Encoding" in self.headers:
-            # Sans savoir où s'arrête cette demande, impossible de lire la suivante.
+        if not re.fullmatch("[0-9]{1,18}", length) or "Transfer-Encoding" in self.headers:
             self.close_connection = True
-            raise Refusal("invalid-request", "en-tête Content-Length attendu") if allowed else Refusal("unauthorized")
-        length = int(length)
-        if allowed:
-            content = self.rfile.read(length)
-            if len(content) < length:
-                # Connexion coupée en plein envoi : l'appelant renverra sa demande, qui ne doit pas compter deux fois.
-                raise ConnectionAbortedError
-            return content
-        # L'appelant ne lit la réponse qu'après avoir tout envoyé : le contenu est lu, sans être gardé.
-        while length and (block := self.rfile.read(min(length, 65536))):
-            length -= len(block)
-        raise Refusal("unauthorized")
+            raise Refusal("invalid-request", "en-tête Content-Length attendu")
+        if int(length) > MAX_CONTENT_SIZE:
+            self.close_connection = True
+            return None
+        if self.awaits_invitation:
+            self.awaits_invitation = False
+            super().handle_expect_100()
+        content = self.rfile.read(int(length))
+        if len(content) < int(length):
+            # Connexion coupée en plein envoi : l'appelant renverra sa demande, qui ne doit pas compter deux fois.
+            raise ConnectionAbortedError
+        return content
 
     def apply_once(self, operation, name, document, content):
         """Exécute une opération d'une session et renvoie la réponse, en complétant la ligne du journal."""
@@ -427,6 +455,8 @@ class Handler(BaseHTTPRequestHandler):
         """Exécute une opération et renvoie la réponse, en complétant la ligne du journal."""
         if document is not None and document not in session.document_numbers:
             raise Refusal("unknown-document")
+        if content is None:
+            raise Refusal("document-too-large", "COMUTATOR_MAX_SIZE_MB")
         match operation:
             case "open":
                 document = session.open(content)
@@ -461,17 +491,20 @@ class Handler(BaseHTTPRequestHandler):
             self.entry["operation"] = "health"
             call_engine("GET", "/")
             return {"ready": True}
-        content = self.authorize_and_read()
+        self.authorize()
+        content = self.read_content()
         match self.command, self.path.split("/")[1:]:
             case "PUT", ["v1", "sessions", name]:
                 self.entry["operation"] = "create"
+                if content is None:
+                    raise Refusal("document-too-large", "COMUTATOR_MAX_SIZE_MB")
                 check(read_arguments(content), CREATE)
                 if not re.fullmatch("[0-9a-fA-F]{32,}", name):
                     raise Refusal("invalid-request", "identifiant de session trop court ou non hexadécimal")
                 self.entry["session"] = create_session(name).number
                 return {}
             case "POST", ["v1", "sessions", name, "documents"]:
-                self.entry["bytes"] = len(content)
+                self.entry["bytes"] = int(self.headers["Content-Length"])
                 return self.apply_once("open", name, None, content)
             case "POST", ["v1", "sessions", name, "documents", document, ("replace" | "save" | "close") as operation]:
                 return self.apply_once(operation, name, document, content)

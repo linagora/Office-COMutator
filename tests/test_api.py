@@ -74,6 +74,7 @@ ERRORS = {
     "unknown-session": (404, "0x800706BA"),
     "unknown-document": (404, "0x80010108"),
     "unexpected-number": (409, "0x80004005"),
+    "document-too-large": (413, "0x8007000E"),
     "corrupted-template": (422, "0x800A1401"),
     "value-too-long": (422, "0x800A16DE"),
     "unknown-save-format": (422, "0x800A1200"),
@@ -196,6 +197,23 @@ class Session:
 
     def open(self, template=TEMPLATE):
         return Document(self, f"{self.path}/documents/{self.send(f'{self.path}/documents', template)['document']}")
+
+    @contextlib.contextmanager
+    def announce(self, length, token=TOKEN):
+        """Envoie les en-têtes d'une ouverture, comme curl et .NET, qui attendent une invitation à envoyer le modèle.
+
+        Donne la connexion et le début de la réponse.
+        """
+        self.number += 1
+        headers = {
+            "Authorization": f"Bearer {token}",
+            "Operation-Number": str(self.number),
+            "Content-Length": str(length),
+            "Expect": "100-continue",
+        }
+        with contextlib.closing(http.client.HTTPConnection(PROXY, timeout=20)) as connection:
+            connection.request("POST", f"{self.path}/documents", headers=headers)
+            yield connection, connection.sock.recv(len(b"HTTP/1.1 100 Continue\r\n\r\n"))
 
     def quit(self, **arguments):
         return self.send(f"{self.path}/quit", {"SaveChanges": 0, **arguments})
@@ -1085,7 +1103,7 @@ class ApiTest(ServiceTest):
                 "proxy",
                 "/opt/proxy/proxy.py",
                 "s = socket.create_connection(('127.0.0.1', 8080))",
-                b"POST /Dupont HTTP/1.1\r\nContent-Length: 9\r\n\r\n",
+                f"POST /Dupont HTTP/1.1\r\nAuthorization: Bearer {TOKEN}\r\nContent-Length: 9\r\n\r\n".encode(),
                 "s.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack('ii', 1, 0)); s.close()",
                 "ConnectionResetError",
             ),
@@ -1296,11 +1314,14 @@ class ApiTest(ServiceTest):
             return subprocess.run(command, capture_output=True, text=True, timeout=20)
 
         token = "compter au moins 32 caractères, sans espace ni accent"
+        number = "être un nombre entier de 1 à 999999"
         cases = [
             ("proxy", "COMUTATOR_TOKEN", "", token),
             ("proxy", "COMUTATOR_TOKEN", "x" * 31, token),
             ("proxy", "COMUTATOR_TOKEN", "x" * 32 + " ", token),
             ("proxy", "COMUTATOR_TOKEN", "é" * 32, token),
+            ("proxy", "COMUTATOR_MAX_SIZE_MB", "0", number),
+            ("proxy", "COMUTATOR_MAX_SIZE_MB", "50 Mo", number),
         ]
         with ThreadPoolExecutor(4) as pool:
             failures = list(pool.map(start, *zip(*cases, strict=True)))
@@ -1309,6 +1330,39 @@ class ApiTest(ServiceTest):
                 self.assertEqual(failure.returncode, 1)
                 self.assertIn(f"{name} doit {advice} : voir README.md.", failure.stderr)
                 self.assertNotRegex(failure.stderr, "Traceback|x{31}|é{32}")
+
+
+class LimitsTest(ServiceTest):
+    """Le service, avec des limites basses pour les atteindre vite."""
+
+    settings = {
+        "COMUTATOR_MAX_SIZE_MB": "1",
+    }
+
+    def test_refuses_a_template_that_is_too_big(self):
+        session = self.session()
+        with self.assertRefused("corrupted-template"):
+            session.open(bytes(2**20))
+        with self.assertRefused("document-too-large", "COMUTATOR_MAX_SIZE_MB"):
+            session.open(bytes(2**20 + 1))
+        with self.assertRefused("document-too-large"):
+            session.repeat()
+        with self.assertRefused("document-too-large"):
+            call("PUT", session.path, bytes(2**20 + 1))
+        for _ in range(5):
+            # Cet appelant ne lit la réponse qu'après avoir tout envoyé.
+            with self.assertRefused("document-too-large"):
+                session.open(bytes(30_000_000))
+        session.open()
+
+    def test_invites_to_send_only_a_template_that_it_will_read(self):
+        for length, token, status in ((len(TEMPLATE), "", b" 401 "), (2**20 + 1, TOKEN, b" 413 ")):
+            with self.subTest(status), Session().announce(length, token) as (_, answer):
+                self.assertIn(status, answer)
+        with self.session().announce(len(TEMPLATE)) as (connection, answer):
+            self.assertIn(b" 100 ", answer)
+            connection.send(TEMPLATE)
+            self.assertEqual(connection.getresponse().status, 200)
 
 
 if __name__ == "__main__":
