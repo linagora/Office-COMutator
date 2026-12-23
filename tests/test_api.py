@@ -724,7 +724,10 @@ class ApiTest(ServiceTest):
             for save in (document.export, lambda: document.save(FileFormat=17)):
                 with self.assertRefused("not-compared", f"PDF d'un modèle qui contient {reason}"):
                     save()
-            return document.text()
+            text = document.text()
+            # Garder tous ces documents ouverts épuiserait la mémoire d'une petite machine.
+            document.close()
+            return text
 
         with ThreadPoolExecutor(4) as pool:
             refusals = [(case[0], pool.submit(refuse, *case)) for case in unprintable_templates(TEMPLATE)]
