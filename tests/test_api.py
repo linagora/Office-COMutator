@@ -1215,6 +1215,26 @@ class ApiTest(unittest.TestCase):
             self.assertEqual(set(outcomes), {"engine-failure", whole}, outcomes)
         self.assertNothingSensitiveInLogs()
 
+    def test_never_opens_an_empty_document_when_linux_kills_the_converter(self):
+        """Faute de mémoire, Linux peut tuer x2t en pleine écriture. docbuilder ouvre alors ce qu'il en reste."""
+
+        def limit_files(size):
+            """Limite la taille des fichiers du moteur. Linux tue x2t dès qu'il la dépasse."""
+            # Le contrôle de santé est aussi un python3, mais il n'a pas de parent dans le conteneur.
+            adapter = "$(cat /proc/[0-9]*/stat | awk '$2 == \"(python3)\" && $4 {print $1}')"
+            run_in("engine", "sh", "-c", f"prlimit --pid={adapter} --fsize={size}:")
+
+        # 0,8 Mo, dont x2t fait un fichier de 1,6 Mo.
+        template = with_title(*["Bonjour " * 100] * 1000)
+        session = self.session()
+        self.addCleanup(limit_files, "unlimited")
+        limit_files(1_200_000)
+        with self.assertRefused("engine-failure"):
+            session.open(template)
+        self.assertEqual(leftovers(), [])
+        limit_files("unlimited")
+        self.assertEqual(session.open(template).body().count("Bonjour"), 100_000)
+
     def test_tells_whether_the_service_is_ready(self):
         self.assertEqual(compose("ps", "--format", "{{.Health}}", "proxy"), "healthy\n")
         self.assertEqual(call("GET", "/v1/health"), {"ready": True})
