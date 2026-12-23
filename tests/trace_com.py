@@ -67,7 +67,7 @@ class TracedDispatch:
         entry = {"object": self.name, "member": member, "dispid": dispid, "kind": KINDS.get(kind, kind)}
         entry |= {
             "args": dict(zip(names or ["value"], map(value_name, sent))),
-            "omitted": len(args) - len(sent),
+            "omitted": names[len(sent) :],
             **types,
         }
         try:

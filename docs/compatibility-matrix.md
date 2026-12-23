@@ -41,6 +41,16 @@ pywin32 trouve ces numéros dans la bibliothèque de types de Word, sans jamais 
 | `Replacement` | `{000209B1-0000-0000-C000-000000000046}` |
 | Bibliothèque de types, version 8.7 | `{00020905-0000-0000-C000-000000000046}` |
 
+### Arguments de chaque méthode
+
+Dans l'ordre de Word, qui sert aux appels par position :
+
+- `Documents.Open` : `FileName`, `ConfirmConversions`, `ReadOnly`, `AddToRecentFiles`, `PasswordDocument`, `PasswordTemplate`, `Revert`, `WritePasswordDocument`, `WritePasswordTemplate`, `Format`, `Encoding`, `Visible`, `OpenAndRepair`, `DocumentDirection`, `NoEncodingDialog`, `XMLTransform`.
+- `Find.Execute` : `FindText`, `MatchCase`, `MatchWholeWord`, `MatchWildcards`, `MatchSoundsLike`, `MatchAllWordForms`, `Forward`, `Wrap`, `Format`, `ReplaceWith`, `Replace`, `MatchKashida`, `MatchDiacritics`, `MatchAlefHamza`, `MatchControl`.
+- `Document.SaveAs2` : `FileName`, `FileFormat`, `LockComments`, `Password`, `AddToRecentFiles`, `WritePassword`, `ReadOnlyRecommended`, `EmbedTrueTypeFonts`, `SaveNativePictureFormat`, `SaveFormsData`, `SaveAsAOCELetter`, `Encoding`, `InsertLineBreaks`, `AllowSubstitutions`, `LineEnding`, `AddBiDiMarks`, `CompatibilityMode`.
+- `Document.ExportAsFixedFormat` : `OutputFileName`, `ExportFormat`, `OpenAfterExport`, `OptimizeFor`, `Range`, `From`, `To`, `Item`, `IncludeDocProps`, `KeepIRM`, `CreateBookmarks`, `DocStructureTags`, `BitmapMissingFonts`, `UseISO19005_1`, `FixedFormatExtClassPtr`.
+- `Document.Close` et `Application.Quit` : `SaveChanges`, `OriginalFormat`, `RouteDocument`.
+
 ## Erreurs
 
 | Situation | HRESULT | Code de Word (`scode`) | Proxy |
