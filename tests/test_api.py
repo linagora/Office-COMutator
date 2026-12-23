@@ -79,6 +79,7 @@ ERRORS = {
     "value-too-long": (422, "0x800A16DE"),
     "unknown-save-format": (422, "0x800A1200"),
     "unknown-export-format": (422, "0x80070057"),
+    "internal-error": (500, "0x80004005"),
     "not-compared": (501, "0x80004001"),
     "engine-failure": (502, "0x80004005"),
     "too-many-documents": (503, "0x8007000E"),
@@ -1174,6 +1175,45 @@ class ApiTest(ServiceTest):
                 (line,) = read_log(service, skipped, 1)
                 self.assertEqual((set(line), line["error"]), ({"time", "error", "at"}, error))
                 self.assertRegex(" ".join(line["at"]), rf"^(/[\w./]+:\d+ )+{program}:\d+( /[\w./]+:\d+)*$")
+
+    def test_answers_even_when_an_error_is_unexpected(self):
+        """Ici, un faux moteur répond n'importe quoi à un remplacement. L'appelant peut ensuite continuer."""
+        fake = """
+import os, socket
+os.chdir("/run/comutator")
+with socket.socket(socket.AF_UNIX) as fake:
+    fake.bind("fake.sock")
+    fake.listen()
+    os.rename("engine.sock", "real.sock")
+    os.rename("fake.sock", "engine.sock")
+    request = b""
+    while b"/replace" not in request:
+        with fake.accept()[0] as connection:
+            # Le contrôle de santé de Docker se connecte aussi, mais repart sans rien demander.
+            if request := connection.recv(65536):
+                connection.sendall(b"HTTP/1.0 200 OK\\r\\n\\r\\nDupont")
+                connection.shutdown(socket.SHUT_WR)
+                while connection.recv(65536):
+                    pass
+"""
+        session = self.session()
+        document = session.open()
+        skipped = len(read_log("proxy"))
+        with ThreadPoolExecutor() as pool:
+            faking = pool.submit(run_in, "engine", "timeout", "10", "python3", "-c", fake)
+            wait_until(lambda: run_in("engine", "ls", "/run/comutator").split() == ["engine.sock", "real.sock"])
+            try:
+                with self.assertRefused("internal-error"):
+                    document.replace("{{nom}}", "Dupont")
+            finally:
+                in_engine("mv /run/comutator/real.sock /run/comutator/engine.sock")
+            faking.result()
+        with self.assertRefused("internal-error"):
+            session.repeat()
+        error, *operations = read_log("proxy", skipped, 3)
+        self.assertEqual(error["error"], "JSONDecodeError")
+        self.assertEqual([operation["result"] for operation in operations], ["internal-error"] * 2)
+        self.assertEqual(document.replace("{{nom}}", "Dupont")["count"], 3)
 
     def test_closing_leaves_no_file_and_no_process(self):
         self.assertEqual(leftovers(), [])

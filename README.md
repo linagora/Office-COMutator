@@ -93,7 +93,7 @@ Le DOCX garde toujours le nom des polices du modèle.
 | `result` | `ok`, ou l'identifiant de l'erreur rendue |
 | `seconds` | Durée de l'opération |
 
-Une clé sans objet est absente. L'état du service et `alive` reviennent sans cesse : ils ne sont notés qu'en cas d'échec. Une erreur imprévue laisse une ligne avec son type (`error`) et l'endroit du code (`at`), dans le journal du proxy ou du moteur (`docker compose logs engine`). Par défaut, Docker efface le journal avec le conteneur : le copier ailleurs pour le conserver.
+Une clé sans objet est absente. L'état du service et `alive` reviennent sans cesse : ils ne sont notés qu'en cas d'échec. Une erreur imprévue laisse une ligne avec son type (`error`) et l'endroit du code (`at`) : dans le journal du proxy pour un résultat `internal-error`, dans celui du moteur (`docker compose logs engine`) pour `engine-failure`. Par défaut, Docker efface le journal avec le conteneur : le copier ailleurs pour le conserver.
 
 ## Tester
 
