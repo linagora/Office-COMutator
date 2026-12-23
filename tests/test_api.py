@@ -26,6 +26,7 @@ from damaged_docx import damaged, damaged_templates, with_zeros
 from docx_text import W, paragraph_text, parse, texts
 from unsupported_docx import (
     PREFIXES,
+    SHAPE,
     control,
     field,
     printable_template,
@@ -34,11 +35,13 @@ from unsupported_docx import (
     text_in,
     unprintable_templates,
     unsupported_templates,
+    versions,
     with_body,
     with_bullet,
     with_every_prefix,
     with_footer,
     with_other_prefix,
+    with_part,
     with_properties,
     with_settings,
 )
@@ -638,6 +641,25 @@ class ApiTest(ServiceTest):
         }.items():
             with self.subTest(content), self.assertRefused("not-compared", content):
                 session.open(template)
+
+    def test_accepts_the_contents_that_the_engines_read_in_several_versions(self):
+        """Word enregistre aussi un dessin, un format de numéro ou une police pour les logiciels plus anciens."""
+        session = self.session()
+        recent, old = b"</mc:Choice>", f"<mc:Fallback>{SHAPE}</mc:Fallback>".encode()
+        drawing = damaged(HARD_CASES, "word/document.xml", lambda part: part.replace(recent, recent + old))
+        self.assertIn("CAS-ZONE-TEXTE {{nom}}", session.open(drawing).text())
+
+        font = versions("", '<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>')
+        run = f"<w:r><w:rPr>{font}</w:rPr><w:t>Bonjour</w:t></w:r>"
+        self.assertTrue(session.open(with_body(TEMPLATE, f"<w:p>{run}</w:p>")).body().endswith("Bonjour"))
+
+        format_name = '"001, 002, 003, ..."'
+        number = versions(f'<w:numFmt w:val="custom" w:format={format_name}/>', '<w:numFmt w:val="decimal"/>')
+        level = f'<w:lvl w:ilvl="0">{number}<w:lvlText w:val="%1"/></w:lvl>'
+        numbering = f'<w:abstractNum w:abstractNumId="1">{level}</w:abstractNum><w:num w:numId="1">'
+        numbered = with_part(TEMPLATE, "numbering", "numbering", f'{numbering}<w:abstractNumId w:val="1"/></w:num>')
+        with zipfile.ZipFile(io.BytesIO(session.open(numbered).save())) as saved:
+            self.assertIn(format_name.encode(), saved.read("word/numbering.xml"))
 
     def test_refuses_an_unusual_xml_prefix(self):
         """Word lit n'importe quel préfixe. Les moteurs perdraient sans le dire ce qui en porte un autre que le leur."""
