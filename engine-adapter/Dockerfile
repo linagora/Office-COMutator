@@ -6,6 +6,8 @@ FROM ghcr.io/euro-office/documentserver:v9.3.10@sha256:cf72abbbd8a1b2ab0516eb5f5
 FROM engine-${ENGINE} AS engine
 # « All rights reserved », sans licence libre déclarée.
 RUN rm /var/www/*/documentserver/core-fonts/ASC.ttf
+# x2t.sh prend sa place dans l'image finale, et le lance sous ce nom.
+RUN cd /var/www/*/documentserver/server/FileConverter/bin && mv x2t x2t.bin
 
 # Seul docbuilder est repris, avec ses scripts, ses licences et ses polices libres. Le serveur web,
 # la base de données et les polices Microsoft de l'image ONLYOFFICE n'entrent pas dans l'image finale.
@@ -24,6 +26,7 @@ RUN cd /opt/engine/server/FileConverter/bin \
     && sed -i 's#\./AllFonts\.js#/run/fonts/AllFonts.js#' DoctRenderer.config \
     && grep -q '<allfonts>/run/fonts/AllFonts.js</allfonts>' DoctRenderer.config
 
+COPY --chmod=755 x2t.sh /opt/engine/server/FileConverter/bin/x2t
 COPY *.py document.js /opt/adapter/
 USER 10001:10001
 ENTRYPOINT ["python3", "-B", "/opt/adapter/engine_adapter.py"]
