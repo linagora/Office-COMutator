@@ -27,6 +27,6 @@ RUN printf '%s\n' 'builder.OpenFile("/opt/engine/new.docx", "");' \
     && test -s /tmp/init.docx \
     && rm /tmp/init.*
 
-COPY engine_adapter.py document.js /opt/adapter/
+COPY *.py document.js /opt/adapter/
 USER 10001:10001
 ENTRYPOINT ["python3", "-B", "/opt/adapter/engine_adapter.py"]
