@@ -81,6 +81,7 @@ ERRORS = {
     "unknown-export-format": (422, "0x80070057"),
     "not-compared": (501, "0x80004001"),
     "engine-failure": (502, "0x80004005"),
+    "too-many-documents": (503, "0x8007000E"),
 }
 
 
@@ -1322,6 +1323,7 @@ class ApiTest(ServiceTest):
             ("proxy", "COMUTATOR_TOKEN", "é" * 32, token),
             ("proxy", "COMUTATOR_MAX_SIZE_MB", "0", number),
             ("proxy", "COMUTATOR_MAX_SIZE_MB", "50 Mo", number),
+            ("engine", "COMUTATOR_MAX_DOCUMENTS", "0", number),
             ("engine", "COMUTATOR_MAX_UNPACKED_SIZE_MB", "0.5", number),
         ]
         with ThreadPoolExecutor(4) as pool:
@@ -1337,6 +1339,7 @@ class LimitsTest(ServiceTest):
     """Le service, avec des limites basses pour les atteindre vite."""
 
     settings = {
+        "COMUTATOR_MAX_DOCUMENTS": "2",
         "COMUTATOR_MAX_SIZE_MB": "1",
         "COMUTATOR_MAX_UNPACKED_SIZE_MB": "5",
         "COMUTATOR_ENGINE_MEMORY": "3g",
@@ -1345,6 +1348,33 @@ class LimitsTest(ServiceTest):
     def test_the_memory_of_the_engine_is_limited_without_swap(self):
         limits = run_in("engine", "cat", "/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory.swap.max")
         self.assertEqual(limits, f"{3 * 2**30}\n0\n")
+
+    def test_refuses_one_document_too_many_until_there_is_room(self):
+        """La limite compte les documents de toutes les sessions, même en cours d'ouverture."""
+
+        def open_one(session):
+            try:
+                return session.open()
+            except Refused as refused:
+                return refused.error["id"]
+
+        sessions = [self.session() for _ in range(6)]
+        with ThreadPoolExecutor() as pool:
+            outcomes = list(pool.map(open_one, sessions))
+        self.assertEqual(outcomes.count("too-many-documents"), 4, outcomes)
+        document = next(outcome for outcome in outcomes if isinstance(outcome, Document))
+        first, second = self.session(), Session()
+
+        with self.assertRefused("too-many-documents", "COMUTATOR_MAX_DOCUMENTS"):
+            first.open()
+        document.close()
+        with self.assertRefused("corrupted-template"):
+            first.open(b"Bonjour")
+        second.open()
+        with self.assertRefused("too-many-documents"):
+            first.open()
+        second.quit()
+        first.open()
 
     def test_refuses_a_template_that_is_too_big(self):
         session = self.session()

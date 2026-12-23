@@ -51,6 +51,7 @@ services:
     mem_limit: "${COMUTATOR_ENGINE_MEMORY:-4g}"
     memswap_limit: "${COMUTATOR_ENGINE_MEMORY:-4g}"
     environment:
+      COMUTATOR_MAX_DOCUMENTS: "${COMUTATOR_MAX_DOCUMENTS:-20}"
       COMUTATOR_MAX_UNPACKED_SIZE_MB: "${COMUTATOR_MAX_UNPACKED_SIZE_MB:-500}"
     volumes:
       - socket:/run/comutator
