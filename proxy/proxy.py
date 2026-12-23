@@ -182,6 +182,8 @@ def call_engine(method, path, content=b""):
     match response.status:
         case 200:
             return answer
+        case 404:
+            raise Refusal("unknown-document")
         case 413:
             raise Refusal("document-too-large", "COMUTATOR_MAX_UNPACKED_SIZE_MB")
         case 422:
@@ -313,10 +315,21 @@ class Session:
             raise outcome.without_trace()
         return outcome
 
+    def order(self, document, action, content=b""):
+        """Transmet un ordre au moteur et renvoie sa réponse. Après une panne, le document est considéré comme fermé."""
+        try:
+            return call_engine("POST", f"/{document}/{action}", content)
+        except Refusal as refusal:
+            if refusal.name == "engine-failure":
+                self.document_numbers.pop(document, None)
+                with contextlib.suppress(Refusal):
+                    call_engine("POST", f"/{document}/close")
+            raise
+
     def open(self, template):
         """Ouvre un document et renvoie son identifiant."""
         document = secrets.token_hex(16)
-        call_engine("POST", f"/{document}/open", template)
+        self.order(document, "open", template)
         self.document_numbers[document] = next(self.document_counter)
         return document
 
@@ -325,19 +338,19 @@ class Session:
 
         Renvoie le nombre d'occurrences.
         """
-        return json.loads(call_engine("POST", f"/{document}/replace", json.dumps(translate(arguments))))
+        return json.loads(self.order(document, "replace", json.dumps(translate(arguments))))
 
     def save(self, document, extension, with_properties):
         """Enregistre le document, qui reste ouvert et modifiable."""
         missing_fonts = None
         if extension == "pdf":
-            missing_fonts = json.loads(call_engine("POST", f"/{document}/check-printing"))
-        order = {"extension": extension, "with_properties": with_properties}
-        content = call_engine("POST", f"/{document}/save", json.dumps(order))
+            missing_fonts = json.loads(self.order(document, "check-printing"))
+        settings = {"extension": extension, "with_properties": with_properties}
+        content = self.order(document, "save", json.dumps(settings))
         return SavedFile(content, extension, missing_fonts)
 
     def close(self, document):
-        call_engine("POST", f"/{document}/close")
+        self.order(document, "close")
         del self.document_numbers[document]
 
     def quit(self):
