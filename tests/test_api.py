@@ -1258,6 +1258,13 @@ class ApiTest(unittest.TestCase):
             session.repeat()
         self.assertEqual(session.open().replace("{{nom}}", "Dupont")["count"], 3)
 
+    def test_waits_for_an_engine_that_starts_slowly(self):
+        """Le socket du moteur précédent existe encore : il ne doit pas faire passer le nouveau pour prêt."""
+        self.addCleanup(compose, "up", "--wait", "engine")
+        slow = "services: {engine: {cpus: 0.2}}"
+        compose("-f", os.environ["COMPOSE_FILE"], "-f", "-", "up", "--wait", "engine", override=slow)
+        self.assertEqual(call("GET", "/v1/health"), {"ready": True})
+
     def test_does_not_start_without_a_chosen_engine_or_without_a_token(self):
         for setting, advice in (
             ("COMUTATOR_ENGINE", "COMUTATOR_ENGINE=onlyoffice ou COMUTATOR_ENGINE=euro-office"),
