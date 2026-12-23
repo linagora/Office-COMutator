@@ -190,6 +190,7 @@ PLACES = {
     "suppression_au_milieu": paragraph("avant @1", deleted("XX"), "@2 après"),
     "texte_masque": paragraph("avant ", run("@", "<w:vanish/>"), " après"),
     "formule": paragraph("avant ", f"<m:oMath {MATH}><m:r><m:t>@</m:t></m:r></m:oMath>", " après"),
+    "apres_formule": paragraph("avant ", f"<m:oMath {MATH}><m:r><m:t>x</m:t></m:r></m:oMath>", " puis @ après"),
     "zone_de_texte": text_box("@"),
     "dernier": paragraph("avant @"),
 }

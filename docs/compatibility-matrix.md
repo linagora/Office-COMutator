@@ -71,7 +71,7 @@ Word refuse aussi quelques écritures rares d'une partie en double : `word/%64oc
 
 ## Remplacement
 
-Les tests comparent le résultat du proxy à celui de Word pour six valeurs à 47 emplacements : texte, style, retrait, alignement, mise en forme, révisions, liens, champs et contrôles de contenu ([relevé](../tests/word_layout.jsonl)). Ils font de même pour les caractères que Word trouve quand il en cherche un autre ([relevé](../tests/word_lookalikes.json)).
+Les tests comparent le résultat du proxy à celui de Word pour six valeurs à 48 emplacements : texte, style, retrait, alignement, mise en forme, révisions, liens, champs et contrôles de contenu ([relevé](../tests/word_layout.jsonl)). Ils font de même pour les caractères que Word trouve quand il en cherche un autre ([relevé](../tests/word_lookalikes.json)).
 
 ### Selon l'emplacement du repère
 
@@ -89,6 +89,7 @@ Les tests comparent le résultat du proxy à celui de Word pour six valeurs à 4
 | Repère coupé par une suppression suivie ou par un champ, code d'un champ | `False`, laissé tel quel | comme Word |
 | En-tête, pied de page, note, zone de texte | `False`, laissé tel quel | comme Word |
 | Formule | `False`, laissé tel quel | comme Word, sauf si le repère se trouve aussi ailleurs dans le corps : refusé |
+| Après une formule, dans le même paragraphe | remplacé | refusé |
 | Texte masqué, bord d'un lien ou d'un contrôle de contenu | `False`, laissé tel quel | refusé |
 
 ### Selon la valeur
