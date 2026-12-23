@@ -624,5 +624,8 @@ class Server(ThreadingHTTPServer):
 
 if __name__ == "__main__":
     logging.basicConfig(stream=sys.stdout, format="%(message)s", level=logging.INFO)
+    # Avec les sessions, un redémarrage a fait oublier les documents. Un moteur en panne n'en a plus aucun.
+    with contextlib.suppress(Refusal):
+        call_engine("DELETE", "/", time.monotonic() + MAX_OPERATION_SECONDS)
     threading.Thread(target=watch_sessions, daemon=True).start()
     Server(("", 8080), Handler).serve_forever()

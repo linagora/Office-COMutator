@@ -237,6 +237,12 @@ class Handler(BaseHTTPRequestHandler):
             # Le proxy n'attend plus : pour lui, le document est fermé.
             close(name)
 
+    def do_DELETE(self):
+        """Ferme tous les documents : le proxy redémarre, et n'en connaît plus aucun."""
+        for name in list(documents):
+            close(name)
+        self.reply(200)
+
     def act(self, name, action, content):
         document = documents.get(name)
         if not document and action != "open":

@@ -54,7 +54,7 @@ Un modèle trop gros est refusé (413 `document-too-large`). Un document de trop
 
 Après une panne du moteur (502 `engine-failure`) ou une opération trop longue (504 `operation-timeout`), le document est fermé : ses demandes suivantes reçoivent 404 `unknown-document`. Les autres restent ouverts, et on peut en ouvrir un nouveau aussitôt.
 
-Docker relance un conteneur qui s'arrête tout seul. Un redémarrage du moteur ferme tous les documents.
+Docker relance un conteneur qui s'arrête tout seul. Un redémarrage du moteur ferme tous les documents. Un redémarrage du proxy les ferme aussi et fait oublier les sessions : leurs demandes reçoivent 404 `unknown-session`.
 
 **Le jeton et les documents circulent en clair**, car le service n'a pas de TLS. N'ouvrir `COMUTATOR_ADDRESS` qu'à un réseau de confiance, jamais à Internet.
 

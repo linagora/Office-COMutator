@@ -1355,6 +1355,28 @@ class ApiTest(ServiceTest):
         self.assertEqual(session.open().replace("{{nom}}", "Dupont")["count"], 3)
         self.assertEqual(len(leftovers()), 2)
 
+    def test_a_restarted_proxy_closes_every_document_left_open(self):
+        """Personne d'autre ne connaît ces documents, dont l'un est même en plein travail."""
+        session = Session()
+        document, _ = session.open(), session.open()
+        with suspended("docbuilder"):
+            document.replace("{{nom}}", "Dupont", wait=False)
+            compose("restart", "proxy")
+            start_service()
+            self.assertEqual(leftovers(), [])
+        with self.assertRefused("unknown-session"):
+            session.give_sign_of_life()
+
+    def test_a_proxy_that_starts_before_its_engine_waits_for_it(self):
+        """Quand la machine redémarre, Docker relance les deux conteneurs sans ordre."""
+        skipped = len(read_log("proxy"))
+        compose("stop", "engine")
+        compose("restart", "proxy")
+        # Le contrôle de santé du proxy, qui tourne donc déjà.
+        failure = read_log("proxy", skipped, 1)[0]
+        self.assertEqual((failure["operation"], failure["result"]), ("health", "engine-failure"))
+        start_service()
+
     def test_tells_whether_the_service_is_ready(self):
         self.assertEqual(compose("ps", "--format", "{{.Health}}", "proxy"), "healthy\n")
         self.assertEqual(call("GET", "/v1/health"), {"ready": True})
