@@ -173,7 +173,7 @@ Les moteurs impriment le document tel qu'il est enregistré. Word en recalcule u
 Les champs acceptés dans le corps, les notes et les zones de texte sont ceux dont Word imprime le résultat enregistré :
 
 - calcul `=`, `HYPERLINK`, `IF`, `QUOTE`, `FILLIN`, `LINK`, `INCLUDEPICTURE`, `INCLUDETEXT`, `DATABASE`, `COMPARE` ;
-- `AUTHOR`, `COMMENTS`, `CREATEDATE`, `DOCPROPERTY`, `DOCVARIABLE`, `EDITTIME`, `FILENAME`, `FILESIZE`, `INFO`, `KEYWORDS`, `LASTSAVEDBY`, `NUMCHARS`, `NUMWORDS`, `REVNUM`, `SUBJECT`, `TEMPLATE`, `TITLE`, `USERADDRESS`, `USERINITIALS`, `USERNAME` ;
+- `AUTHOR`, `COMMENTS`, `CREATEDATE`, `DOCPROPERTY`, `EDITTIME`, `FILENAME`, `FILESIZE`, `INFO`, `KEYWORDS`, `LASTSAVEDBY`, `NUMCHARS`, `NUMWORDS`, `REVNUM`, `SUBJECT`, `TEMPLATE`, `TITLE`, `USERADDRESS`, `USERINITIALS`, `USERNAME` ;
 - `ADDRESSBLOCK`, `GREETINGLINE`, `MERGEFIELD`, `MERGEREC`, `MERGESEQ`, `NEXT` ;
 - `BIBLIOGRAPHY`, `CITATION`, `INDEX`, `TOA`, `TOC` ;
 - `FORMCHECKBOX`, `FORMTEXT`.
@@ -199,7 +199,7 @@ Les moteurs perdent ou changent le contenu de ces modèles, ou n'y remplacent pa
 
 - **Suivi des modifications** : suivi activé, déplacement, cellule de tableau insérée ou supprimée, contrôle de contenu inséré ou supprimé.
 - **Contrôles de contenu** : groupe verrouillé, contrôle autour d'une ligne ou d'une cellule de tableau, contrôle lié à une propriété du document ou à des données XML. Word remplace aussi le repère dans la propriété ou dans les données ; les moteurs l'y laissent, et Word l'afficherait de nouveau à l'ouverture du document rendu.
-- **Champs** : `DATE`, `TIME`, `SAVEDATE`, champ marqué comme périmé (`w:dirty`), réglage qui met à jour tous les champs (`w:updateFields`). Word les recalcule à l'ouverture, les moteurs gardent l'ancien résultat.
+- **Champs** : `DATE`, `TIME`, `SAVEDATE`, champ marqué comme périmé (`w:dirty`), réglage qui met à jour tous les champs (`w:updateFields`). Word les recalcule à l'ouverture, les moteurs gardent l'ancien résultat. `DOCVARIABLE` est refusé aussi : les moteurs perdent les variables du document, et Word y mettrait une erreur à la prochaine mise à jour des champs.
 - **XML** : préfixe autre que l'habituel pour les espaces de noms `w`, `r`, `m`, `a`, `wp`, `mc` et `v`, texte en plusieurs versions (`mc:AlternateContent`), texte dans un balisage étranger à Word (`mc:ProcessContent`). Les moteurs perdent ce contenu. Word écrit lui-même en deux versions un emoji choisi dans le panneau de Windows.
 - **Texte** : guide phonétique, sens d'écriture imposé, trait d'union conditionnel, tabulation d'alignement, numéro de page ou date d'un ancien format.
 - **Autres** : balisage XML personnalisé, ligne de tableau masquée, document importé, sous-document, protection contre les modifications. Une protection inactive est acceptée, sauf celle qui impose le suivi des modifications : les moteurs activent alors ce suivi.
