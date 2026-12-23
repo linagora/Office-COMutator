@@ -54,6 +54,8 @@ Un modèle trop gros est refusé (413 `document-too-large`). Un document de trop
 
 Après une panne du moteur (502 `engine-failure`) ou une opération trop longue (504 `operation-timeout`), le document est fermé : ses demandes suivantes reçoivent 404 `unknown-document`. Les autres restent ouverts, et on peut en ouvrir un nouveau aussitôt.
 
+Docker relance un conteneur qui s'arrête tout seul. Un redémarrage du moteur ferme tous les documents.
+
 **Le jeton et les documents circulent en clair**, car le service n'a pas de TLS. N'ouvrir `COMUTATOR_ADDRESS` qu'à un réseau de confiance, jamais à Internet.
 
 Les documents restent en mémoire vive et disparaissent à la fermeture. Si `docker info` affiche `No swap limit support`, Docker ne peut pas empêcher la machine de copier cette mémoire sur le disque : y désactiver le fichier d'échange (swap).
