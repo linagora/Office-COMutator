@@ -133,14 +133,15 @@ Les 15 autres arguments de `SaveAs2` sont acceptés s'ils sont omis ou à leur v
 
 ### PDF
 
-Les moteurs impriment le document tel qu'il est enregistré. Word en recalcule une partie. Le proxy refuse donc le PDF des modèles suivants, dont il rend tout de même le DOCX :
+Les moteurs impriment le document tel qu'il est enregistré. Word en recalcule une partie. Le proxy refuse donc le PDF des documents suivants, dont il rend tout de même le DOCX :
 
-| Contenu du modèle | PDF de Word |
+| Contenu du document | PDF de Word |
 |---|---|
 | Modification suivie | document final avec `ExportAsFixedFormat`, marques de révision avec `SaveAs2` |
 | Commentaire | bulles avec `SaveAs2` seulement ; refusé avec les deux méthodes |
 | Texte masqué, même si seul un style inutilisé le demande | texte absent ; les moteurs l'impriment |
 | Champ recalculé à l'impression, comme `REF`, `PAGEREF`, `SEQ`, `STYLEREF` ou `PRINTDATE` | valeur du moment |
+| Symbole dont la police manque au moteur, comme une case cochée en Wingdings | le symbole ; les moteurs impriment une lettre, un autre signe ou rien |
 
 Les champs acceptés dans le corps, les notes et les zones de texte sont ceux dont Word imprime le résultat enregistré :
 
@@ -151,6 +152,8 @@ Les champs acceptés dans le corps, les notes et les zones de texte sont ceux do
 - `FORMCHECKBOX`, `FORMTEXT`.
 
 Dans un en-tête ou un pied de page, où Word recalcule presque tout, seuls sont acceptés `HYPERLINK`, `PAGE` et `NUMPAGES`, sans option ou avec `\* MERGEFORMAT`, `\* Arabic` ou `\* ROMAN`. Dans le corps, `PAGE` et `NUMPAGES` sont refusés.
+
+Sans les polices de symboles de Windows, les moteurs dessinent tout de même les puces courantes : • et ♦ en Symbol (codes 183 et 168), ▪ ➢ ✓ ❖ ⬥ ● ■ □ ❑ ○ en Wingdings (167, 216, 252, 118, 119, 108, 110, 111, 113, 161). Pour les autres symboles, [ajouter la police](../README.md#ajouter-des-polices).
 
 Le texte du PDF est celui de Word, mais pas toujours sa présentation :
 
