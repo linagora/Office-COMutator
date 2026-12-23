@@ -1,7 +1,6 @@
 """Tests du service par l'API du proxy, avec le vrai moteur. Ils se lancent avec scripts/test.sh."""
 
 import contextlib
-import csv
 import html
 import http.client
 import io
@@ -47,7 +46,8 @@ from unsupported_docx import (
 )
 from word_layout import LAYOUT, VALUES, describe
 
-FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
+ROOT = Path(__file__).resolve().parent.parent
+FIXTURES = ROOT / "fixtures"
 TEMPLATE = (FIXTURES / "template.docx").read_bytes()
 HARD_CASES = (FIXTURES / "template-limites.docx").read_bytes()
 PLACES = (FIXTURES / "template-emplacements.docx").read_bytes()
@@ -94,6 +94,39 @@ ERRORS = {
     "engine-failure": (502, "0x80004005"),
     "too-many-documents": (503, "0x8007000E"),
     "operation-timeout": (504, "0x80004005"),
+}
+
+# Pour les autres arguments d'un enregistrement, le proxy n'accepte que la valeur par défaut de Word.
+SAVE_AS_DEFAULTS = {
+    "LockComments": False,
+    "Password": "",
+    "AddToRecentFiles": True,
+    "WritePassword": "",
+    "ReadOnlyRecommended": False,
+    "EmbedTrueTypeFonts": False,
+    "SaveNativePictureFormat": False,
+    "SaveFormsData": False,
+    "SaveAsAOCELetter": False,
+    "Encoding": 0,
+    "InsertLineBreaks": False,
+    "AllowSubstitutions": False,
+    "LineEnding": 0,
+    "AddBiDiMarks": False,
+    "CompatibilityMode": 0,
+}
+EXPORT_DEFAULTS = {
+    "OpenAfterExport": False,
+    "OptimizeFor": 0,
+    "Range": 0,
+    "From": 1,
+    "To": 1,
+    "Item": 0,
+    "IncludeDocProps": False,
+    "KeepIRM": True,
+    "CreateBookmarks": 0,
+    "DocStructureTags": True,
+    "BitmapMissingFonts": True,
+    "UseISO19005_1": False,
 }
 
 
@@ -316,22 +349,8 @@ class Document:
         return self.send("save", {"method": "SaveAs2", "FileFormat": 12, **arguments})
 
     def export(self, **arguments):
-        """Demande un PDF comme l'application cliente, avec les valeurs que pywin32 ajoute."""
-        added = {
-            "OpenAfterExport": False,
-            "OptimizeFor": 0,
-            "Range": 0,
-            "From": 1,
-            "To": 1,
-            "Item": 0,
-            "IncludeDocProps": False,
-            "KeepIRM": True,
-            "CreateBookmarks": 0,
-            "DocStructureTags": True,
-            "BitmapMissingFonts": True,
-            "UseISO19005_1": False,
-        }
-        return self.send("save", {"method": "ExportAsFixedFormat", "ExportFormat": 17, **added, **arguments})
+        """Demande un PDF comme l'application cliente, avec les valeurs par défaut que pywin32 ajoute."""
+        return self.send("save", {"method": "ExportAsFixedFormat", "ExportFormat": 17, **EXPORT_DEFAULTS, **arguments})
 
     def text(self):
         """Texte du document enregistré, un paragraphe par ligne, en-têtes, pieds et notes compris."""
@@ -381,26 +400,36 @@ class ServiceTest(unittest.TestCase):
         self.assertNotRegex(compose("logs"), "|".join([*words, "{{", "[0-9a-f]{32}"]))
 
 
+class DocumentationTest(unittest.TestCase):
+    def test_describes_every_error_argument_and_setting(self):
+        names = ("docs/api.md", "README.md", "compose.yaml")
+        api, readme, compose_yaml = ((ROOT / name).read_text() for name in names)
+        errors = re.findall(r"^\| `([a-z-]+)` \| (\d+) \| `(\w+)` \|", api, re.MULTILINE)
+        self.assertEqual({name: (int(status), code) for name, status, code in errors}, ERRORS)
+        rows = re.findall(r"^\| (`[^|]+`) \| `([^|]+)` \|$", api, re.MULTILINE)
+        # En JSON, car Python confond 0 et False.
+        defaults = {name: json.dumps(value) for name, value in (SAVE_AS_DEFAULTS | EXPORT_DEFAULTS).items()}
+        self.assertEqual({name: value for names, value in rows for name in re.findall(r"\w+", names)}, defaults)
+        described = re.findall(r"^\| `(COMUTATOR_\w+)` \| (?:aucune|`([^`]+)`)", readme, re.MULTILINE)
+        self.assertEqual(set(described), set(re.findall(r"\$\{(COMUTATOR_\w+):(?:\?|-([^}]+))", compose_yaml)))
+
+
 class ApiTest(ServiceTest):
-    def test_fills_the_template_for_each_patient(self):
-        with open(FIXTURES / "patients.csv", encoding="utf-8", newline="") as file:
-            patients = list(csv.DictReader(file))
+    def test_the_example_of_the_documentation_fills_the_template_for_each_patient(self):
+        command = re.search(r"^```bash\n(.+?)^```", (ROOT / "docs/api.md").read_text(), re.MULTILINE | re.DOTALL)[1]
         with tempfile.TemporaryDirectory() as folder:
-            session = Session()
-            for patient in patients:
-                document = session.open()
-                for name, value in patient.items():
-                    document.replace("{{%s}}" % name, value)
-                docx, pdf = document.save(), document.export()
-                with zipfile.ZipFile(io.BytesIO(docx)) as archive:
+            for name in ("docs", "fixtures"):
+                Path(folder, name).symlink_to(ROOT / name)
+            settings = f"COMUTATOR_TOKEN={TOKEN}\nCOMUTATOR_PORT={PROXY.rpartition(':')[2]}\n"
+            Path(folder, ".env").write_text(settings)
+            subprocess.run(["bash", "-c", command], cwd=folder, check=True)
+            output = Path(folder, "artifacts/exemple")
+            for docx in output.glob("*.docx"):
+                with zipfile.ZipFile(docx) as archive:
                     self.assertIn(PRODUCER, archive.read("docProps/app.xml"))
-                self.assertEqual(count_pages(pdf), 1)
-                for suffix, content in ((".docx", docx), (".pdf", pdf)):
-                    Path(folder, f"{patient['nom']}_{patient['prenom']}{suffix}").write_bytes(content)
-                document.close()
-            session.quit()
+                self.assertEqual(count_pages(docx.with_suffix(".pdf").read_bytes()), 1)
             # Le texte d'un PDF ne se lit qu'avec un outil de macOS.
-            check_documents.main(folder, with_pdf=sys.platform == "darwin")
+            check_documents.main(output, with_pdf=sys.platform == "darwin")
 
     def test_counts_occurrences_and_accepts_a_missing_placeholder(self):
         document = self.session().open()
@@ -1031,26 +1060,9 @@ class ApiTest(ServiceTest):
     def test_accepts_the_other_arguments_of_a_save_only_omitted_or_at_their_default_value(self):
         """Dans Word, omettre ces arguments ou donner leur valeur par défaut revient au même."""
         document = self.session().open()
-        defaults = {
-            "LockComments": False,
-            "Password": "",
-            "AddToRecentFiles": True,
-            "WritePassword": "",
-            "ReadOnlyRecommended": False,
-            "EmbedTrueTypeFonts": False,
-            "SaveNativePictureFormat": False,
-            "SaveFormsData": False,
-            "SaveAsAOCELetter": False,
-            "Encoding": 0,
-            "InsertLineBreaks": False,
-            "AllowSubstitutions": False,
-            "LineEnding": 0,
-            "AddBiDiMarks": False,
-            "CompatibilityMode": 0,
-        }
-        self.assertEqual(texts(io.BytesIO(document.save(**defaults))), texts(io.BytesIO(TEMPLATE)))
-        self.assertEqual(count_pages(document.save(FileFormat=17, **defaults)), 1)
-        others = {name: not value if isinstance(value, bool) else 65535 for name, value in defaults.items()}
+        self.assertEqual(texts(io.BytesIO(document.save(**SAVE_AS_DEFAULTS))), texts(io.BytesIO(TEMPLATE)))
+        self.assertEqual(count_pages(document.save(FileFormat=17, **SAVE_AS_DEFAULTS)), 1)
+        others = {name: not value if isinstance(value, bool) else 65535 for name, value in SAVE_AS_DEFAULTS.items()}
         exports = {"OptimizeFor": 1, "Range": 3, "From": 2, "To": 2, "Item": 7, "CreateBookmarks": 1}
         flags = {"OpenAfterExport": True, "IncludeDocProps": True, "KeepIRM": False, "DocStructureTags": False}
         flags |= {"BitmapMissingFonts": False, "UseISO19005_1": True}
