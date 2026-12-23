@@ -59,6 +59,7 @@ Mesures sur le M4 Pro, un document et un moteur à la fois, avec les limites par
 - Les valeurs par défaut sont confirmées. Un modèle de 450 Mo une fois décompressé, plein d'images BMP, s'ouvre en 7 s avec 0,9 Go. Vingt documents ordinaires, de [90 à 150 Mo chacun](adr/0002-un-moteur-allume-par-document.md), tiennent dans 4 Go.
 - Vingt documents de 50 Mo n'y tiendraient pas, d'après la mémoire mesurée pour un seul. Un site qui en traite de tels doit donner plus de mémoire au moteur, ou limiter davantage les documents ouverts.
 - Le texte compte bien plus que la taille du fichier. S'il épuise la mémoire, le moteur de ce document s'arrête et l'appelant reçoit une erreur de panne ; les autres documents restent ouverts.
+- Le PDF de 2,5 millions de mots approche des 60 s que permet `COMUTATOR_MAX_OPERATION_SECONDS`. Augmenter ce réglage pour de tels documents. Aucune machine plus lente n'a été essayée.
 - Le proxy n'a pas dépassé 0,1 Go.
 
 ## Moteur retenu
