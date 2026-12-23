@@ -22,7 +22,7 @@ from pathlib import Path
 from unittest import mock
 
 import check_documents
-from damaged_docx import damaged, damaged_templates
+from damaged_docx import damaged, damaged_templates, with_zeros
 from docx_text import W, paragraph_text, parse, texts
 from unsupported_docx import (
     control,
@@ -1322,6 +1322,7 @@ class ApiTest(ServiceTest):
             ("proxy", "COMUTATOR_TOKEN", "é" * 32, token),
             ("proxy", "COMUTATOR_MAX_SIZE_MB", "0", number),
             ("proxy", "COMUTATOR_MAX_SIZE_MB", "50 Mo", number),
+            ("engine", "COMUTATOR_MAX_UNPACKED_SIZE_MB", "0.5", number),
         ]
         with ThreadPoolExecutor(4) as pool:
             failures = list(pool.map(start, *zip(*cases, strict=True)))
@@ -1337,6 +1338,7 @@ class LimitsTest(ServiceTest):
 
     settings = {
         "COMUTATOR_MAX_SIZE_MB": "1",
+        "COMUTATOR_MAX_UNPACKED_SIZE_MB": "5",
     }
 
     def test_refuses_a_template_that_is_too_big(self):
@@ -1354,6 +1356,29 @@ class LimitsTest(ServiceTest):
             with self.assertRefused("document-too-large"):
                 session.open(bytes(30_000_000))
         session.open()
+
+    def test_refuses_a_template_that_is_too_big_once_unpacked(self):
+        """L'archive n'est pas crue sur parole : elle peut annoncer une taille fausse."""
+        session = self.session()
+        with zipfile.ZipFile(io.BytesIO(TEMPLATE)) as archive:
+            # Chaque partie compte pour 4 Ko de plus, y compris celle qui est ajoutée.
+            room = 5 * 2**20 - sum(part.file_size + 4096 for part in archive.infolist()) - 4096
+        for case, template in {
+            "une partie": with_zeros(TEMPLATE, room + 1),
+            "deux parties": with_zeros(TEMPLATE, room // 2, room // 2),
+            "parties vides": with_zeros(TEMPLATE, *[0] * 5 * 2**8),
+            "taille cachée": with_zeros(TEMPLATE, 2 * room, announced=10, summed=10),
+        }.items():
+            with self.subTest(case), self.assertRefused("document-too-large", "COMUTATOR_MAX_UNPACKED_SIZE_MB"):
+                session.open(template)
+        for case, template in {
+            "taille fausse": with_zeros(TEMPLATE, 1000, announced=10),
+            "compression hors du format": with_zeros(TEMPLATE, 1000, compression=zipfile.ZIP_BZIP2),
+        }.items():
+            with self.subTest(case), self.assertRefused("corrupted-template"):
+                session.open(template)
+        self.assertEqual(leftovers(), [])
+        session.open(with_zeros(TEMPLATE, room))
 
     def test_invites_to_send_only_a_template_that_it_will_read(self):
         for length, token, status in ((len(TEMPLATE), "", b" 401 "), (2**20 + 1, TOKEN, b" 413 ")):

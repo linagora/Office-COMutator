@@ -9,6 +9,7 @@ import contextlib
 import datetime
 import json
 import os
+import re
 import secrets
 import shutil
 import signal
@@ -21,14 +22,24 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from socketserver import ThreadingMixIn, UnixStreamServer
 
-from checks import Unsupported, is_sound_docx, is_sound_pdf
+from checks import TooLarge, Unsupported, is_sound_docx, is_sound_pdf
 from fonts import check_characters, read_index
 from printing import check_template
+
+
+def read_number(name):
+    """Lit un réglage, ou arrête le démarrage en disant quelle règle il enfreint."""
+    value = os.environ.get(name, "")
+    if not re.fullmatch("[1-9][0-9]{0,5}", value):
+        sys.exit(f"{name} doit être un nombre entier de 1 à 999999 : voir README.md.")
+    return int(value)
+
 
 DOCBUILDER = "/opt/engine/server/FileConverter/bin/docbuilder"
 BLANK_TEMPLATE = Path("/opt/engine/new.docx")
 FONT_INDEX = Path("/run/fonts")
 SOCKET = Path("/run/comutator/engine.sock")
+MAX_UNPACKED_SIZE = read_number("COMUTATOR_MAX_UNPACKED_SIZE_MB") * 2**20
 TIMEOUT_SECONDS = 60
 ANSWER_PREFIX = b"COMUTATOR:"
 LOOP = Path(__file__).with_name("document.js").read_text(encoding="utf-8").replace("\n", " ")
@@ -169,6 +180,8 @@ class Handler(BaseHTTPRequestHandler):
             status, answer = 200, self.act(name, action, content)
         except KeyError:
             status, answer = 404, b""
+        except TooLarge:
+            status, answer = 413, b""
         except Unsupported as error:
             status, answer = 501, json.dumps(error.args).encode()
         except (CorruptedTemplate, EngineFailure, OSError) as error:
@@ -180,7 +193,7 @@ class Handler(BaseHTTPRequestHandler):
     def act(self, name, action, content):
         match action:
             case "open":
-                if not is_sound_docx(content):
+                if not is_sound_docx(content, MAX_UNPACKED_SIZE):
                     raise CorruptedTemplate
                 documents[name] = Document()
                 documents[name].open(content)
