@@ -31,7 +31,11 @@ Dans un Word démarré par COM, `Visible` vaut déjà `False` et `DisplayAlerts`
 
 L'application ne donne que deux arguments à `ExportAsFixedFormat` : pywin32 ajoute les valeurs par défaut lues dans la bibliothèque de types.
 
-pywin32 trouve ces numéros dans la bibliothèque de types de Word, sans jamais appeler `GetIDsOfNames`. L'adaptateur devra donc décrire ses types, ou il faudra vérifier que pywin32 s'en passe.
+pywin32 trouve ces numéros dans la bibliothèque de types de Word, sans jamais appeler `GetIDsOfNames`. D'après son code, il se passe de cette bibliothèque si `GetTypeInfo` échoue (à essayer) :
+
+1. Il demande le numéro de chaque membre par `GetIDsOfNames`.
+2. Il lit le membre comme une propriété, sans argument.
+3. Il n'y voit une méthode, et ne l'appelle, que si cette lecture rend `DISP_E_MEMBERNOTFOUND`, `DISP_E_BADPARAMCOUNT`, `DISP_E_PARAMNOTOPTIONAL`, `DISP_E_TYPEMISMATCH` ou `E_INVALIDARG`. L'adaptateur COM ne doit donc rien exécuter à cette lecture.
 
 | Interface | IID |
 |---|---|
