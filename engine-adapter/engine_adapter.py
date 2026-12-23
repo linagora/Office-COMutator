@@ -1,7 +1,8 @@
 """Adaptateur moteur : garde un docbuilder allumé pour chaque document ouvert.
 
-Il reçoit du proxy des ordres littéraux (ouvrir, remplacer dans le corps, enregistrer, fermer) et ne connaît
-aucune règle de Word. Son conteneur n'a pas de réseau : il écoute en HTTP sur un socket Unix.
+Il reçoit du proxy des ordres littéraux : ouvrir, remplacer dans le corps, enregistrer, fermer. Les règles de Word
+restent dans le proxy. Seul à lire les documents, l'adaptateur moteur refuse ceux que le moteur ne rendrait pas comme
+Word. Son conteneur n'a pas de réseau : il écoute en HTTP sur un socket Unix.
 """
 
 import contextlib
@@ -31,7 +32,43 @@ LOOP = Path(__file__).with_name("document.js").read_text(encoding="utf-8").repla
 
 # Le corps désigne un en-tête ou un pied de page par l'identifiant de sa relation, et les notes par son type.
 NOTES = {"footnoteReference": "footnotes", "endnoteReference": "endnotes"}
+# Éléments qui relient les parties d'un DOCX entre elles, ou qui donnent leur type.
 LINKS = {"Relationship", "Default", "Override", "headerReference", "footerReference", *NOTES}
+
+# Contenus que les moteurs perdent ou changent, ou avec lesquels Word remplace autrement qu'eux.
+UNSUPPORTED = {
+    "altChunk": "un document importé",
+    "subDoc": "un sous-document",
+    "customXml": "un balisage XML personnalisé",
+    "moveFrom": "un déplacement suivi",
+    "moveTo": "un déplacement suivi",
+    "ruby": "un guide phonétique",
+    "bdo": "un sens d'écriture imposé",
+    "dir": "un sens d'écriture imposé",
+    "softHyphen": "un trait d'union conditionnel",
+    "ptab": "une tabulation d'alignement",
+    "pgNum": "un numéro de page d'un ancien format",
+    "dayShort": "une date d'un ancien format",
+    "dayLong": "une date d'un ancien format",
+    "monthShort": "une date d'un ancien format",
+    "monthLong": "une date d'un ancien format",
+    "yearShort": "une date d'un ancien format",
+    "yearLong": "une date d'un ancien format",
+    "group": "un groupe verrouillé",
+    "sdt": "un contrôle de contenu inséré ou supprimé en suivi des modifications",
+    "tr": "un contrôle de contenu autour d'une ligne de tableau",
+    "tc": "un contrôle de contenu autour d'une cellule de tableau",
+    "hidden": "une ligne de tableau masquée",
+    "cellIns": "une cellule de tableau insérée en suivi des modifications",
+    "cellDel": "une cellule de tableau supprimée en suivi des modifications",
+    "trackRevisions": "le suivi des modifications activé",
+    "documentProtection": "une protection contre les modifications",
+}
+WORDPROCESSING = {
+    "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
+    "http://purl.oclc.org/ooxml/wordprocessingml/main",
+}
+OFF = {"0", "false", "off"}
 
 documents = {}
 
@@ -49,7 +86,9 @@ class EngineFailure(Exception):
 
 
 def is_sound(docx):
-    """Vérifie que chaque partie d'un DOCX est lisible, et que le corps et le texte auquel il renvoie sont présents.
+    """Dit si c'est bien un DOCX, dont chaque partie est lisible, avec son corps et le texte auquel il renvoie.
+
+    Lève `Unsupported` si le moteur en changerait le contenu.
 
     Les deux moteurs ouvrent sans erreur un DOCX abîmé, avec un document vide ou incomplet, et annoncent un
     enregistrement réussi quand la mémoire a manqué pour écrire le fichier. Le contrôle se fait ici et non
@@ -75,23 +114,57 @@ def is_sound(docx):
         (root, _), *references = parts[body]
         linked = targets(parts, body)
         return root == "document" and all(linked[NOTES.get(name, link["id"])] in parts for name, link in references)
+    except Unsupported:
+        raise
     except Exception:  # Archive, compression, chiffrement, XML, relation absente : tout échec de lecture se vaut.
         return False
 
 
 def read_links(part):
-    """Lit tout le XML d'une partie. Renvoie le nom et les attributs de sa racine, puis de chacun de ses renvois."""
-    links = []
+    """Lit tout le XML d'une partie. Renvoie le nom et les attributs de sa racine, puis de chaque élément de LINKS.
+
+    Lève `Unsupported` si la partie contient un élément que le moteur changerait.
+    """
+    links, parents = [], [""]
 
     def start(name, attributes):
-        name = name.rpartition(" ")[2]
-        if not links or name in LINKS:
-            links.append((name, {key.rpartition(" ")[2]: value for key, value in attributes.items()}))
+        space, _, name = name.rpartition(" ")
+        if name in UNSUPPORTED and space in WORDPROCESSING:
+            check_support(name, parents[-1], without_namespaces(attributes))
+        if len(parents) == 1 or name in LINKS:
+            links.append((name, without_namespaces(attributes)))
+        parents.append(name)
+
+    def end(name):
+        parents.pop()
 
     parser = expat.ParserCreate(namespace_separator=" ")
-    parser.StartElementHandler = start
+    parser.StartElementHandler, parser.EndElementHandler = start, end
     parser.ParseFile(part)
     return links
+
+
+def without_namespaces(attributes):
+    return {name.rpartition(" ")[2]: value for name, value in attributes.items()}
+
+
+def check_support(name, parent, attributes):
+    """Refuse un élément de UNSUPPORTED, sauf si sa place ou ses attributs le rendent sans effet."""
+    match name:
+        case "sdt":
+            supported = parent not in ("ins", "del")
+        case "tr" | "tc":
+            supported = parent != "sdtContent"
+        case "hidden":
+            supported = parent != "trPr" or attributes.get("val") in OFF
+        case "trackRevisions":
+            supported = attributes.get("val") in OFF
+        case "documentProtection":
+            supported = attributes.get("edit") != "trackedChanges" and attributes.get("enforcement", "0") in OFF
+        case _:
+            supported = False
+    if not supported:
+        raise Unsupported(f"le modèle contient {UNSUPPORTED[name]}")
 
 
 def targets(parts, name):
@@ -113,8 +186,6 @@ class Document:
         self.commands = 0
 
     def open(self, template):
-        if not is_sound(template):
-            raise CorruptedTemplate
         source, script = self.folder / "source.docx", self.folder / "script"
         source.write_bytes(template)
         script.write_text(f'builder.OpenFile("{source}", "");\n{LOOP}("{self.folder}");\n', encoding="utf-8")
@@ -218,6 +289,8 @@ class Handler(BaseHTTPRequestHandler):
     def act(self, name, action, content):
         match action:
             case "open":
+                if not is_sound(content):
+                    raise CorruptedTemplate
                 documents[name] = Document()
                 documents[name].open(content)
             case "replace":

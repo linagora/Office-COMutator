@@ -68,7 +68,7 @@ La suite complète passe avec les deux moteurs sur les machines gratuites de Git
 
 ## Limites constatées
 
-- Le moteur réécrit tout le DOCX : identifiants de styles renommés, parties ajoutées. Texte, gras, titre et tableau sont conservés, mais le fichier n'est pas identique au modèle.
+- Le moteur réécrit tout le DOCX : identifiants de styles renommés, parties ajoutées. Le fichier n'est donc pas identique au modèle. Une partie de la mise en forme se perd, et certains contenus aussi : l'adaptateur moteur refuse les modèles concernés ([listes](compatibility-matrix.md#modèles-refusés-à-louverture)).
 - **Les deux moteurs ouvrent sans erreur un DOCX abîmé** et donnent un document vide ou incomplet : corps tronqué ou absent, en-tête, pied de page ou notes manquants. L'adaptateur moteur vérifie donc que chaque partie du modèle est lisible et que le texte auquel le corps renvoie est présent. Sinon, il refuse le modèle.
 - **Les deux moteurs annoncent un enregistrement réussi quand la mémoire temporaire est pleine**, avec un fichier vide ou tronqué. L'adaptateur moteur vérifie donc aussi chaque document avant de le rendre, et répond par une erreur de panne s'il est abîmé. Ouvrir un modèle dans ces conditions échoue ou réussit entièrement (testé de 0 à 900 Ko libres).
 - `SearchAndReplace` remplace dans tout le document, en-têtes, pieds de page, notes et zones de texte compris, alors que `Document.Content.Find` de Word s'arrête au corps. L'adaptateur moteur ajoute donc d'abord un marqueur à chaque repère du corps, puis ne remplace que les repères marqués.
