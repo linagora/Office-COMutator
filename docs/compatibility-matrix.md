@@ -144,6 +144,8 @@ Word mesure la valeur avant de l'interpréter : `^p` compte pour deux caractère
 | Plus de 255 caractères | accepté | refusé |
 | Code `^`, tabulation, saut de ligne, trait d'union insécable U+2011, autre alphabet que le latin | non comparé | refusé |
 
+Une recherche sans `MatchCase` est acceptée si le texte commence par l'un de ces symboles : `{ } [ ] ( ) < > « » “ ” ‘ ’ ' # $ % @ _ * & + = / \ | ~ . , ; : ! ? § ° € -`. Il ne doit contenir ni `µ`, ni `İ`, ni `ſ`.
+
 Une espace, une apostrophe et un trait d'union trouvent les mêmes caractères au bord du texte cherché qu'au milieu.
 
 ### Arguments omis
