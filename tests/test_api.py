@@ -90,6 +90,14 @@ def compose(*arguments, override=None):
     return subprocess.run(command, input=override, capture_output=True, text=True, check=True).stdout
 
 
+def start_service():
+    """Attend que le service soit prêt, avec les réglages actuels."""
+    global PROXY
+    compose("up", "--wait")
+    # Le port change à chaque démarrage du proxy.
+    PROXY = compose("port", "proxy", "8080").strip()
+
+
 def run_in(service, *command):
     """Lance une commande dans un conteneur, pour observer ce que l'API ne montre pas."""
     return compose("exec", "-T", service, *command)
@@ -325,11 +333,8 @@ class ServiceTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        global PROXY
         cls.enterClassContext(mock.patch.dict(os.environ, cls.settings))
-        compose("up", "--wait")
-        # Le port change avec chaque conteneur du proxy.
-        PROXY = compose("port", "proxy", "8080").strip()
+        start_service()
 
     def session(self):
         session = Session()
