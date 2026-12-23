@@ -47,7 +47,7 @@ Une fois la session créée, chacune de ses opérations porte aussi l'en-tête `
 
 Après une coupure, renvoyer la dernière demande avec le même numéro. Elle n'est pas appliquée deux fois et reçoit la même réponse ; seul un enregistrement est refait, sans effet sur le document. Une demande plus ancienne est refusée.
 
-Une session sans demande est supprimée après dix minutes (`COMUTATOR_MAX_SILENCE_SECONDS`), avec ses documents, comme si Word avait été quitté. Toute demande repousse ce délai, qui ne court pas pendant une opération. Pour garder une session au repos, envoyer `POST /v1/sessions/{session}/alive`, sans numéro. Le même délai vaut pour renvoyer la fin d'une session.
+Une session sans demande est supprimée après dix minutes (`COMUTATOR_MAX_SILENCE_SECONDS`), avec ses documents, comme si Word avait été quitté. Toute demande repousse ce délai, qui ne court pas pendant une opération. Pour garder une session au repos, envoyer `POST /v1/sessions/{session}/alive`, sans numéro. Le même délai vaut pour renvoyer la fin d'une session, et pour une connexion muette, qui est ensuite fermée.
 
 Un modèle trop gros est refusé (413 `document-too-large`). Un document de trop l'est aussi (503 `too-many-documents`) : en fermer un, puis renvoyer l'ouverture avec le numéro suivant.
 

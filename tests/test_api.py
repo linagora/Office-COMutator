@@ -1510,6 +1510,17 @@ class SilenceTest(ServiceTest):
         self.assertEqual([line["result"] for line in lines if line["operation"] == "alive"], ["unknown-session"])
         self.assertNothingSensitiveInLogs()
 
+    def test_a_silent_connection_is_closed(self):
+        """Un poste éteint ne la ferme pas lui-même."""
+        host, port = PROXY.split(":")
+        with (
+            socket.create_connection((host, int(port)), timeout=20) as silent,
+            socket.create_connection((host, int(port)), timeout=20) as unfinished,
+        ):
+            unfinished.sendall(b"GET /v1/health HTTP/1.1\r\n")
+            for connection in (silent, unfinished):
+                self.assertEqual(connection.recv(1), b"")
+
 
 if __name__ == "__main__":
     unittest.main()
