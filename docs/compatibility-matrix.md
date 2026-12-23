@@ -46,7 +46,9 @@ pywin32 trouve ces numéros dans la bibliothèque de types de Word, sans jamais 
 | Situation | HRESULT | Code de Word (`scode`) | Proxy |
 |---|---|---|---|
 | Modèle absent | `0x80020009` | `0x800A1436` | |
-| Modèle corrompu | `0x80020009` | `0x800A1401` | même code |
+| Modèle qui n'est pas un DOCX, ou dont le corps est tronqué | `0x80020009` | `0x800A1401` | même code |
+| Classeur, archive tronquée, ou DOCX dont une partie est absente ou illisible | `0x80020009` | `0x800A16A0` | `0x800A1401` |
+| Contenu d'un modèle DOTX ou d'un document DOCM dans un fichier `.docx` | `0x80020009` | `0x800A141F` | `0x800A1401` |
 | Dossier de sortie absent | `0x80020009` | `0x800A1420` | |
 | Fichier de sortie verrouillé | `0x80020009` | `0x800A14E9` | |
 | Export PDF vers un dossier absent ou un fichier verrouillé | `0x80020009` | `0x80004005` | |
@@ -60,7 +62,7 @@ pywin32 trouve ces numéros dans la bibliothèque de types de Word, sans jamais 
 
 Dernière colonne vide : l'erreur vient du poste, l'adaptateur COM la rendra seul.
 
-Ne sont pas des erreurs : un fichier de sortie existant est écrasé, et un repère absent donne `False`. Un enregistrement en PDF par `SaveAs2` ne change pas le nom du document ouvert.
+Ne sont pas des erreurs : un fichier de sortie existant est écrasé, et un repère absent donne `False`. Un enregistrement en PDF par `SaveAs2` ne change pas le nom du document ouvert. Un modèle vide, de 0 octet, s'ouvre dans Word comme un document vide ; le proxy le refuse, avec `0x800A1401`.
 
 ## Remplacement
 
