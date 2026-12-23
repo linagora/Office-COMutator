@@ -1,8 +1,8 @@
 """Adaptateur moteur : garde un docbuilder allumé pour chaque document ouvert.
 
-Il reçoit du proxy des ordres littéraux : ouvrir, remplacer dans le corps, enregistrer, fermer. Les règles de Word
-restent dans le proxy. Seul à lire les documents, l'adaptateur moteur refuse ceux que le moteur ne rendrait pas comme
-Word. Son conteneur n'a pas de réseau : il écoute en HTTP sur un socket Unix.
+Il reçoit du proxy des ordres littéraux : ouvrir, remplacer dans le corps, contrôler avant d'imprimer, enregistrer,
+fermer. Les règles de Word restent dans le proxy. Seul à lire les documents, l'adaptateur moteur refuse ceux que le
+moteur ne rendrait pas comme Word. Son conteneur n'a pas de réseau : il écoute en HTTP sur un socket Unix.
 """
 
 import contextlib
@@ -107,11 +107,16 @@ class Document:
             raise Unsupported(answer)
         return answer
 
+    def check_printing(self):
+        """Lève `Unsupported` si le PDF ne serait pas celui de Word. Renvoie les polices qui lui manqueront."""
+        check_template(self.template)
+        return check_characters(self.ask("charactersByFont"), installed_fonts)
+
     def save(self, extension):
-        """Enregistre en « docx » ou en « pdf », et renvoie le contenu du fichier."""
-        if extension == "pdf":
-            check_template(self.template)
-            check_characters(self.ask("charactersByFont"), installed_fonts)
+        """Enregistre en « docx » ou en « pdf », et renvoie le contenu du fichier.
+
+        Un PDF demande d'abord `check_printing`, sans quoi il pourrait différer de celui de Word.
+        """
         output = self.folder / f"output.{extension}"
         self.ask("save", extension, str(output))
         content = output.read_bytes()
@@ -164,7 +169,7 @@ class Handler(BaseHTTPRequestHandler):
         except KeyError:
             status, answer = 404, b""
         except Unsupported as error:
-            status, answer = 501, str(error).encode()
+            status, answer = 501, json.dumps(error.args).encode()
         except (CorruptedTemplate, EngineFailure, OSError) as error:
             # Le moteur attend peut-être encore une commande qui n'a pas pu être écrite.
             close(name)
@@ -180,6 +185,8 @@ class Handler(BaseHTTPRequestHandler):
                 documents[name].open(content)
             case "replace":
                 return json.dumps(documents[name].replace(**json.loads(content))).encode()
+            case "check-printing":
+                return json.dumps(documents[name].check_printing()).encode()
             case "save":
                 return documents[name].save(**json.loads(content))
             case "close":

@@ -156,8 +156,11 @@ Dans un en-tête ou un pied de page, où Word recalcule presque tout, seuls sont
 
 Sans les polices de symboles de Windows, les moteurs dessinent tout de même les puces courantes : • et ♦ en Symbol (codes 183 et 168), ▪ ➢ ✓ ❖ ⬥ ● ■ □ ❑ ○ en Wingdings (167, 216, 252, 118, 119, 108, 110, 111, 113, 161). Pour les autres symboles, [ajouter la police](../README.md#ajouter-des-polices).
 
+Ni un symbole mal dessiné ni une police absente ne sont détectés à deux endroits : dans un champ simple (`w:fldSimple`), dont les moteurs ne montrent pas le contenu, et dans des lettres accentuées qui n'ont pas la même police que les autres (`w:hAnsi` différent de `w:ascii`).
+
 Le texte du PDF est celui de Word, mais pas toujours sa présentation :
 
+- Une police absente et sans [équivalent de mêmes largeurs](findings.md#licences) est remplacée par une autre : les lignes ne finissent pas au même endroit. Le journal la nomme.
 - La coupure automatique des mots n'est pas faite : les lignes ne finissent pas au même endroit.
 - Un emoji est imprimé en noir et blanc.
 - La mise en forme que les moteurs [perdent](#mise-en-forme-perdue-par-les-moteurs) manque aussi dans le PDF.

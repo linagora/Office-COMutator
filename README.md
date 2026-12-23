@@ -48,7 +48,7 @@ Les documents restent en mémoire vive et disparaissent à la fermeture. Si `doc
 
 ## Ajouter des polices
 
-Un PDF s'imprime avec les polices du moteur, toutes libres. Certains symboles sans police font [refuser le PDF](docs/compatibility-matrix.md#pdf).
+Un PDF s'imprime avec les polices du moteur, toutes libres. Celles qui manquent sont [au journal](#lire-le-journal), sauf Arial, Arial Narrow, Calibri, Cambria, Courier New et Times New Roman, remplacées par des polices de mêmes largeurs. Certains symboles sans police font [refuser le PDF](docs/compatibility-matrix.md#pdf).
 
 Pour ajouter des polices, déposer leurs fichiers (`.ttf`, `.otf` ou `.ttc`), lisibles par tous les comptes, dans `fonts/`, que Git ignore. Un changement dans ce dossier ne compte qu'après un redémarrage du moteur, qui ferme les documents ouverts. La seconde commande attend qu'il soit prêt :
 
@@ -61,7 +61,7 @@ Le DOCX garde toujours le nom des polices du modèle.
 
 ## Lire le journal
 
-`docker compose logs proxy` affiche une ligne JSON par opération, sans valeur, repère, texte de document, identifiant ni jeton :
+`docker compose logs proxy` affiche une ligne JSON par opération, sans valeur, repère, identifiant ni jeton. Des documents, elle ne donne que la taille et des noms de polices :
 
 ```json
 {"time": "2026-12-22T22:35:54.885+00:00", "operation": "replace", "session": 3, "document": 1, "count": 3, "result": "ok", "seconds": 0.014}
@@ -74,6 +74,7 @@ Le DOCX garde toujours le nom des polices du modèle.
 | `session`, `document` | Numéros internes, donnés dans l'ordre depuis le démarrage du proxy et dans la session |
 | `bytes` | Taille du modèle reçu ou du document rendu |
 | `count` | Nombre d'occurrences remplacées |
+| `missing_fonts` | Pour un PDF rendu, ou refusé faute de police, [polices](#ajouter-des-polices) du texte latin et des puces qui manquent au moteur, vingt au plus |
 | `repeated` | `true` quand l'appelant a renvoyé sa dernière demande : seul un enregistrement est alors refait |
 | `result` | `ok`, ou l'identifiant de l'erreur rendue |
 | `seconds` | Durée de l'opération |
