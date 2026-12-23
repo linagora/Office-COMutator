@@ -1,0 +1,53 @@
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+
+namespace OfficeComutator;
+
+/// <summary>L'objet Application de Word. Il ouvre une session dès sa création.</summary>
+[Guid("1762140F-8029-4FD8-AB7F-DADEFFE8C068"), ClassInterface(ClassInterfaceType.None)]
+public sealed class WordApplication : ComObject
+{
+    readonly Session session;
+    bool visible;
+    int displayAlerts;
+
+    public WordApplication() : base(typeof(_Application))
+    {
+        Program.Requested.Set();
+        try
+        {
+            session = Journal.Record(Name, "CreateInstance", () => new Session());
+        }
+        catch (WordError)
+        {
+            Program.Ended.Set();
+            throw;
+        }
+    }
+
+    public bool Visible
+    {
+        get => visible;
+        set
+        {
+            visible = value;
+            if (visible)
+            {
+                Journal.Remark("Réglé à True : aucune fenêtre ne s'affiche.");
+            }
+        }
+    }
+
+    public int DisplayAlerts
+    {
+        get => displayAlerts;
+        set => displayAlerts = value is 0 or -1 or -2
+            ? value : throw new WordError(0x800A16D3, "DisplayAlerts ne peut valoir que 0, -1 ou -2.");
+    }
+
+    public void Quit(Dictionary<string, object> arguments)
+    {
+        session.Quit(arguments);
+        Program.Ended.Set();
+    }
+}
