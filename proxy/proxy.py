@@ -7,12 +7,14 @@ import contextlib
 import datetime
 import hmac
 import http.client
+import io
 import itertools
 import json
 import logging
 import os
 import re
 import secrets
+import shutil
 import socket
 import sys
 import threading
@@ -400,6 +402,8 @@ def watch_sessions():
 
 
 class Handler(BaseHTTPRequestHandler):
+    # Un poste éteint ne ferme pas ses connexions.
+    timeout = MAX_SILENCE_SECONDS
     protocol_version = "HTTP/1.1"
     # Une demande illisible reçoit ainsi une réponse complète, avec son statut.
     default_request_version = "HTTP/1.1"
@@ -440,7 +444,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.close_connection:
             self.send_header("Connection", "close")
         self.end_headers()
-        self.wfile.write(body)
+        # Par blocs, car le délai de la connexion vaut pour tout ce qu'écrit un même appel.
+        shutil.copyfileobj(io.BytesIO(body), self.wfile)
 
     def send_error(self, code, *details):
         """Répond à ce que la bibliothèque standard refuse elle-même, sans citer la demande comme elle le ferait."""
