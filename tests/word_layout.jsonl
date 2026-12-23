@@ -43,6 +43,7 @@
 {"place": "suppression_au_milieu", "value": "Dupont", "found": false, "content": ["normal | avant {{su<suppression>XX</>ppression_au_milieu}} après"]}
 {"place": "texte_masque", "value": "Dupont", "found": false, "content": ["normal | avant <vanish>{{texte_masque}}</> après"]}
 {"place": "formule", "value": "Dupont", "found": false, "content": ["normal | avant <formule>{{formule}}</> après"]}
+{"place": "apres_formule", "value": "Dupont", "found": true, "content": ["normal | avant <formule>x</> puis Dupont après"]}
 {"place": "zone_de_texte", "value": "Dupont", "found": false, "content": ["normal | {{zone_de_texte}}", "normal | "]}
 {"place": "dernier", "value": "Dupont", "found": true, "content": ["normal | avant Dupont"]}
 {"place": "titre", "value": "un^pdeux", "found": true, "content": ["heading 1 | un", "heading 1 | deux"]}
@@ -90,6 +91,7 @@
 {"place": "suppression_au_milieu", "value": "un^pdeux", "found": false, "content": ["normal | avant {{su<suppression>XX</>ppression_au_milieu}} après"]}
 {"place": "texte_masque", "value": "un^pdeux", "found": false, "content": ["normal | avant <vanish>{{texte_masque}}</> après"]}
 {"place": "formule", "value": "un^pdeux", "found": false, "content": ["normal | avant <formule>{{formule}}</> après"]}
+{"place": "apres_formule", "value": "un^pdeux", "found": true, "content": ["normal | avant <formule>x</> puis un", "normal | deux après"]}
 {"place": "zone_de_texte", "value": "un^pdeux", "found": false, "content": ["normal | {{zone_de_texte}}", "normal | "]}
 {"place": "dernier", "value": "un^pdeux", "found": true, "content": ["normal | avant un", "normal | deux"]}
 {"place": "titre", "value": "^p", "found": true, "content": ["heading 1 | ", "heading 1 | "]}
@@ -137,6 +139,7 @@
 {"place": "suppression_au_milieu", "value": "^p", "found": false, "content": ["normal | avant {{su<suppression>XX</>ppression_au_milieu}} après"]}
 {"place": "texte_masque", "value": "^p", "found": false, "content": ["normal | avant <vanish>{{texte_masque}}</> après"]}
 {"place": "formule", "value": "^p", "found": false, "content": ["normal | avant <formule>{{formule}}</> après"]}
+{"place": "apres_formule", "value": "^p", "found": true, "content": ["normal | avant <formule>x</> puis ", "normal |  après"]}
 {"place": "zone_de_texte", "value": "^p", "found": false, "content": ["normal | {{zone_de_texte}}", "normal | "]}
 {"place": "dernier", "value": "^p", "found": true, "content": ["normal | avant ", "normal | "]}
 {"place": "titre", "value": "un^p^pdeux", "found": true, "content": ["heading 1 | un", "heading 1 | ", "heading 1 | deux"]}
@@ -184,6 +187,7 @@
 {"place": "suppression_au_milieu", "value": "un^p^pdeux", "found": false, "content": ["normal | avant {{su<suppression>XX</>ppression_au_milieu}} après"]}
 {"place": "texte_masque", "value": "un^p^pdeux", "found": false, "content": ["normal | avant <vanish>{{texte_masque}}</> après"]}
 {"place": "formule", "value": "un^p^pdeux", "found": false, "content": ["normal | avant <formule>{{formule}}</> après"]}
+{"place": "apres_formule", "value": "un^p^pdeux", "found": true, "content": ["normal | avant <formule>x</> puis un", "normal | ", "normal | deux après"]}
 {"place": "zone_de_texte", "value": "un^p^pdeux", "found": false, "content": ["normal | {{zone_de_texte}}", "normal | "]}
 {"place": "dernier", "value": "un^p^pdeux", "found": true, "content": ["normal | avant un", "normal | ", "normal | deux"]}
 {"place": "titre", "value": "", "found": true, "content": ["heading 1 | "]}
@@ -231,6 +235,7 @@
 {"place": "suppression_au_milieu", "value": "", "found": false, "content": ["normal | avant {{su<suppression>XX</>ppression_au_milieu}} après"]}
 {"place": "texte_masque", "value": "", "found": false, "content": ["normal | avant <vanish>{{texte_masque}}</> après"]}
 {"place": "formule", "value": "", "found": false, "content": ["normal | avant <formule>{{formule}}</> après"]}
+{"place": "apres_formule", "value": "", "found": true, "content": ["normal | avant <formule>x</> puis  après"]}
 {"place": "zone_de_texte", "value": "", "found": false, "content": ["normal | {{zone_de_texte}}", "normal | "]}
 {"place": "dernier", "value": "", "found": true, "content": ["normal | avant "]}
 {"place": "titre", "value": "a^&b", "found": true, "content": ["heading 1 | a{{titre}}b"]}
@@ -278,5 +283,6 @@
 {"place": "suppression_au_milieu", "value": "a^&b", "found": false, "content": ["normal | avant {{su<suppression>XX</>ppression_au_milieu}} après"]}
 {"place": "texte_masque", "value": "a^&b", "found": false, "content": ["normal | avant <vanish>{{texte_masque}}</> après"]}
 {"place": "formule", "value": "a^&b", "found": false, "content": ["normal | avant <formule>{{formule}}</> après"]}
+{"place": "apres_formule", "value": "a^&b", "found": true, "content": ["normal | avant <formule>x</> puis a{{apres_formule}}b après"]}
 {"place": "zone_de_texte", "value": "a^&b", "found": false, "content": ["normal | {{zone_de_texte}}", "normal | "]}
 {"place": "dernier", "value": "a^&b", "found": true, "content": ["normal | avant a{{dernier}}b"]}

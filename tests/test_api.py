@@ -63,7 +63,7 @@ REFUSED_VALUES = {
     place: values
     for places, values in {
         "bord_de_lien, bord_de_controle, controle_verrouille, texte_masque": {*VALUES},
-        "liste_deroulante, texte_d_attente, insertion_surlignee": {*VALUES},
+        "liste_deroulante, texte_d_attente, insertion_surlignee, apres_formule": {*VALUES},
         "controle, controle_partiel, controles_imbriques, texte_brut, date, liste_modifiable": SEVERAL_PARAGRAPHS
         | {""},
         "controle_bloc": {""},

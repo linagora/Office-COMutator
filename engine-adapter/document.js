@@ -63,6 +63,10 @@
     }
   };
 
+  /* Dit si un élément de paragraphe est une formule, ou un contrôle de contenu qui en contient une. */
+  const hasFormula = (element) => element.GetClassType() === "math"
+    || Boolean(element.GetElementsCount) && elements(element).some(hasFormula);
+
   /* Contrôles de contenu en ligne qui contiennent un repère, y compris l'un dans l'autre. */
   const controlsAround = (parent, count) => elements(parent)
     .filter((element) => /Sdt|Form/.test(element.GetClassType()) && count(textOf(element)))
@@ -111,7 +115,13 @@
       }
     }
     for (const paragraph of places.values()) {
-      readable += count(elements(paragraph).map(textOf).join(""));
+      const pieces = elements(paragraph);
+      const formula = pieces.findIndex(hasFormula);
+      if (formula >= 0 && count(pieces.slice(formula).map(textOf).join(""))) {
+        /* ONLYOFFICE écrirait la valeur quelques caractères à côté. */
+        return "un repère suit une formule dans le même paragraphe";
+      }
+      readable += count(pieces.map(textOf).join(""));
       const inline = controlsAround(paragraph, count);
       const block = paragraph.GetParentContentControl();
       if ([...inline, ...(block ? [block] : [])].some(isFilledFromList)) {
@@ -150,7 +160,7 @@
     try {
       found = variants.flatMap(search);
     } catch (error) { /* Euro-Office ne sait pas chercher un texte présent à ces endroits. */
-      return "le même texte se trouve dans une formule, ou dans un lien qui contient un signet";
+      return "un repère se trouve dans une formule, la suit dans le même paragraphe, ou touche un signet dans un lien";
     }
     if (found.length !== matches.length) {
       return "un repère se trouve dans une formule ou dans un contrôle de contenu verrouillé";
