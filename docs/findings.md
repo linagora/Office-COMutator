@@ -42,6 +42,25 @@ La suite complète passe avec les deux moteurs sur les machines gratuites de Git
 - GitHub annonce [14 Go de disque](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) pour ces machines. Celles de l'essai en avaient 86 de libres.
 - Second essai, avec un test cassé exprès pour Euro-Office : sa suite a échoué sur ce seul test, et celle d'ONLYOFFICE est restée verte.
 
+## Gros documents
+
+Mesures sur le M4 Pro, un document et un moteur à la fois, avec les limites par défaut.
+
+| Modèle | Moteur | Ouverture | Remplacement | DOCX | PDF | Mémoire du moteur, au plus |
+|---|---|---|---|---|---|---|
+| 50 Mo d'images | ONLYOFFICE | 0,7 s | moins de 0,1 s | 1,2 s | 0,7 s | 0,4 Go |
+| | Euro-Office | 0,9 s | moins de 0,1 s | 1,5 s | 0,7 s | 0,4 Go |
+| 500 000 mots, 1 059 pages | ONLYOFFICE | 2,5 s | 0,9 s | 0,4 s | 9,4 s | 0,8 Go |
+| | Euro-Office | 2,9 s | 2,2 s | 0,4 s | 8,8 s | 2,8 Go |
+| 1 million de mots | ONLYOFFICE | 5,2 s | 1,7 s | 0,7 s | 19,6 s | 1,4 Go |
+| | Euro-Office | 5,3 s | panne | | | 4 Go, la limite |
+| 2,5 millions de mots | ONLYOFFICE | 12,7 s | 6,1 s | 2,1 s | 49,2 s | 3,2 Go |
+
+- Les valeurs par défaut sont confirmées. Un modèle de 450 Mo une fois décompressé, plein d'images BMP, s'ouvre en 7 s avec 0,9 Go. Vingt documents ordinaires, de [90 à 150 Mo chacun](adr/0002-un-moteur-allume-par-document.md), tiennent dans 4 Go.
+- Vingt documents de 50 Mo n'y tiendraient pas, d'après la mémoire mesurée pour un seul. Un site qui en traite de tels doit donner plus de mémoire au moteur, ou limiter davantage les documents ouverts.
+- Le texte compte bien plus que la taille du fichier. S'il épuise la mémoire, le moteur de ce document s'arrête et l'appelant reçoit une erreur de panne ; les autres documents restent ouverts.
+- Le proxy n'a pas dépassé 0,1 Go.
+
 ## Moteur retenu
 
 `docbuilder`, l'outil en ligne de commande livré dans les deux images. Ni serveur, ni réseau, ni navigateur. Il est fait pour exécuter un script puis s'arrêter, mais le service le garde allumé tant que le document est ouvert ([ADR 0002](adr/0002-un-moteur-allume-par-document.md)).
