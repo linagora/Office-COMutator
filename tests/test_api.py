@@ -98,9 +98,6 @@ def leftovers():
     return run_in("engine", "sh", "-c", "ls -A /tmp; cat /proc/[0-9]*/comm | grep -E 'docbuilder|x2t' || true").split()
 
 
-PROXY = compose("port", "proxy", "8080").strip()
-
-
 class Refused(Exception):
     """Une erreur rendue par l'API : son statut HTTP et son contenu."""
 
@@ -264,7 +261,19 @@ class Document:
         return self.send("close", {"SaveChanges": 0, **arguments})
 
 
-class ApiTest(unittest.TestCase):
+class ServiceTest(unittest.TestCase):
+    """Outils communs aux tests du service, qui démarre avec les réglages de chaque classe."""
+
+    settings = {}
+
+    @classmethod
+    def setUpClass(cls):
+        global PROXY
+        cls.enterClassContext(mock.patch.dict(os.environ, cls.settings))
+        compose("up", "--wait")
+        # Le port change avec chaque conteneur du proxy.
+        PROXY = compose("port", "proxy", "8080").strip()
+
     def session(self):
         session = Session()
         self.addCleanup(session.quit)
@@ -289,6 +298,8 @@ class ApiTest(unittest.TestCase):
         """Ni valeur, ni repère, ni identifiant, ni jeton."""
         self.assertNotRegex(compose("logs"), "|".join([*words, "{{", "[0-9a-f]{32}"]))
 
+
+class ApiTest(ServiceTest):
     def test_fills_the_template_for_each_patient(self):
         with open(FIXTURES / "patients.csv", encoding="utf-8", newline="") as file:
             patients = list(csv.DictReader(file))
