@@ -55,7 +55,7 @@ TEXT = r"[^\^\x00-\x1f\ud800-\udfff\ufffe\uffff]"
 REPLACE = {
     # Lettres latines et ponctuation : pour elles seules, on sait ce que Word trouve d'autre. Exclus : « ^ », les
     # guillemets droits, dont la recherche varie selon leur voisinage, et U+2011, que le moteur prend pour « - ».
-    "FindText": re.compile("[ !#-\\]_-~\u00a0-\u017f\u2010\u2012-\u2027\u2030-\u205e€]{1,255}"),
+    "FindText": [re.compile("[ !#-\\]_-~\u00a0-\u017f\u2010\u2012-\u2027\u2030-\u205e€]{1,255}")],
     "MatchCase": [True, False],
     "MatchWholeWord": [False],
     "MatchWildcards": [False],
@@ -65,7 +65,7 @@ REPLACE = {
     "Wrap": [0],
     "Format": [False],
     # Codes « ^ », tabulation, \n, \v (saut de ligne de Word) et \r n'ont été comparés que dans la valeur.
-    "ReplaceWith": re.compile(rf"(?:{TEXT}|[\^\t\n\v\r])*"),
+    "ReplaceWith": [re.compile(rf"(?:{TEXT}|[\^\t\n\v\r])*")],
     "Replace": [2],
 }
 SAVE_AS = {
@@ -218,15 +218,17 @@ def read_arguments(content):
     return arguments
 
 
+def matches(value, expected):
+    """Dit si une valeur est celle qui a été comparée à Word, ou si elle en suit le motif."""
+    if isinstance(expected, re.Pattern):
+        return isinstance(value, str) and expected.fullmatch(value)
+    return value == expected
+
+
 def check(arguments, compared):
     """Renvoie les arguments d'une demande, ou refuse en le nommant celui qui n'a pas été comparé à Word."""
     for name in {**compared, **arguments}:
-        value, expected = arguments.get(name), compared.get(name, [])
-        if isinstance(expected, re.Pattern):
-            accepted = isinstance(value, str) and expected.fullmatch(value)
-        else:
-            accepted = value in expected
-        if not accepted:
+        if not any(matches(arguments.get(name), expected) for expected in compared.get(name, [])):
             raise Refusal("not-compared", name)
     return arguments
 
