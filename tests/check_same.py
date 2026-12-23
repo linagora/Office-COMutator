@@ -9,7 +9,7 @@ import zipfile
 from pathlib import Path
 
 VOLATILE = re.compile(
-    rb' w(?:14)?:(?:rsid\w*|paraId|textId)="[0-9A-F]{8}"'
+    rb' w(?:p?14)?:(?:rsid\w*|paraId|textId|anchorId|editId)="[0-9A-F]{8}"'
     rb"|<w:rsids>.*?</w:rsids>"
     rb"|<w1[45]:docId [^>]*/>"
     rb"|<dcterms:(?:created|modified)[ >].*?</dcterms:\w+>"
