@@ -2,6 +2,7 @@
 
 import io
 import zipfile
+import zlib
 
 
 def damaged(docx, name, change=lambda content: None):
@@ -12,6 +13,20 @@ def damaged(docx, name, change=lambda content: None):
             content = change(source.read(part)) if part == name else source.read(part)
             if content is not None:
                 target.writestr(part, content)
+    return output.getvalue()
+
+
+def with_zeros(docx, *sizes, announced=None, summed=None, compression=zipfile.ZIP_DEFLATED):
+    """Ajoute à un DOCX des parties pleines de zéros, qui se compressent presque entièrement.
+
+    Avec `announced`, l'archive leur donne cette taille. Avec `summed`, leur somme de contrôle s'arrête à cette taille.
+    """
+    output = io.BytesIO(docx)
+    with zipfile.ZipFile(output, "a", compression) as package:
+        for number, size in enumerate(sizes):
+            package.writestr(f"word/media/{number}.png", bytes(size))
+            part = package.getinfo(f"word/media/{number}.png")
+            part.file_size, part.CRC = announced or size, zlib.crc32(bytes(summed or size))
     return output.getvalue()
 
 

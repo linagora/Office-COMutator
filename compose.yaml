@@ -47,6 +47,8 @@ services:
       args:
         ENGINE: "${COMUTATOR_ENGINE:?choisir le moteur avec COMUTATOR_ENGINE=onlyoffice ou COMUTATOR_ENGINE=euro-office}"
     network_mode: none
+    environment:
+      COMUTATOR_MAX_UNPACKED_SIZE_MB: "${COMUTATOR_MAX_UNPACKED_SIZE_MB:-500}"
     volumes:
       - socket:/run/comutator
       # Polices du site, relevées à chaque démarrage.

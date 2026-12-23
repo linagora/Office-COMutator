@@ -6,8 +6,10 @@ conteneur isolé lit le contenu des documents.
 """
 
 import io
+import math
 import os
 import re
+import sys
 import zipfile
 from xml.parsers import expat
 
@@ -67,21 +69,25 @@ class Unsupported(Exception):
     """
 
 
+class TooLarge(Exception):
+    """Les parties du document dépassent ensemble la taille permise."""
+
+
 def is_sound_pdf(pdf):
     """Dit si c'est bien un PDF entier. Sa fin donne la position d'un objet, qu'un morceau perdu aurait décalé."""
     end = re.search(rb"startxref\s(\d+)\s%%EOF\s$", pdf[-100:])
     return bool(pdf.startswith(b"%PDF-") and end and re.compile(rb"\d+ \d+ obj\s").match(pdf, int(end[1])))
 
 
-def is_sound_docx(docx):
+def is_sound_docx(docx, max_size=math.inf):
     """Dit si c'est bien un DOCX, dont chaque partie est lisible, avec son corps et le texte auquel il renvoie.
 
-    Lève `Unsupported` si le moteur en changerait le contenu.
+    Lève `Unsupported` si le moteur en changerait le contenu, et `TooLarge` si, une fois décompressé, il dépasse
+    `max_size` octets.
     """
     try:
         with zipfile.ZipFile(io.BytesIO(docx)) as archive:
-            if archive.testzip():
-                return False
+            check_parts(archive, max_size)
             parts = {}
             for name in archive.namelist():
                 if name.endswith((".xml", ".rels")):
@@ -98,10 +104,35 @@ def is_sound_docx(docx):
         (root, _), *references = parts[body]
         linked = targets(parts, body)
         return root == "document" and all(linked[NOTES.get(name, link["id"])] in parts for name, link in references)
-    except Unsupported:
+    except (Unsupported, TooLarge):
         raise
     except Exception:  # Archive, compression, chiffrement, XML, relation absente : tout échec de lecture se vaut.
         return False
+
+
+def check_parts(archive, max_size):
+    """Lit chaque partie jusqu'à sa vraie fin, que l'archive cacherait en annonçant une taille plus petite.
+
+    Lève `TooLarge` si, une fois décompressées, elles dépassent ensemble `max_size` octets.
+    """
+    # Le moteur les écrit en mémoire, où une partie prend de la place même vide.
+    total = 4096 * len(archive.infolist())
+    if total > max_size:
+        raise TooLarge
+    for part in archive.infolist():
+        # Les autres compressions, que le format DOCX exclut, peuvent remplir la mémoire dès le premier bloc.
+        if part.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+            raise zipfile.BadZipFile
+        announced, part.file_size = part.file_size, sys.maxsize
+        size = 0
+        with archive.open(part) as content:
+            while block := content.read(65536):
+                size += len(block)
+                if total + size > max_size:
+                    raise TooLarge
+        if size != announced:
+            raise zipfile.BadZipFile
+        total += size
 
 
 def read_links(part):

@@ -174,6 +174,8 @@ def call_engine(method, path, content=b""):
     match response.status:
         case 200:
             return answer
+        case 413:
+            raise Refusal("document-too-large", "COMUTATOR_MAX_UNPACKED_SIZE_MB")
         case 422:
             raise Refusal("corrupted-template")
         case 501:
