@@ -1,0 +1,228 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.ExceptionServices;
+using System.Runtime.InteropServices;
+using DISPPARAMS = System.Runtime.InteropServices.ComTypes.DISPPARAMS;
+using INVOKEKIND = System.Runtime.InteropServices.ComTypes.INVOKEKIND;
+
+namespace OfficeComutator;
+
+/// <summary>L'interface par laquelle Windows transmet les appels de l'application cliente.</summary>
+[ComImport, Guid("00020400-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IDispatch
+{
+    [PreserveSig]
+    int GetTypeInfoCount(out int count);
+
+    [PreserveSig]
+    int GetTypeInfo(int index, int locale, out IntPtr typeInfo);
+
+    [PreserveSig]
+    int GetIDsOfNames(ref Guid reserved,
+        [MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.LPWStr, SizeParamIndex = 2)] string[] names,
+        int count, int locale, [Out, MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 2)] int[] ids);
+
+    [PreserveSig]
+    int Invoke(int id, ref Guid reserved, int locale, short kind, ref DISPPARAMS arguments, IntPtr result,
+        IntPtr error, IntPtr argumentError);
+}
+
+/// <summary>
+/// Un objet de Word, tel que le voit l'application cliente. Une interface C# en décrit les membres. La classe en donne
+/// les propriétés sous le même nom, et les méthodes avec un seul argument : ceux que l'application cliente a donnés.
+/// </summary>
+/// <remarks>
+/// Il reçoit lui-même les appels, car .NET exécuterait une méthode à sa simple lecture, ne dirait pas quels membres
+/// manquent et mettrait toutes les erreurs dans une exception.
+/// </remarks>
+public abstract class ComObject : IDispatch, ICustomQueryInterface
+{
+    const int Ok = 0;
+    const int BadIndex = unchecked((int)0x8002000B);
+
+    static readonly object turn = new object();
+    static readonly Dictionary<Type, VarEnum> comTypes = new Dictionary<Type, VarEnum>
+    {
+        [typeof(bool)] = VarEnum.VT_BOOL,
+        [typeof(int)] = VarEnum.VT_I4,
+    };
+
+    readonly Type description;
+
+    protected ComObject(Type description)
+    {
+        this.description = description;
+    }
+
+    protected string Name => description.Name.TrimStart('_');
+
+    IEnumerable<MemberInfo> Members =>
+        description.GetMembers().Where(member => member.IsDefined(typeof(DispIdAttribute)));
+
+    /// <summary>Attend la fin de l'appel en cours, avec sa ligne au journal.</summary>
+    public static void WaitForCurrentCall()
+    {
+        lock (turn)
+        {
+        }
+    }
+
+    static int IdOf(MemberInfo member)
+    {
+        return member.GetCustomAttribute<DispIdAttribute>().Value;
+    }
+
+    static bool SameName(string first, string second)
+    {
+        return first.Equals(second, StringComparison.OrdinalIgnoreCase);
+    }
+
+    CustomQueryInterfaceResult ICustomQueryInterface.GetInterface(ref Guid id, out IntPtr pointer)
+    {
+        // .NET donnerait sinon son propre IDispatch.
+        bool asked = id == typeof(IDispatch).GUID;
+        pointer = asked
+            ? Marshal.GetComInterfaceForObject(this, typeof(IDispatch), CustomQueryInterfaceMode.Ignore) : IntPtr.Zero;
+        return asked ? CustomQueryInterfaceResult.Handled : CustomQueryInterfaceResult.NotHandled;
+    }
+
+    int IDispatch.GetTypeInfoCount(out int count)
+    {
+        count = 1;
+        return Ok;
+    }
+
+    int IDispatch.GetTypeInfo(int index, int locale, out IntPtr typeInfo)
+    {
+        typeInfo = index == 0 ? Marshal.GetITypeInfoForType(description) : IntPtr.Zero;
+        return index == 0 ? Ok : BadIndex;
+    }
+
+    int IDispatch.GetIDsOfNames(ref Guid reserved, string[] names, int count, int locale, int[] ids)
+    {
+        // Le nom du membre, puis ceux des arguments nommés. -1 : inconnu.
+        MemberInfo member = Members.FirstOrDefault(one => SameName(one.Name, names[0]));
+        ParameterInfo[] parameters = (member as MethodInfo)?.GetParameters() ?? new ParameterInfo[0];
+        for (int i = 0; i < count; i++)
+        {
+            ids[i] = i > 0 ? Array.FindIndex(parameters, one => SameName(one.Name, names[i]))
+                : member != null ? IdOf(member) : -1;
+        }
+        int unknown = Array.IndexOf(ids, -1);
+        if (unknown < 0)
+        {
+            return Ok;
+        }
+        var failure = new WordError(0x80020006,
+            unknown > 0 ? "Argument inconnu : " + names[unknown] + "." : "Membre inconnu.");
+        Journal.Write(Name, names[0], failure);
+        return failure.HResult;
+    }
+
+    int IDispatch.Invoke(int id, ref Guid reserved, int locale, short kind, ref DISPPARAMS arguments, IntPtr result,
+        IntPtr error, IntPtr argumentError)
+    {
+        MemberInfo member = Members.FirstOrDefault(one => IdOf(one) == id);
+        DISPPARAMS received = arguments;
+        // Une application cliente à plusieurs fils peut faire plusieurs appels à la fois.
+        lock (turn)
+        {
+            try
+            {
+                object answer = Journal.Record(Name, member?.Name ?? "numéro " + id,
+                    () => Perform(member, (INVOKEKIND)kind, received));
+                if (answer != null && result != IntPtr.Zero)
+                {
+                    Marshal.GetNativeVariantForObject(answer, result);
+                }
+                return Ok;
+            }
+            catch (WordError failure)
+            {
+                if (failure.Code == WordError.Gone)
+                {
+                    Program.Ended.Set();
+                }
+                return failure.Report(error);
+            }
+        }
+    }
+
+    /// <summary>Exécute un appel. VBScript demande à la fois une méthode et la lecture d'une propriété.</summary>
+    object Perform(MemberInfo member, INVOKEKIND kind, DISPPARAMS arguments)
+    {
+        if (Program.Ended.WaitOne(0))
+        {
+            throw new WordError(WordError.Gone, "L'application a été quittée.");
+        }
+        object[] values = arguments.cArgs == 0
+            ? new object[0] : Marshal.GetObjectsForNativeVariants(arguments.rgvarg, arguments.cArgs);
+        bool asMethod = kind.HasFlag(INVOKEKIND.INVOKE_FUNC), asRead = kind.HasFlag(INVOKEKIND.INVOKE_PROPERTYGET);
+        PropertyInfo property = GetType().GetProperty(member?.Name ?? "");
+        switch (member)
+        {
+            case MethodInfo method when asMethod:
+                return Run(GetType().GetMethod(method.Name), NameArguments(method, values, arguments));
+            case MethodInfo when asRead:
+                throw new WordError(0x800A16E6, member.Name + " n'est pas une propriété.");
+            case PropertyInfo when asRead:
+                return Run(property.GetGetMethod());
+            case PropertyInfo when asMethod:
+                throw new WordError(0x800A16E7, member.Name + " n'est pas une méthode.");
+            case PropertyInfo when property.CanWrite:
+                return Run(property.GetSetMethod(), ConvertLikeWord(values.Single(), property.PropertyType));
+            default:
+                throw new WordError(0x80020003, "Numéro inconnu, ou propriété en lecture seule.");
+        }
+    }
+
+    object Run(MethodInfo method, params object[] values)
+    {
+        try
+        {
+            return method.Invoke(this, values);
+        }
+        catch (TargetInvocationException exception)
+        {
+            // L'erreur d'origine, sans perdre l'endroit où elle est née.
+            ExceptionDispatchInfo.Capture(exception.InnerException).Throw();
+            throw;
+        }
+    }
+
+    /// <summary>Donne leur nom aux arguments reçus. Un argument omis n'y figure pas.</summary>
+    static Dictionary<string, object> NameArguments(MethodInfo method, object[] values, DISPPARAMS arguments)
+    {
+        ParameterInfo[] parameters = method.GetParameters();
+        if (values.Length > parameters.Length)
+        {
+            throw new WordError(0x8002000E, "Argument de trop.");
+        }
+        var named = new Dictionary<string, object>();
+        for (int i = 0; i < values.Length; i++)
+        {
+            // Windows donne d'abord les arguments nommés, puis les autres, du dernier au premier.
+            int position = i < arguments.cNamedArgs
+                ? Marshal.ReadInt32(arguments.rgdispidNamedArgs, i * sizeof(int)) : values.Length - 1 - i;
+            if (values[i] != Type.Missing)
+            {
+                named[parameters[position].Name] = values[i];
+            }
+        }
+        return named;
+    }
+
+    /// <summary>Convertit une valeur. Un entier reçoit -1 pour True, et non 1 comme avec .NET.</summary>
+    static object ConvertLikeWord(object value, Type type)
+    {
+        object converted = null;
+        int code = VariantChangeType(ref converted, ref value, 0, (short)comTypes[type]);
+        return code == Ok ? converted : throw new WordError(unchecked((uint)code), "Valeur impossible à convertir.");
+    }
+
+    [DllImport("oleaut32.dll")]
+    static extern int VariantChangeType([MarshalAs(UnmanagedType.Struct)] ref object converted,
+        [MarshalAs(UnmanagedType.Struct)] ref object value, short flags, short type);
+}
