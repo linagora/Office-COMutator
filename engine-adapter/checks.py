@@ -237,6 +237,8 @@ def field_type(instruction):
 def check_support(name, parent, attributes):
     """Refuse un élément de UNSUPPORTED, sauf si sa place ou ses attributs le rendent sans effet."""
     match name:
+        case "fldSimple" if field_type(attributes["instr"]) == "DOCVARIABLE":
+            raise Unsupported("le modèle contient un champ DOCVARIABLE, dont le moteur perdrait la variable")
         case "fldSimple":
             updated = field_type(attributes["instr"]) in UPDATED_ON_OPENING
             supported = not updated and attributes.get("dirty", "0") in OFF

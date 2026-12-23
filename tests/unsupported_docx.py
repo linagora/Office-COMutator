@@ -90,6 +90,7 @@ BODIES = {
     "une cellule de tableau supprimée en suivi des modifications": f"{OPEN_TABLE}<w:tr>"
     + CELL.replace("</w:tcPr>", f"<w:cellDel {REVISION}/></w:tcPr>")
     + "</w:tr></w:tbl>",
+    "DOCVARIABLE": f"<w:p>{field(' DOCVARIABLE nom ')}</w:p>",
     "du texte en plusieurs versions, comme un emoji": f"<w:p><w:r>{EMOJI}</w:r></w:p>",
     "du texte dans un balisage étranger à Word": '<w:p xmlns:x="urn:x" mc:Ignorable="x" mc:ProcessContent="x:y">'
     f"<x:y>{RUN}</x:y></w:p>",
