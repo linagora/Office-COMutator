@@ -166,6 +166,8 @@ Le texte du PDF est celui de Word, mais pas toujours sa présentation :
 - La coupure automatique des mots n'est pas faite : les lignes ne finissent pas au même endroit.
 - Un emoji est imprimé en noir et blanc.
 - La mise en forme que les moteurs [perdent](#mise-en-forme-perdue-par-les-moteurs) manque aussi dans le PDF.
+- Word ne tire des titres un plan de navigation qu'avec `SaveAs2`. ONLYOFFICE en met un dans tous les PDF, Euro-Office dans aucun.
+- Euro-Office n'y met pas les balises d'accessibilité, que Word et ONLYOFFICE écrivent toujours.
 
 ## Modèles refusés à l'ouverture
 
