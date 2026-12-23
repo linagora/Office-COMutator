@@ -1,6 +1,7 @@
 """Modèles abîmés, pour comparer le service à Word."""
 
 import io
+import warnings
 import zipfile
 import zlib
 
@@ -27,6 +28,15 @@ def with_zeros(docx, *sizes, announced=None, summed=None, compression=zipfile.ZI
             package.writestr(f"word/media/{number}.png", bytes(size))
             part = package.getinfo(f"word/media/{number}.png")
             part.file_size, part.CRC = announced or size, zlib.crc32(bytes(summed or size))
+    return output.getvalue()
+
+
+def with_second_body(docx, name):
+    """Ajoute à un DOCX une autre version du corps, sous un nom que les moteurs confondent avec celui de la première."""
+    output = io.BytesIO(docx)
+    # Python avertit quand les deux noms sont identiques.
+    with zipfile.ZipFile(output, "a") as package, warnings.catch_warnings(action="ignore"):
+        package.writestr(name, package.read("word/document.xml").replace(b"Compte rendu", b"Autre texte"))
     return output.getvalue()
 
 
@@ -90,4 +100,8 @@ def damaged_templates(template, hard_cases):
             hard_cases, "word/document.xml", lambda part: part.replace(b"footnoteReference", b"endnoteReference")
         ),
         "relations absentes": damaged(hard_cases, "word/_rels/document.xml.rels"),
+        **{
+            f"corps en double, {name}": with_second_body(template, name)
+            for name in ("word/document.xml", "Word/Document.xml", "word\\document.xml", "/word//x/../document.xml")
+        },
     }

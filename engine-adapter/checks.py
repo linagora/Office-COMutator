@@ -119,6 +119,10 @@ def check_parts(archive, max_size):
     total = 4096 * len(archive.infolist())
     if total > max_size:
         raise TooLarge
+    # Comme Word, qui ne fait pas la différence entre « word/a.xml » et « Word\.\A.xml ». Les moteurs en liraient une.
+    names = [full_name(part.filename.replace("\\", "/")).lower() for part in archive.infolist() if not part.is_dir()]
+    if len(set(names)) < len(names):
+        raise zipfile.BadZipFile
     for part in archive.infolist():
         # Les autres compressions, que le format DOCX exclut, peuvent remplir la mémoire dès le premier bloc.
         if part.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
