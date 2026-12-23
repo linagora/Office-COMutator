@@ -180,7 +180,7 @@ Comme Word, l'adaptateur COM rend `0x80010108` et `0x800706BA` directement, comm
 
 | Appel de l'application cliente | Travail de l'adaptateur COM |
 |---|---|
-| `Dispatch("Word.Application")` | créer une session, avec un nouvel identifiant |
+| demande de `PocWord.Application` | créer une session, avec un nouvel identifiant |
 | `Documents.Open` | lire le fichier, puis ouvrir un document avec son contenu |
 | `Document.Content.Find.Execute` | remplacer, puis rendre `found` |
 | `Document.SaveAs2`, `Document.ExportAsFixedFormat` | enregistrer, puis écrire le fichier |
