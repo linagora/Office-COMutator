@@ -1,14 +1,14 @@
 # Office-COMutator
 
-Faire tourner une application Windows qui pilote Word par COM **sans la modifier et sans Word** : un adaptateur COM local transmet les appels à un proxy, qui produit les documents avec un moteur libre.
+Faire tourner **sans Word** une application Windows qui pilote Word par COM : un adaptateur COM local transmet les appels à un proxy, qui produit les documents avec un moteur libre. L'application ne change que le nom qu'elle demande, `PocWord.Application` au lieu de `Word.Application` ([pourquoi](docs/adr/0004-nom-propre-a-l-adaptateur-com.md)).
 
-**État : phase 2 terminée.** Le proxy remplit un modèle et rend le DOCX et le PDF par son [API](docs/api.md), avec les deux moteurs. L'adaptateur COM n'existe pas encore. Bilan, constats et licences : [docs/findings.md](docs/findings.md). Architecture : [docs/architecture.md](docs/architecture.md).
+**État : phase 3 en cours.** Le proxy remplit un modèle et rend le DOCX et le PDF par son [API](docs/api.md), avec les deux moteurs. L'adaptateur COM démarre et quitte ; il n'ouvre pas encore de document. Bilan, constats et licences : [docs/findings.md](docs/findings.md). Architecture : [docs/architecture.md](docs/architecture.md).
 
 ## Principes
 
 - Deux moteurs au choix, avec le même code : ONLYOFFICE Docs Community ou Euro-Office.
 - 100 % open source, polices comprises.
-- Aucune dépendance : bibliothèque standard de Python et `docbuilder`, livré avec les deux moteurs. Seule exception, pywin32, imposé par l'application cliente de test.
+- Aucune dépendance : bibliothèque standard de Python, `docbuilder`, livré avec les deux moteurs, et .NET Framework, livré avec Windows. Seule exception, pywin32, imposé par l'application cliente de test.
 
 ## Démarrer le service
 
@@ -65,6 +65,35 @@ docker compose up --wait
 
 Le DOCX garde toujours le nom des polices du modèle.
 
+## Installer l'adaptateur COM
+
+Il lui faut Windows 10 ou 11 à jour, dont .NET Framework 4.8 fait partie. Le compiler sur un Windows où se trouve aussi le [SDK de .NET](https://dotnet.microsoft.com/download), version 8 ou plus récente :
+
+```powershell
+powershell -ExecutionPolicy Bypass -File com-adapter\build.ps1
+```
+
+Puis, sur chaque poste, sans droits d'administration :
+
+1. Copier le dossier `artifacts\com-adapter` à un endroit où il restera.
+2. Écrire l'adresse et le jeton du service dans `%LOCALAPPDATA%\Office-COMutator\adapter.env` :
+
+   ```bash
+   COMUTATOR_URL=http://127.0.0.1:9673
+   COMUTATOR_TOKEN=le même que dans le .env du service
+   ```
+
+3. Lancer `register.cmd`, dans le dossier copié. Il ajoute deux clés de registre et leurs sous-clés, pour ce compte seulement :
+
+   ```text
+   HKEY_CURRENT_USER\Software\Classes\PocWord.Application
+   HKEY_CURRENT_USER\Software\Classes\CLSID\{1762140F-8029-4FD8-AB7F-DADEFFE8C068}
+   ```
+
+L'application cliente peut alors demander `PocWord.Application`, qu'elle soit en 32 ou en 64 bits. `unregister.cmd` retire ces clés. Aucune clé d'Office n'est lue ni changée.
+
+Une application lancée par « Exécuter en tant qu'administrateur » pourrait ne pas trouver l'adaptateur COM : [d'après Microsoft](https://learn.microsoft.com/en-us/windows/win32/com/the-com-elevation-moniker), Windows ignore alors les clés du compte. Ce cas n'est pas essayé.
+
 ## Lire le journal
 
 `docker compose logs proxy` affiche une ligne JSON par opération, sans valeur, repère, identifiant ni jeton. Des documents, elle ne donne que la taille et des noms de polices :
@@ -87,6 +116,23 @@ Le DOCX garde toujours le nom des polices du modèle.
 
 Une clé sans objet est absente. L'état du service et `alive` reviennent sans cesse : ils ne sont notés qu'en cas d'échec. Une erreur imprévue laisse une ligne avec son type (`error`) et l'endroit du code (`at`) : dans le journal du proxy pour un résultat `internal-error`, dans celui du moteur (`docker compose logs engine`) pour `engine-failure`. Par défaut, Docker efface le journal avec le conteneur : le copier ailleurs pour le conserver.
 
+L'adaptateur COM a le sien sur le poste, `%LOCALAPPDATA%\Office-COMutator\adapter.log`. Il donne une ligne par appel de l'application cliente, sans valeur, texte, chemin, identifiant de session ni jeton. Ici, un membre de Word que l'adaptateur COM ne connaît pas :
+
+```json
+{"object":"Application","member":"Version","result":"0x80020006","message":"Membre inconnu.","time":"2026-12-23T13:28:43.368+00:00","process":9236}
+```
+
+| Clé | Contenu |
+|---|---|
+| `object`, `member` | Objet de Word et membre appelé. `CreateInstance` est la demande de l'objet `Application` |
+| `result` | `ok`, ou le code de l'erreur rendue |
+| `message` | Cause de l'erreur, ou remarque sur un appel sans effet |
+| `seconds` | Durée de l'appel |
+| `time` | Heure de la réponse, en temps universel |
+| `process` | Numéro du processus de l'adaptateur COM, un par objet `Application` |
+
+Une erreur imprévue y laisse aussi son type (`error`) et l'endroit du code (`at`). Au-delà de 5 Mo, ce fichier devient `adapter.log.1` et remplace le précédent.
+
 ## Tester
 
 Il faut aussi Python 3.12 ou plus récent.
@@ -98,7 +144,14 @@ scripts/test.sh euro-office
 
 Le script démarre une installation séparée, sur un port libre, la teste par l'API du proxy, puis la supprime. Les deux moteurs peuvent être testés en même temps.
 
-GitHub lance la même suite avec chaque moteur, pour chaque PR et à chaque changement de `main`.
+L'adaptateur COM se teste sous Windows avec Python 3.13, une fois [compilé](#installer-ladaptateur-com). **Ces tests ajoutent ses clés de registre pour le compte courant, puis les retirent.** Ils refusent de démarrer s'il est déjà installé. Le proxy est le vrai, devant un faux moteur :
+
+```powershell
+python -m pip install --no-deps --require-hashes -r client/requirements.txt
+python -X utf8 tests/test_com.py
+```
+
+GitHub lance le tout, avec chaque moteur et sur Windows x64 et ARM64, pour chaque PR et à chaque changement de `main`.
 
 ## Reproduire la phase 1
 
@@ -126,11 +179,12 @@ Le script démarre une installation séparée, produit trois DOCX et trois PDF a
 | Dossier | Rôle |
 |---|---|
 | `client/` | Application cliente de démonstration, qui pilote Word par COM |
+| `com-adapter/` | Adaptateur COM : le programme Windows qui répond à la place de Word, et ses commandes d'installation |
 | `proxy/` | Proxy : API, sessions et règles de Word |
 | `engine-adapter/` | Adaptateur moteur : pilote `docbuilder`, de la même façon pour les deux moteurs |
 | `fonts/` | Polices du site, ignorées par Git |
 | `fixtures/` | Modèles et patients **fictifs**, recréés par `scripts/make_fixtures.py` |
-| `tests/` | Tests du service, contrôle des documents, journal des appels COM et sondage de Word |
+| `tests/` | Tests du service et de l'adaptateur COM, contrôle des documents, journal des appels COM et sondage de Word |
 | `docs/` | API et son exemple, architecture, constats, matrice de compatibilité, préparation de Windows et décisions de conception (`docs/adr/`) |
 | `artifacts/` | Documents produits, ignorés par Git |
 
