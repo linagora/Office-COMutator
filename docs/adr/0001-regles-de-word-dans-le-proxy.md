@@ -12,3 +12,4 @@ L'adaptateur COM se contente de traduire les appels en HTTP et de lire ou d'écr
 - Le contenu de chaque document traverse le réseau à l'ouverture et à l'enregistrement.
 - Le proxy ne lit pas les documents ([ADR 0003](0003-moteur-sans-reseau.md)). C'est donc l'adaptateur moteur, seul à les lire, qui refuse un modèle ou un repère que le moteur ne rendrait pas comme Word.
 - Le proxy ne connaît pas les objets que l'application cliente garde entre deux appels, comme un `Find`. C'est donc l'adaptateur COM qui retient leurs propriétés, et complète chaque appel avec celles qui ont changé.
+- Le proxy reçoit le contenu d'un modèle, pas la façon de l'ouvrir. C'est donc l'adaptateur COM qui refuse les arguments de `Documents.Open` jamais comparés à Word.
