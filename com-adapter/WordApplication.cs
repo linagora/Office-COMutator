@@ -17,6 +17,7 @@ public sealed class WordApplication : ComObject
         try
         {
             session = Journal.Record(Name, "CreateInstance", () => new Session());
+            Documents = new WordDocuments(session);
         }
         catch (WordError)
         {
@@ -44,6 +45,8 @@ public sealed class WordApplication : ComObject
         set => displayAlerts = value is 0 or -1 or -2
             ? value : throw new WordError(0x800A16D3, "DisplayAlerts ne peut valoir que 0, -1 ou -2.");
     }
+
+    public WordDocuments Documents { get; }
 
     public void Quit(Dictionary<string, object> arguments)
     {

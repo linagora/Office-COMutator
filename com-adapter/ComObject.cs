@@ -133,6 +133,11 @@ public abstract class ComObject : IDispatch, ICustomQueryInterface
             {
                 object answer = Journal.Record(Name, member?.Name ?? "numéro " + id,
                     () => Perform(member, (INVOKEKIND)kind, received));
+                if (answer is ComObject)
+                {
+                    // Sinon, .NET n'annonce qu'un objet COM quelconque, que VBScript ne sait pas piloter.
+                    answer = new DispatchWrapper(answer);
+                }
                 if (answer != null && result != IntPtr.Zero)
                 {
                     Marshal.GetNativeVariantForObject(answer, result);

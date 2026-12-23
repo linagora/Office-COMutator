@@ -14,6 +14,92 @@ public interface _Application
     [DispId(94)]
     int DisplayAlerts { get; set; }
 
+    [DispId(6)]
+    Documents Documents { get; }
+
     [DispId(1105)]
-    void Quit([Optional] object SaveChanges, [Optional] object OriginalFormat, [Optional] object RouteDocument);
+    void Quit([In, Optional] ref object SaveChanges, [In, Optional] ref object OriginalFormat,
+        [In, Optional] ref object RouteDocument);
+}
+
+[Guid("B264DE05-FD25-4F5B-B8EF-910FB7A26F0E"), InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]
+public interface Documents
+{
+    [DispId(19)]
+    _Document Open([In] ref object FileName, [In, Optional] ref object ConfirmConversions,
+        [In, Optional] ref object ReadOnly, [In, Optional] ref object AddToRecentFiles,
+        [In, Optional] ref object PasswordDocument, [In, Optional] ref object PasswordTemplate,
+        [In, Optional] ref object Revert, [In, Optional] ref object WritePasswordDocument,
+        [In, Optional] ref object WritePasswordTemplate, [In, Optional] ref object Format,
+        [In, Optional] ref object Encoding, [In, Optional] ref object Visible,
+        [In, Optional] ref object OpenAndRepair, [In, Optional] ref object DocumentDirection,
+        [In, Optional] ref object NoEncodingDialog, [In, Optional] ref object XMLTransform);
+}
+
+[Guid("9254D757-61F5-4CE4-AC72-54A0333B19EE"), InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]
+public interface _Document
+{
+    [DispId(41)]
+    Range Content { get; }
+
+    [DispId(568)]
+    void SaveAs2([In, Optional] ref object FileName, [In, Optional] ref object FileFormat,
+        [In, Optional] ref object LockComments, [In, Optional] ref object Password,
+        [In, Optional] ref object AddToRecentFiles, [In, Optional] ref object WritePassword,
+        [In, Optional] ref object ReadOnlyRecommended, [In, Optional] ref object EmbedTrueTypeFonts,
+        [In, Optional] ref object SaveNativePictureFormat, [In, Optional] ref object SaveFormsData,
+        [In, Optional] ref object SaveAsAOCELetter, [In, Optional] ref object Encoding,
+        [In, Optional] ref object InsertLineBreaks, [In, Optional] ref object AllowSubstitutions,
+        [In, Optional] ref object LineEnding, [In, Optional] ref object AddBiDiMarks,
+        [In, Optional] ref object CompatibilityMode);
+
+    // pywin32 lit ces valeurs par défaut et les envoie, comme avec Word.
+    [DispId(552)]
+    void ExportAsFixedFormat(string OutputFileName, int ExportFormat,
+        [Optional, DefaultParameterValue(false)] bool OpenAfterExport,
+        [Optional, DefaultParameterValue(0)] int OptimizeFor, [Optional, DefaultParameterValue(0)] int Range,
+        [Optional, DefaultParameterValue(1)] int From, [Optional, DefaultParameterValue(1)] int To,
+        [Optional, DefaultParameterValue(0)] int Item, [Optional, DefaultParameterValue(false)] bool IncludeDocProps,
+        [Optional, DefaultParameterValue(true)] bool KeepIRM, [Optional, DefaultParameterValue(0)] int CreateBookmarks,
+        [Optional, DefaultParameterValue(true)] bool DocStructureTags,
+        [Optional, DefaultParameterValue(true)] bool BitmapMissingFonts,
+        [Optional, DefaultParameterValue(false)] bool UseISO19005_1,
+        [In, Optional] ref object FixedFormatExtClassPtr);
+
+    [DispId(1105)]
+    void Close([In, Optional] ref object SaveChanges, [In, Optional] ref object OriginalFormat,
+        [In, Optional] ref object RouteDocument);
+}
+
+[Guid("C753076F-72E1-40FA-85CA-77642642D7E8"), InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]
+public interface Range
+{
+    [DispId(262)]
+    Find Find { get; }
+}
+
+[Guid("0B57A645-23A0-402E-8E2F-3217D7A7CF11"), InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]
+public interface Find
+{
+    [DispId(25)]
+    Replacement Replacement { get; }
+
+    [DispId(31)]
+    void ClearFormatting();
+
+    [DispId(444)]
+    bool Execute([In, Optional] ref object FindText, [In, Optional] ref object MatchCase,
+        [In, Optional] ref object MatchWholeWord, [In, Optional] ref object MatchWildcards,
+        [In, Optional] ref object MatchSoundsLike, [In, Optional] ref object MatchAllWordForms,
+        [In, Optional] ref object Forward, [In, Optional] ref object Wrap, [In, Optional] ref object Format,
+        [In, Optional] ref object ReplaceWith, [In, Optional] ref object Replace,
+        [In, Optional] ref object MatchKashida, [In, Optional] ref object MatchDiacritics,
+        [In, Optional] ref object MatchAlefHamza, [In, Optional] ref object MatchControl);
+}
+
+[Guid("A24F8440-FC5C-463A-A2A1-E8A4426DC142"), InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]
+public interface Replacement
+{
+    [DispId(20)]
+    void ClearFormatting();
 }

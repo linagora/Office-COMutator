@@ -1,6 +1,6 @@
 # Matrice de compatibilité
 
-Ce que l'application cliente demande à Word, ce que Word répond et ce que fait le proxy. Relevé les 22 et 23 décembre 2026 avec Word 16.0.20625 et pywin32 312. Cette liste est le cahier des charges de l'adaptateur COM, qui n'en fait encore que **la demande d'`Application`, `Visible`, `DisplayAlerts` et `Quit`**.
+Ce que l'application cliente demande à Word, ce que Word répond et ce que fait le proxy. Relevé les 22 et 23 décembre 2026 avec Word 16.0.20625 et pywin32 312. Cette liste est le cahier des charges de l'adaptateur COM. Il fait déjà **tous les appels de l'application cliente**, mais ne suit pas encore Word pour les arguments omis, les noms de fichiers incomplets, les fichiers déjà ouverts et les erreurs sur les fichiers. De `Documents.Open`, il ne lit que `FileName` : il ignore les autres arguments au lieu de refuser ceux qui n'ont jamais été comparés à Word.
 
 « Refusé » veut dire que le proxy rend l'erreur `0x80004001` sans toucher au document. C'est le sort de toute demande dont le résultat n'est pas garanti identique à celui de Word, à trois exceptions près : les apostrophes et guillemets droits d'une valeur [restent droits](#selon-la-valeur), [une partie de la mise en forme](#mise-en-forme-perdue-par-les-moteurs) se perd, et le [PDF](#pdf) est jugé sur son texte, pas sur sa mise en page.
 
