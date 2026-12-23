@@ -157,6 +157,7 @@ def elements(part):
     """Lit tout le XML d'une partie et donne le nom, le parent et les attributs de chaque élément de NAMESPACES.
 
     Un champ composé est donné à sa fin comme un champ simple, « fldSimple », avec son code dans l'attribut « instr ».
+    Lève `ValueError` devant une DTD.
     """
     found, parents, fields = [], [""], []
 
@@ -178,8 +179,12 @@ def elements(part):
         if parents[-1] in ("instrText", "delInstrText") and fields:
             fields[-1]["instr"] += content
 
+    def doctype(*_):
+        raise ValueError("Word refuse toute DTD. Les moteurs perdraient le texte de ses entités.")
+
     parser = expat.ParserCreate(namespace_separator=" ")
     parser.StartElementHandler, parser.EndElementHandler, parser.CharacterDataHandler = start, end, text
+    parser.StartDoctypeDeclHandler = doctype
     content = True
     while content:
         content = part.read(65536)

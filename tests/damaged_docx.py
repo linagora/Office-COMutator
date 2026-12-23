@@ -40,6 +40,11 @@ def with_second_body(docx, name):
     return output.getvalue()
 
 
+def with_doctype(part, title=b"Compte rendu"):
+    """Ajoute à une partie une DTD, dont une entité donne le titre du modèle."""
+    return part.replace(title, b"&titre;").replace(b"?>", b'?><!DOCTYPE x [<!ENTITY titre "%b">]>' % title, 1)
+
+
 def corrupted_bytes(docx):
     """Quelques octets compressés du corps, et leur version abîmée."""
     with zipfile.ZipFile(io.BytesIO(docx)) as archive:
@@ -104,4 +109,6 @@ def damaged_templates(template, hard_cases):
             f"corps en double, {name}": with_second_body(template, name)
             for name in ("word/document.xml", "Word/Document.xml", "word\\document.xml", "/word//x/../document.xml")
         },
+        "DTD du corps": damaged(template, "word/document.xml", with_doctype),
+        "DTD des styles": damaged(template, "word/styles.xml", with_doctype),
     }
