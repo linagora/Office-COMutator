@@ -95,20 +95,35 @@ def run_in(service, *command):
     return compose("exec", "-T", service, *command)
 
 
+def in_engine(script):
+    """Lance un script de sh dans le conteneur du moteur."""
+    return run_in("engine", "sh", "-c", script)
+
+
 def leftovers():
     """Dossiers temporaires et processus du moteur : un de chaque par document ouvert."""
-    return run_in("engine", "sh", "-c", "ls -A /tmp; cat /proc/[0-9]*/comm | grep -E 'docbuilder|x2t' || true").split()
+    return in_engine("ls -A /tmp; cat /proc/[0-9]*/comm | grep -E 'docbuilder|x2t' || true").split()
+
+
+def processes(program):
+    """Désigne les processus d'un programme, dans un script de `in_engine`. L'adaptateur moteur est `python3`."""
+    # Le contrôle de santé est aussi un python3, mais il n'a pas de parent dans le conteneur.
+    return f"$(cat /proc/[0-9]*/stat | awk '$2 ~ /{program}/ && $4 {{print $1}}')"
 
 
 @contextlib.contextmanager
-def suspended_documents():
-    """Suspend le docbuilder de chaque document déjà ouvert : ses opérations durent alors jusqu'à la fin du bloc."""
-    command = "kill -{} $(grep -l docbuilder /proc/[0-9]*/comm | cut -d / -f 3)"
-    run_in("engine", "sh", "-c", command.format("STOP"))
+def suspended(program):
+    """Suspend jusqu'à la fin du bloc les processus d'un programme, et donne leurs numéros.
+
+    Les opérations qui en ont besoin durent alors jusque-là.
+    """
+    numbers = in_engine(f"echo {processes(program)}").strip()
+    in_engine(f"kill -STOP {numbers}")
     try:
-        yield
+        yield numbers
     finally:
-        run_in("engine", "sh", "-c", command.format("CONT"))
+        # Certains de ces processus ont pu être arrêtés.
+        in_engine(f"kill -CONT {numbers} || true")
 
 
 def wait_until(check):
@@ -1233,12 +1248,11 @@ class ApiTest(ServiceTest):
 
         def fill(free):
             """Remplit la mémoire temporaire du moteur, sauf quelques Ko."""
-            command = f"head -c {free}k /dev/zero > /tmp/free; cat /dev/zero > /tmp/full; rm /tmp/free"
-            run_in("engine", "sh", "-c", command)
+            in_engine(f"head -c {free}k /dev/zero > /tmp/free; cat /dev/zero > /tmp/full; rm /tmp/free")
 
         def free_and_list():
             """Libère la mémoire temporaire du moteur et renvoie les dossiers qu'il y a laissés."""
-            return run_in("engine", "sh", "-c", "rm /tmp/full; ls -A /tmp")
+            return in_engine("rm /tmp/full; ls -A /tmp")
 
         self.addCleanup(compose, "up", "--wait", "engine")
         small = "services: {engine: {tmpfs: !override ['/tmp:size=24m', '/run/fonts:uid=10001']}}"
@@ -1273,9 +1287,7 @@ class ApiTest(ServiceTest):
 
         def limit_files(size):
             """Limite la taille des fichiers du moteur. Linux tue x2t dès qu'il la dépasse."""
-            # Le contrôle de santé est aussi un python3, mais il n'a pas de parent dans le conteneur.
-            adapter = "$(cat /proc/[0-9]*/stat | awk '$2 == \"(python3)\" && $4 {print $1}')"
-            run_in("engine", "sh", "-c", f"prlimit --pid={adapter} --fsize={size}:")
+            in_engine(f"prlimit --pid={processes('python3')} --fsize={size}:")
 
         # 0,8 Mo, dont x2t fait un fichier de 1,6 Mo.
         template = with_title(*["Bonjour " * 100] * 1000)
@@ -1481,7 +1493,7 @@ class SilenceTest(ServiceTest):
         quitted.quit()
         busy = Session()
         slow_document = busy.open()
-        with ThreadPoolExecutor() as pool, suspended_documents():
+        with ThreadPoolExecutor() as pool, suspended("docbuilder"):
             saving = pool.submit(slow_document.save)
             created_again, refused = Session(), Session()
             created_again.open()
