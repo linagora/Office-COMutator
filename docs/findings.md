@@ -48,9 +48,9 @@ La suite de tests dure environ 3 minutes avec ONLYOFFICE et 4 min 30 avec Euro-O
 
 **Recommandation : Go pour la phase 3.** Le proxy sait déjà répondre à tous les appels de l'application cliente qui changent un document. Les risques qui restent sont du côté de Windows :
 
-- pywin32 lit la bibliothèque de types de Word. D'après son code, [il s'en passe](compatibility-matrix.md#appels-de-lapplication-cliente) si l'adaptateur COM n'en a pas. Un premier essai doit le confirmer.
+- pywin32 lit la bibliothèque de types de Word. Risque levé depuis : l'adaptateur COM [décrit ses types](compatibility-matrix.md#appels-de-lapplication-cliente) lui aussi.
 - Une application compilée avec cette bibliothèque, en VB6 ou en .NET, peut appeler Word par un autre chemin que pywin32. Rien n'a été essayé.
-- La VM est en ARM64, alors que les postes réels sont sans doute en x64. L'adaptateur COM devra être essayé sur les deux, avec des applications de 32 et de 64 bits.
+- La VM est en ARM64, alors que les postes réels sont sans doute en x64. Risque levé depuis : l'adaptateur COM [démarre sur les deux](#adaptateur-com), depuis des applications de 32 et de 64 bits.
 - La connexion de la VM au service n'est pas testée.
 - Le modèle d'essai est simple. Passer de vrais modèles, vidés de toute donnée, dira combien sont refusés. Le service suffit pour cela, sans attendre l'adaptateur COM.
 
@@ -116,6 +116,25 @@ Mesures sur le M4 Pro, un document et un moteur à la fois, avec les limites par
 - Le PDF de 2,5 millions de mots approche des 60 s que permet `COMUTATOR_MAX_OPERATION_SECONDS`. Augmenter ce réglage pour de tels documents. Aucune machine plus lente n'a été essayée.
 - Le proxy n'a pas dépassé 0,1 Go.
 
+## Adaptateur COM
+
+Il répond à la demande d'`Application`, à `Visible`, `DisplayAlerts` et `Quit`. Ses tests passent sur les machines gratuites de GitHub, à chaque PR, avec le vrai proxy devant un faux moteur.
+
+| | Windows Server 2025, x64 | Windows 11 25H2, ARM64 |
+|---|---|---|
+| Tests | 16/16 | 16/16 |
+| Création de l'objet `Application` | 0,1 s | 0,3 à 0,5 s |
+| Lecture d'une propriété, journal compris | 0,4 ms | 0,4 à 0,9 ms |
+| `Quit` | 3 ms | 5 à 9 ms |
+| Mémoire | 31 Mo | 57 Mo |
+
+- **Son inscription n'ajoute que ses deux clés de registre et leurs sous-clés, et son retrait n'en laisse aucune.** Relevé de tout le registre du compte et des logiciels, soit près de 600 000 clés : les autres changements sont ceux que Windows y fait sans cesse.
+- Il est appelé par pywin32, et par VBScript et PowerShell en 64 et en 32 bits. Les deux machines ont .NET Framework 4.8.1.
+- **Compilé pour toutes les architectures (« AnyCPU »), il ne répond pas** : l'application cliente attendait encore au bout de 25 s, quand l'essai s'est arrêté. Ce programme s'annonce en 32 bits, s'exécute en 64, et Windows ne reconnaît pas celui qu'il a lancé. Compilé pour x86, il marche sur les deux machines ; compilé pour ARM64, il ne démarre pas sur x64.
+- Les SDK de .NET 8, 9, 10 et 11 le compilent. Le programme fait 21 Ko.
+- Sans la description des types, pywin32 ne sait pas appeler `Quit`, ni celui de Word ni celui de l'adaptateur COM.
+- **À faire** : une application cliente qui plante, ou qui oublie `Quit`, laisse l'adaptateur COM ouvert.
+
 ## Moteur retenu
 
 `docbuilder`, l'outil en ligne de commande livré dans les deux images. Ni serveur, ni réseau, ni navigateur. Il est fait pour exécuter un script puis s'arrêter, mais le service le garde allumé tant que le document est ouvert ([ADR 0002](adr/0002-un-moteur-allume-par-document.md)).
@@ -175,4 +194,4 @@ Mesures sur le M4 Pro, un document et un moteur à la fois, avec les limites par
 ## Points ouverts
 
 - **Phase 3** : la connexion de la VM vers le Mac n'est pas testée.
-- **Phase 3** : écrire le serveur COM avec le `csc.exe` de Windows éviterait toute dépendance. Non testé.
+- **Phase 3** : l'adaptateur COM n'est essayé ni sous Windows 10, ni avec Smart App Control, qui peut bloquer un programme non signé.
