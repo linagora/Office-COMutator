@@ -92,19 +92,19 @@ SAVE_AS = {
 EXPORT = {
     "method": ["ExportAsFixedFormat"],
     "ExportFormat": [17],
-    # Valeurs par défaut, que pywin32 transmet quand l'application cliente ne les donne pas.
-    "OpenAfterExport": [False],
-    "OptimizeFor": [0],
-    "Range": [0],
-    "From": [1],
-    "To": [1],
-    "Item": [0],
-    "IncludeDocProps": [False],
-    "KeepIRM": [True],
-    "CreateBookmarks": [0],
-    "DocStructureTags": [True],
-    "BitmapMissingFonts": [True],
-    "UseISO19005_1": [False],
+    # De même. Quand l'application cliente les omet, pywin32 transmet leur valeur par défaut.
+    "OpenAfterExport": [None, False],
+    "OptimizeFor": [None, 0],
+    "Range": [None, 0],
+    "From": [None, 1],
+    "To": [None, 1],
+    "Item": [None, 0],
+    "IncludeDocProps": [None, False],
+    "KeepIRM": [None, True],
+    "CreateBookmarks": [None, 0],
+    "DocStructureTags": [None, True],
+    "BitmapMissingFonts": [None, True],
+    "UseISO19005_1": [None, False],
 }
 CLOSE = {"SaveChanges": [0]}
 
@@ -574,8 +574,9 @@ class Handler(BaseHTTPRequestHandler):
                 return {"found": count > 0, "count": count}
             case "save":
                 arguments = read_arguments(content)
-                # SaveAs2 n'a pas cet argument : Word y écrit toujours les propriétés du document.
-                file = session.save(document, read_format(arguments), arguments.get("IncludeDocProps", True))
+                extension = read_format(arguments)
+                # SaveAs2 copie dans un PDF les propriétés du document. ExportAsFixedFormat ne le fait que sur demande.
+                file = session.save(document, extension, with_properties=arguments["method"] == "SaveAs2")
                 self.entry.update(bytes=len(file.content), missing_fonts=file.missing_fonts)
                 return file
             case "close":

@@ -8,7 +8,9 @@ Usage : python probe_word.py DOSSIER_DES_MODELES DOSSIER_DE_SORTIE
 - suivi.docx, rempli avec le suivi des modifications actif.
 """
 
+import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -18,7 +20,7 @@ import win32con
 import win32file
 import winerror
 from damaged_docx import damaged_templates
-from unsupported_docx import unsupported_templates
+from unsupported_docx import unsupported_templates, with_properties
 from word_layout import VALUES as LAYOUT_VALUES
 from word_layout import describe
 
@@ -48,6 +50,26 @@ EXECUTE = {
     "ReplaceWith": "X",
     "Replace": REPLACE_ALL,
 }
+# Autres arguments d'`ExportAsFixedFormat` et leur valeur par défaut, dans l'ordre.
+EXPORT = {
+    "OpenAfterExport": False,
+    "OptimizeFor": 0,
+    "Range": 0,
+    "From": 1,
+    "To": 1,
+    "Item": 0,
+    "IncludeDocProps": False,
+    "KeepIRM": True,
+    "CreateBookmarks": 0,
+    "DocStructureTags": True,
+    "BitmapMissingFonts": True,
+    "UseISO19005_1": False,
+}
+# Valeurs qui changent le PDF. Sans elles, des empreintes égales ne prouveraient rien.
+EXPORT_CHANGES = {"IncludeDocProps": True, "CreateBookmarks": 1, "DocStructureTags": False, "UseISO19005_1": True}
+EXPORT_NUMBER = 552
+# Dates et identifiants, qui changent à chaque export.
+VOLATILE = re.compile(rb"/(?:CreationDate|ModDate)\s*\([^)]*\)|/ID\s*\[[^]]*\]|<xmp:\w+Date>[^<]*|uuid:[0-9A-Fa-f-]+")
 
 VALUES = {
     "valeur vide": "",
@@ -136,6 +158,17 @@ def found_by(document, character, match_case):
         found += area.Text[1]
         area.Collapse(COLLAPSE_END)
     return found
+
+
+def export(document, path, **arguments):
+    """Exporte en PDF avec les valeurs par défaut, sauf pour les arguments donnés.
+
+    Renvoie une empreinte du fichier, la même pour deux PDF égaux.
+    """
+    values = (EXPORT | arguments).values()
+    # Par son numéro, car pywin32 remplacerait un argument omis par sa valeur par défaut.
+    document._oleobj_.Invoke(EXPORT_NUMBER, 0, pythoncom.DISPATCH_METHOD, True, str(path), PDF, *values)
+    return hashlib.sha256(VOLATILE.sub(b"", path.read_bytes())).hexdigest()[:16]
 
 
 def new_find(document):
@@ -280,6 +313,18 @@ def main(fixtures, output):
         for name in ("Text", *options):
             report(f"propriété {name} d'un Find neuf", lambda: getattr(find, name))
         report("propriété Replacement.Text d'un Find neuf", lambda: find.Replacement.Text)
+        document.Close(0)
+
+        path = fixtures / "proprietes.docx"
+        path.write_bytes(with_properties(templates[0], "Titre", "Sujet", "Demo", "Mots"))
+        document = open_document(path)
+        for name, changes in (
+            ("valeurs par défaut", {}),
+            *((f"{name} omis", {name: OMITTED}) for name in EXPORT),
+            ("tout omis", dict.fromkeys(EXPORT, OMITTED)),
+            *((f"{name}={value!r}", {name: value}) for name, value in EXPORT_CHANGES.items()),
+        ):
+            report(f"export, {name}", lambda: export(document, output / "export.pdf", **changes))
         document.Close(0)
 
         document = word.Documents.Add()
