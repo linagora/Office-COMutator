@@ -39,7 +39,7 @@ La commande rend la main quand le service est prêt, sur `http://127.0.0.1:9673`
 | `COMUTATOR_MAX_SIZE_MB` | `50` Mo par modèle |
 | `COMUTATOR_MAX_UNPACKED_SIZE_MB` | `500` Mo par modèle, une fois décompressé |
 | `COMUTATOR_MAX_SILENCE_SECONDS` | `600` secondes sans demande avant de supprimer une session |
-| `COMUTATOR_ENGINE_MEMORY` | `4g` pour le moteur, documents ouverts et fichiers temporaires compris |
+| `COMUTATOR_ENGINE_MEMORY` | `4g` pour le moteur, documents ouverts et fichiers temporaires compris ([mesures](docs/findings.md#gros-documents)) |
 
 Chaque demande porte l'en-tête `Authorization: Bearer` suivi du jeton. Seul `GET /v1/health` s'en passe, et dit seulement si le service est prêt. Les opérations sont décrites dans la [spec de la phase 2](https://github.com/linagora/Office-COMutator/issues/3).
 
