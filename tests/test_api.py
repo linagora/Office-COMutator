@@ -1334,6 +1334,27 @@ class ApiTest(ServiceTest):
             self.assertEqual(document.replace("{{nom}}", "Dupont")["count"], 3)
         self.assertNothingSensitiveInLogs()
 
+    def test_recovers_alone_when_the_engine_container_stops(self):
+        """Les documents perdus répondent comme des documents fermés."""
+
+        def is_ready():
+            try:
+                return call("GET", "/v1/health")
+            except Refused:
+                return False
+
+        session = self.session()
+        documents = [session.open() for _ in range(3)]
+        # Le conteneur s'arrête parfois avant que Docker ait rendu la réponse de cette commande.
+        with contextlib.suppress(subprocess.CalledProcessError):
+            in_engine(f"kill -KILL {processes('python3')}")
+        wait_until(is_ready)
+        for operation in (documents[0].save, documents[1].export, documents[2].close, documents[2].close):
+            with self.assertRefused("unknown-document"):
+                operation()
+        self.assertEqual(session.open().replace("{{nom}}", "Dupont")["count"], 3)
+        self.assertEqual(len(leftovers()), 2)
+
     def test_tells_whether_the_service_is_ready(self):
         self.assertEqual(compose("ps", "--format", "{{.Health}}", "proxy"), "healthy\n")
         self.assertEqual(call("GET", "/v1/health"), {"ready": True})

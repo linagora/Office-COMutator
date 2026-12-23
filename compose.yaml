@@ -7,6 +7,7 @@ x-sandbox: &sandbox
   cap_drop: [ALL]
   security_opt: [no-new-privileges]
   init: true
+  restart: unless-stopped
   # Deux limites égales : cette mémoire n'est jamais copiée sur le disque, dans le fichier d'échange (swap).
   mem_limit: 4g
   memswap_limit: 4g
