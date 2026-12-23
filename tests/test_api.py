@@ -19,6 +19,7 @@ import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from pathlib import Path
+from unittest import mock
 
 import check_documents
 from damaged_docx import damaged, damaged_templates
@@ -165,6 +166,11 @@ def count_pages(pdf):
     if not (pdf.startswith(b"%PDF-") and end and re.match(rb"\d+ \d+ obj\s", pdf[int(end[1]) :])):
         raise AssertionError("PDF incomplet")
     return len(re.findall(rb"/Type\s*/Page\b", pdf))
+
+
+def font_names(pdf):
+    """Noms des polices d'un PDF, que les deux moteurs y écrivent en clair après un préfixe."""
+    return {name.decode() for name in re.findall(rb"/BaseFont\s*/[A-Z]{6}\+([^\s/<>]+)", pdf)}
 
 
 class Session:
@@ -1025,6 +1031,28 @@ class ApiTest(unittest.TestCase):
                 (port,) = json.loads(config)["services"]["proxy"]["ports"]
                 self.assertEqual((port["host_ip"], port["published"]), expected)
 
+    def test_prints_with_the_fonts_of_the_site_after_a_restart(self):
+        """La police d'essai est Carlito, livrée avec les deux moteurs, sous un nom inventé."""
+        template = damaged(TEMPLATE, "word/styles.xml", lambda part: part.replace(b"Calibri", b"Xarlito"))
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        folder.chmod(0o755)
+        self.addCleanup(compose, "up", "--wait", "engine")
+        self.enterContext(mock.patch.dict(os.environ, COMUTATOR_FONTS=str(folder)))
+        compose("up", "--wait", "engine")
+        carlito = folder / "carlito.ttf"
+        compose("cp", "engine:/usr/share/fonts/engine/crosextra/Carlito-Regular.ttf", str(carlito))
+        content = carlito.read_bytes()
+        carlito.unlink()
+        for encoding in ("ascii", "utf-16-be"):
+            content = content.replace("Carlito".encode(encoding), "Xarlito".encode(encoding))
+        (folder / "xarlito.ttf").write_bytes(content)
+        (folder / "abimee.ttf").write_bytes(b"Bonjour")
+
+        self.assertNotIn("Xarlito", font_names(self.session().open(template).export()))
+        compose("restart", "engine")
+        compose("up", "--wait", "engine")
+        self.assertIn("Xarlito", font_names(self.session().open(template).export()))
+
     def test_both_containers_are_locked_down_and_write_nothing_to_disk(self):
         # Un processus plante après avoir relevé sa limite de copie de la mémoire autant que possible.
         crash = (
@@ -1054,9 +1082,9 @@ class ApiTest(unittest.TestCase):
             """Libère la mémoire temporaire du moteur et renvoie les dossiers qu'il y a laissés."""
             return run_in("engine", "sh", "-c", "rm /tmp/full; ls -A /tmp")
 
-        small = "services: {engine: {tmpfs: !override [/tmp:size=24m]}}"
-        compose("-f", os.environ["COMPOSE_FILE"], "-f", "-", "up", "--wait", "engine", override=small)
         self.addCleanup(compose, "up", "--wait", "engine")
+        small = "services: {engine: {tmpfs: !override ['/tmp:size=24m', '/run/fonts:uid=10001']}}"
+        compose("-f", os.environ["COMPOSE_FILE"], "-f", "-", "up", "--wait", "engine", override=small)
         session = self.session()
 
         fill(0)
@@ -1098,12 +1126,8 @@ class ApiTest(unittest.TestCase):
             with self.assertRefused("engine-failure"):
                 session.open()
         finally:
-            compose("start", "engine")
-        for _ in range(100):
-            with contextlib.suppress(Refused):
-                self.assertEqual(call("GET", "/v1/health"), {"ready": True})
-                break
-            time.sleep(0.1)
+            compose("up", "--wait", "engine")
+        self.assertEqual(call("GET", "/v1/health"), {"ready": True})
         # Le moteur est revenu, mais la demande garde la réponse qu'elle a déjà reçue.
         with self.assertRefused("engine-failure"):
             session.repeat()
