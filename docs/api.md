@@ -1,0 +1,198 @@
+# API du proxy
+
+Tout ce qu'il faut pour écrire l'adaptateur COM, ou tout autre appelant, sans lire le code du proxy. Installation et réglages : [README](../README.md). Valeurs acceptées et réponses de Word : [matrice de compatibilité](compatibility-matrix.md).
+
+## Exemple complet
+
+[example.py](example.py) fait par l'API ce que l'application cliente fait par COM : un DOCX et un PDF pour chaque patient fictif. Service démarré, depuis la racine du dépôt :
+
+```bash
+(set -a; . ./.env; python3 docs/example.py fixtures/template.docx fixtures/patients.csv artifacts/exemple)
+```
+
+Les tests lancent cette commande avec chaque moteur.
+
+## Règles communes
+
+- **Adresse** : `http://127.0.0.1:9673` par défaut, en HTTP/1.1. Une connexion peut servir à plusieurs demandes. Le proxy la ferme après dix minutes de silence, après l'état du service et après certaines erreurs ; la réponse porte alors l'en-tête `Connection: close`.
+- **Jeton** : en-tête `Authorization: Bearer` suivi du jeton, partout sauf pour l'état du service.
+- **Contenu** : un document part et revient tel quel, tout le reste est un objet JSON, en UTF-8. L'en-tête `Content-Length` est obligatoire avec `POST` et `PUT`, même à zéro ; l'envoi par morceaux (`Transfer-Encoding`) est refusé.
+- **Arguments** : ils portent les noms et les numéros de Word. Un argument omis, ou `null`, n'est accepté que si son effet a été relevé dans Word.
+- **Identifiant de session** : au moins 32 chiffres hexadécimaux, tirés au hasard par l'appelant pour chaque session. Il donne accès aux documents : ne pas l'écrire dans un journal.
+- **Numéro d'opération** : une fois la session créée, chacune de ses opérations porte l'en-tête `Operation-Number` : 1, puis 2, et ainsi de suite. Toute réponse fait passer au numéro suivant, même une erreur, sauf [quatre](#erreurs).
+- **Une demande à la fois par session** : la suivante attend. Les sessions ne s'attendent pas entre elles.
+- **Délai d'attente** : le proxy arrête une opération après `COMUTATOR_MAX_OPERATION_SECONDS`, 60 secondes par défaut. L'appelant doit attendre plus longtemps, par exemple 70 secondes.
+
+## Opérations
+
+| Opération | Demande | Numéro |
+|---|---|---|
+| [Créer une session](#créer-une-session) | `PUT /v1/sessions/{session}` | non |
+| [Ouvrir un document](#ouvrir-un-document) | `POST /v1/sessions/{session}/documents` | oui |
+| [Remplacer](#remplacer) | `POST /v1/sessions/{session}/documents/{document}/replace` | oui |
+| [Enregistrer](#enregistrer) | `POST /v1/sessions/{session}/documents/{document}/save` | oui |
+| [Fermer un document](#fermer-un-document) | `POST /v1/sessions/{session}/documents/{document}/close` | oui |
+| [Quitter](#quitter) | `POST /v1/sessions/{session}/quit` | oui |
+| [Donner signe de vie](#donner-signe-de-vie) | `POST /v1/sessions/{session}/alive` | non |
+| [État du service](#état-du-service) | `GET /v1/health` | non |
+
+Une opération réussie répond 200.
+
+### Créer une session
+
+```json
+{"application": "word"}
+```
+
+Réponse : `{}`. `word` est la seule application imitée. Créer de nouveau une session en cours est sans effet : ses documents restent ouverts.
+
+### Ouvrir un document
+
+Le contenu de la demande est celui du modèle, un DOCX. Ni son chemin ni son nom ne sont envoyés.
+
+```json
+{"document": "9f2c41d07b6e4a5f8c3d1e0a72b59c64"}
+```
+
+Cet identifiant ne vaut que dans la session. Un modèle abîmé, ou que le moteur ne rendrait pas comme Word, est refusé ([liste](compatibility-matrix.md#modèles-refusés-à-louverture)).
+
+### Remplacer
+
+Les arguments sont ceux de `Find.Execute`, pour une recherche dans `Document.Content` :
+
+```json
+{"FindText": "{{nom}}", "MatchCase": true, "ReplaceWith": "Dupont", "Replace": 2}
+```
+
+```json
+{"found": true, "count": 3}
+```
+
+`found` est la réponse de `Find.Execute` dans Word, et `count` le nombre d'occurrences remplacées. Un repère absent n'est pas une erreur : `found` vaut `false`.
+
+| Argument | Valeurs acceptées | Peut être omis |
+|---|---|---|
+| `FindText` | 255 caractères au plus, [lettres latines et ponctuation](compatibility-matrix.md#selon-le-texte-cherché) | non |
+| `MatchCase` | `true`, ou `false` si le texte cherché commence par [un symbole](compatibility-matrix.md#selon-le-texte-cherché) | oui, vaut `false` |
+| `MatchWholeWord`, `MatchWildcards`, `MatchSoundsLike`, `MatchAllWordForms`, `Format` | `false` | oui |
+| `Forward` | `true` | oui |
+| `Wrap` | `0` | oui |
+| `ReplaceWith` | 255 caractères au plus, [codes `^p`, `^^` et `^&`](compatibility-matrix.md#selon-la-valeur) compris | oui, supprime le texte trouvé |
+| `Replace` | `2` | non |
+
+### Enregistrer
+
+Avec `SaveAs2`, en DOCX (`12`) ou en PDF (`17`) :
+
+```json
+{"method": "SaveAs2", "FileFormat": 12}
+```
+
+Avec `ExportAsFixedFormat`, en PDF :
+
+```json
+{"method": "ExportAsFixedFormat", "ExportFormat": 17}
+```
+
+La réponse est le contenu du fichier. Le document reste ouvert, et modifiable. `FileName` et `OutputFileName` sont refusés : l'appelant écrit lui-même le fichier. Certains documents ne sont rendus qu'en DOCX ([liste](compatibility-matrix.md#pdf)).
+
+Tous les autres arguments peuvent être omis. S'ils sont donnés, une seule valeur est acceptée, celle de Word par défaut :
+
+| Autres arguments de `SaveAs2` | Valeur |
+|---|---|
+| `LockComments`, `ReadOnlyRecommended`, `EmbedTrueTypeFonts`, `SaveNativePictureFormat`, `SaveFormsData`, `SaveAsAOCELetter`, `InsertLineBreaks`, `AllowSubstitutions`, `AddBiDiMarks` | `false` |
+| `AddToRecentFiles` | `true` |
+| `Password`, `WritePassword` | `""` |
+| `Encoding`, `LineEnding`, `CompatibilityMode` | `0` |
+
+| Autres arguments d'`ExportAsFixedFormat` | Valeur |
+|---|---|
+| `OpenAfterExport`, `IncludeDocProps`, `UseISO19005_1` | `false` |
+| `KeepIRM`, `DocStructureTags`, `BitmapMissingFonts` | `true` |
+| `OptimizeFor`, `Range`, `Item`, `CreateBookmarks` | `0` |
+| `From`, `To` | `1` |
+
+### Fermer un document
+
+```json
+{"SaveChanges": 0}
+```
+
+Réponse : `{}`. Le document est effacé. `0` est la seule valeur acceptée.
+
+### Quitter
+
+Même contenu et même réponse que pour fermer un document. Tous les documents de la session sont fermés.
+
+### Donner signe de vie
+
+Sans contenu, avec `Content-Length: 0`. Réponse : `{}`.
+
+Une session sans demande est supprimée après dix minutes (`COMUTATOR_MAX_SILENCE_SECONDS`), avec ses documents, comme si Word avait été quitté. Toute demande repousse ce délai, qui ne court pas pendant une opération. Pour garder une session au repos, donner signe de vie chaque minute, par exemple.
+
+### État du service
+
+Seule opération sans jeton. Réponse en cinq secondes au plus : `{"ready": true}`, ou l'erreur `engine-failure`.
+
+## Erreurs
+
+```json
+{"error": {"id": "unknown-document", "code": "0x80010108", "message": "Le document n'existe pas dans cette session, ou il a été fermé."}}
+```
+
+`id` ne change jamais. `code` est à rendre à l'application cliente. `message` aide à comprendre ; il peut nommer un argument ou un contenu du modèle, jamais une valeur ni un texte cherché.
+
+| `id` | HTTP | `code` | Situation |
+|---|---|---|---|
+| `invalid-request` | 400 | `0x80070057` | Demande mal formée : longueur absente, objet JSON illisible, identifiant de session trop court |
+| `unauthorized` | 401 | `0x80070005` | Jeton absent ou faux |
+| `unknown-session` | 404 | `0x800706BA` | Session jamais créée, quittée, supprimée après un silence, ou perdue au redémarrage du proxy |
+| `unknown-document` | 404 | `0x80010108` | Document jamais ouvert, fermé, ou perdu après une panne |
+| `unexpected-number` | 409 | `0x80004005` | Numéro absent ou inattendu, ou demande différente avec le dernier numéro ; le message donne le bon |
+| `document-too-large` | 413 | `0x8007000E` | Modèle trop gros, tel quel ou une fois décompressé ; le message nomme le réglage |
+| `corrupted-template` | 422 | `0x800A1401` | Modèle abîmé, ou qui n'est pas un DOCX |
+| `value-too-long` | 422 | `0x800A16DE` | `ReplaceWith` de plus de 255 caractères. Un `FindText` trop long, que Word accepterait, reçoit `not-compared` |
+| `unknown-save-format` | 422 | `0x800A1200` | Format que `SaveAs2` ne connaît pas |
+| `unknown-export-format` | 422 | `0x80070057` | Format qu'`ExportAsFixedFormat` ne connaît pas |
+| `internal-error` | 500 | `0x80004005` | Erreur imprévue, notée dans le journal du proxy. L'opération a pu être appliquée |
+| `not-compared` | 501 | `0x80004001` | Demande dont le résultat n'est pas garanti identique à celui de Word. Le message dit pourquoi, et le document n'a pas changé |
+| `engine-failure` | 502 | `0x80004005` | Le moteur s'est arrêté ou ne répond pas. Le document est fermé |
+| `too-many-documents` | 503 | `0x8007000E` | Trop de documents ouverts, toutes sessions confondues. En fermer un, puis renvoyer l'ouverture avec le numéro suivant |
+| `operation-timeout` | 504 | `0x80004005` | Opération trop longue. Le document est fermé |
+
+Quatre erreurs ne consomment pas de numéro, car la demande n'a pas atteint la session : `unauthorized`, `unknown-session`, `unexpected-number`, et `invalid-request` quand la longueur du contenu manque ou est illisible.
+
+Comme Word, l'adaptateur COM rend `0x80010108` et `0x800706BA` directement, comme résultat de l'appel. Tout autre `code` va dans le `scode` d'une exception, dont le résultat est `0x80020009` ([relevé](compatibility-matrix.md#erreurs)), y compris ceux que Word n'emploie pas, comme `0x80004001`.
+
+## Coupures et pannes
+
+**Connexion coupée, ou réponse qui tarde trop** : renvoyer la dernière demande avec le même numéro, le même chemin et le même contenu, octet pour octet. Elle n'est pas appliquée deux fois et reçoit la même réponse ; si la première s'exécute encore, elle l'attend. Seul un enregistrement est refait, sans effet sur le document : le fichier a le même contenu, mais pas les mêmes octets, car il porte l'heure de l'enregistrement. Renvoyé pendant que le premier s'exécute, il peut donc durer deux fois plus longtemps. Une demande plus ancienne est refusée. La fin d'une session peut être renvoyée pendant dix minutes.
+
+**Proxy injoignable** : renvoyer de même la demande pendant 30 secondes. Ensuite, l'adaptateur COM peut répondre `0x800706BA`, comme si Word s'était arrêté.
+
+**Panne du moteur ou opération trop longue** : le document est perdu, et ses demandes suivantes reçoivent `unknown-document`. Les autres restent ouverts, et on peut en ouvrir un nouveau aussitôt.
+
+**Redémarrage du moteur** : tous les documents sont perdus. Les sessions restent.
+
+**Redémarrage du proxy** : les sessions et les documents sont perdus. Leurs demandes reçoivent `unknown-session`.
+
+## Du COM à l'API
+
+| Appel de l'application cliente | Travail de l'adaptateur COM |
+|---|---|
+| `Dispatch("Word.Application")` | créer une session, avec un nouvel identifiant |
+| `Documents.Open` | lire le fichier, puis ouvrir un document avec son contenu |
+| `Document.Content.Find.Execute` | remplacer, puis rendre `found` |
+| `Document.SaveAs2`, `Document.ExportAsFixedFormat` | enregistrer, puis écrire le fichier |
+| `Document.Close` | fermer le document |
+| `Application.Quit` | quitter |
+
+Il envoie au proxy chaque argument donné par l'application cliente, sous son [nom dans Word](compatibility-matrix.md#arguments-de-chaque-méthode), sauf le nom du fichier. C'est le proxy qui refuse ceux qui n'ont pas été comparés à Word. Un argument omis n'arrive pas, ou arrive comme une erreur `DISP_E_PARAMNOTFOUND` (`0x80020004`) : ne pas l'envoyer.
+
+L'adaptateur COM règle seul le reste :
+
+- les chemins, l'[extension ajoutée](compatibility-matrix.md#enregistrement) à un nom de fichier qui n'en a pas, et les erreurs du poste : fichier absent, dossier absent, fichier verrouillé ([codes de Word](compatibility-matrix.md#erreurs)) ;
+- les arguments de `Documents.Open`, qui ne vont pas au proxy. Seuls `ConfirmConversions=False` et `ReadOnly=True` ont été comparés à Word : refuser les autres avec `0x80004001` ;
+- les appels sans effet sur le document, comme `Visible`, `DisplayAlerts` ou `ClearFormatting` ;
+- les propriétés de chaque objet `Find`, dont un argument omis [prend la valeur](compatibility-matrix.md#arguments-omis), et l'erreur d'un `Find` gardé après la fermeture de son document ;
+- le signe de vie, quand l'application cliente reste longtemps sans rien demander.
