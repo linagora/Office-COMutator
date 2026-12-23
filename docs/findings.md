@@ -2,6 +2,58 @@
 
 Relevés les 22 et 23 décembre 2026. Tout ce qui n'a pas été testé est signalé comme tel.
 
+## Résultat de la porte G2
+
+Par l'API du proxy, chacun des deux moteurs produit trois DOCX et trois PDF conformes à la référence, sans COM ni Word.
+
+```console
+$ scripts/phase2.sh onlyoffice
+3/3 documents conformes, PDF compris, dans artifacts/phase2/onlyoffice
+$ scripts/phase2.sh euro-office
+3/3 documents conformes, PDF compris, dans artifacts/phase2/euro-office
+```
+
+| | ONLYOFFICE Docs Community | Euro-Office |
+|---|---|---|
+| Documents conformes, DOCX et PDF | 3/3 | 3/3 |
+| Tests du service | 83/83 | 83/83 |
+| Les trois patients, par l'API | 1,3 à 2,2 s | 2,3 à 4,1 s |
+| Toute la commande, images déjà construites | 8 à 15 s | 8 à 16 s |
+
+- **Durées** : sur un M4 Pro, un moteur à la fois. Elles varient avec les autres travaux du Mac.
+- **Contrôle** : le même que pour Word à la phase 1. Le texte est exactement celui du modèle rempli, et le DOCX garde le titre, le gras et le tableau.
+- **Échecs essayés** : si une valeur est fausse, ou si l'exemple s'arrête en route, la commande échoue et garde le journal.
+- **Nettoyage** : après une réussite comme après ces deux échecs, il ne reste ni conteneur, ni volume, ni fichier temporaire.
+- **PDF comparés à ceux de Word**, à la main, par la position de chaque ligne : mêmes lignes, à 0,4 mm près.
+- **Journal** : une ligne par opération, sans valeur ni nom, dans `artifacts/phase2/`. Pour un patient, avec ONLYOFFICE :
+
+```json
+{"time": "2026-12-23T08:52:03.593+00:00", "operation": "open", "session": 1, "document": 1, "bytes": 2475, "result": "ok", "seconds": 0.217}
+{"time": "2026-12-23T08:52:03.611+00:00", "operation": "replace", "session": 1, "document": 1, "count": 3, "result": "ok", "seconds": 0.017}
+{"time": "2026-12-23T08:52:03.622+00:00", "operation": "replace", "session": 1, "document": 1, "count": 3, "result": "ok", "seconds": 0.009}
+{"time": "2026-12-23T08:52:03.636+00:00", "operation": "replace", "session": 1, "document": 1, "count": 3, "result": "ok", "seconds": 0.013}
+{"time": "2026-12-23T08:52:03.731+00:00", "operation": "save", "session": 1, "document": 1, "bytes": 25792, "result": "ok", "seconds": 0.093}
+{"time": "2026-12-23T08:52:03.799+00:00", "operation": "save", "session": 1, "document": 1, "bytes": 32748, "missing_fonts": [], "result": "ok", "seconds": 0.065}
+{"time": "2026-12-23T08:52:03.806+00:00", "operation": "close", "session": 1, "document": 1, "result": "ok", "seconds": 0.005}
+```
+
+Écarts connus avec Word :
+
+- Certains modèles sont [refusés à l'ouverture](compatibility-matrix.md#modèles-refusés-à-louverture), dont ceux qui contiennent un champ de date, un contrôle lié à des données ou un emoji choisi dans le panneau de Windows. D'autres ne sont rendus [qu'en DOCX](compatibility-matrix.md#pdf).
+- Une partie de la [mise en forme](compatibility-matrix.md#mise-en-forme-perdue-par-les-moteurs) se perd, et les apostrophes droites d'une valeur restent droites.
+- Les moteurs peuvent perdre un contenu qui n'a pas été essayé. Rien ne le signale alors.
+- Un repère présent des centaines de fois est [lent à remplacer](#limites-constatées), jusqu'à une erreur.
+
+La suite de tests dure environ 3 minutes avec ONLYOFFICE et 4 min 30 avec Euro-Office sur les [machines de GitHub](#essai-sur-amd64). La spec visait environ une minute.
+
+**Recommandation : Go pour la phase 3.** Le proxy sait déjà répondre à tous les appels de l'application cliente qui changent un document. Les risques qui restent sont du côté de Windows :
+
+- pywin32 lit la bibliothèque de types de Word. D'après son code, [il s'en passe](compatibility-matrix.md#appels-de-lapplication-cliente) si l'adaptateur COM n'en a pas. Un premier essai doit le confirmer.
+- Une application compilée avec cette bibliothèque, en VB6 ou en .NET, peut appeler Word par un autre chemin que pywin32. Rien n'a été essayé.
+- La VM est en ARM64, alors que les postes réels sont sans doute en x64. L'adaptateur COM devra être essayé sur les deux, avec des applications de 32 et de 64 bits.
+- La connexion de la VM au service n'est pas testée.
+- Le modèle d'essai est simple. Passer de vrais modèles, vidés de toute donnée, dira combien sont refusés. Le service suffit pour cela, sans attendre l'adaptateur COM.
+
 ## Résultat de la porte G1
 
 L'application cliente pilote Word et produit les trois documents attendus, en DOCX et en PDF. Deux générations donnent les mêmes DOCX, aux dates et aux identifiants aléatoires de Word près.
@@ -28,17 +80,19 @@ Mesures en arm64 sur un M4 Pro, les deux moteurs tournant en même temps.
 
 ## Essai sur amd64
 
-La suite complète passe avec les deux moteurs sur les machines gratuites de GitHub (Ubuntu 26.04 x64, 4 processeurs, 16 Go de mémoire, Docker 29.4.2, Compose 5.1.3).
+La suite complète passe avec les deux moteurs, à chaque PR, sur les machines gratuites de GitHub (Ubuntu 26.04 x64, 4 processeurs, 16 Go de mémoire, Docker 29.4.2, Compose 5.1.3).
 
 | | ONLYOFFICE Docs Community | Euro-Office |
 |---|---|---|
-| Tests du service | 19/19 | 19/19 |
-| Documents conformes | 3/3 | 3/3 |
-| Durée totale | 1 min 05 | 1 min 48 |
-| Dont les tests | 16 s | 38 s |
+| Tests du service | 83/83 | 83/83 |
+| Documents conformes, DOCX seulement | 3/3 | 3/3 |
+| Durée totale, construction des images comprise | 4 min 16 | 5 min 44 |
+| Dont les tests | 3 min 07 | 4 min 26 |
 | Place prise sur le disque | 4 Go | 5 Go |
 | Image finale | 918 Mo | 895 Mo |
 
+- Ces durées sont celles d'un seul passage. Elles varient d'une minute environ d'un passage à l'autre.
+- Le texte des PDF n'y est pas relu, faute d'outil : seuls leur validité et leur nombre de pages sont contrôlés.
 - GitHub annonce [14 Go de disque](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) pour ces machines. Celles de l'essai en avaient 86 de libres.
 - Second essai, avec un test cassé exprès pour Euro-Office : sa suite a échoué sur ce seul test, et celle d'ONLYOFFICE est restée verte.
 
@@ -120,6 +174,5 @@ Mesures sur le M4 Pro, un document et un moteur à la fois, avec les limites par
 
 ## Points ouverts
 
-- **Phase 2** : les autres tickets de la [spec](https://github.com/linagora/Office-COMutator/issues/3).
 - **Phase 3** : la connexion de la VM vers le Mac n'est pas testée.
 - **Phase 3** : écrire le serveur COM avec le `csc.exe` de Windows éviterait toute dépendance. Non testé.
