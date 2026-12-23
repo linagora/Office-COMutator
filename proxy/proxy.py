@@ -37,6 +37,7 @@ def read_number(name):
 
 TOKEN = read_setting("COMUTATOR_TOKEN", "[!-~]{32,}", "compter au moins 32 caractères, sans espace ni accent")
 MAX_CONTENT_SIZE = read_number("COMUTATOR_MAX_SIZE_MB") * 2**20
+MAX_SILENCE_SECONDS = read_number("COMUTATOR_MAX_SILENCE_SECONDS")
 ENGINE_SOCKET = "/run/comutator/engine.sock"
 CONTENT_TYPES = {
     "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -127,9 +128,6 @@ ERRORS = {
     "engine-failure": (502, "0x80004005", "Le moteur a échoué ou ne répond pas."),
     "too-many-documents": (503, "0x8007000E", "Trop de documents sont ouverts : voir COMUTATOR_MAX_DOCUMENTS."),
 }
-
-# Durée pendant laquelle une session quittée peut encore répondre à une demande répétée.
-QUITTED_SESSION_SECONDS = 600
 
 sessions = {}
 sessions_lock = threading.Lock()
@@ -276,7 +274,9 @@ class Session:
         self.lock = threading.Lock()
         self.document_numbers = {}
         self.document_counter = itertools.count(1)
-        self.quitted_at = None
+        self.requests_in_progress = 0
+        self.last_seen = time.monotonic()
+        self.quitted = False
         self.last_number = 0
         self.last_request_hash = None
         self.last_outcome = None
@@ -291,7 +291,7 @@ class Session:
         Seul un document enregistré n'est pas gardé, car il peut être gros : il est enregistré de nouveau.
         """
         if not self.has_received(number, request_hash):
-            if self.quitted_at:
+            if self.quitted:
                 raise Refusal("unknown-session")
             if number != str(self.last_number + 1):
                 raise Refusal("unexpected-number", self.last_number + 1)
@@ -340,25 +340,63 @@ class Session:
 
     def quit(self):
         """Ferme tous les documents. Une panne du moteur sur l'un d'eux n'empêche ni les autres, ni de quitter."""
+        self.quitted = True
         for document in list(self.document_numbers):
             with contextlib.suppress(Refusal):
                 self.close(document)
         self.document_numbers.clear()
-        self.quitted_at = time.monotonic()
 
 
 def create_session(name):
-    """Crée une session, ou retrouve celle qui porte cet identifiant et n'a pas été quittée.
-
-    Oublie au passage les sessions quittées depuis trop longtemps pour répondre encore.
-    """
+    """Crée une session, ou retrouve celle qui porte cet identifiant et n'a pas été quittée."""
     with sessions_lock:
-        for old_name, session in list(sessions.items()):
-            if session.quitted_at and time.monotonic() - session.quitted_at > QUITTED_SESSION_SECONDS:
-                del sessions[old_name]
-        if name not in sessions or sessions[name].quitted_at:
+        if name not in sessions or sessions[name].quitted:
             sessions[name] = Session()
         return sessions[name]
+
+
+@contextlib.contextmanager
+def session_of(path):
+    """Donne la session que désigne le chemin d'une demande, ou None. Elle n'expire pas pendant cette demande."""
+    match path.split("/"):
+        case ["", "v1", "sessions", name, *_]:
+            with sessions_lock:
+                session = sessions.get(name)
+                if session:
+                    session.requests_in_progress += 1
+        case _:
+            session = None
+    try:
+        yield session
+    finally:
+        if session:
+            with sessions_lock:
+                session.requests_in_progress -= 1
+                session.last_seen = time.monotonic()
+
+
+def remove_silent_sessions():
+    """Oublie les sessions sans demande depuis trop longtemps, et ferme leurs documents."""
+    with sessions_lock:
+        oldest = time.monotonic() - MAX_SILENCE_SECONDS
+        silent = [name for name, one in sessions.items() if not one.requests_in_progress and one.last_seen < oldest]
+        removed = [sessions.pop(name) for name in silent]
+    for session in removed:
+        # Une session quittée ne restait que pour répondre à une demande répétée.
+        if not session.quitted:
+            started = time.monotonic()
+            session.quit()
+            log(operation="expire", session=session.number, result="ok", seconds=round(time.monotonic() - started, 3))
+
+
+def watch_sessions():
+    """Supprime sans relâche les sessions silencieuses."""
+    while True:
+        time.sleep(1)
+        try:
+            remove_silent_sessions()
+        except Exception:
+            log_unexpected_error()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -374,15 +412,16 @@ class Handler(BaseHTTPRequestHandler):
         started = time.monotonic()
         keys = ("operation", "session", "document", "bytes", "count", "missing_fonts", "repeated")
         self.entry = dict.fromkeys(keys)
-        try:
-            status, answer, result = 200, self.route(), "ok"
-        except Refusal as refusal:
-            status, answer, result = refusal.status, refusal.answer, refusal.name
-            self.entry["missing_fonts"] = refusal.missing_fonts
-        # Docker demande sans cesse l'état du service : seuls les échecs sont notés.
-        if (self.entry["operation"], result) != ("health", "ok"):
-            log(**self.entry, result=result, seconds=round(time.monotonic() - started, 3))
-        self.send_answer(status, answer)
+        with contextlib.ExitStack() as self.until_answered:
+            try:
+                status, answer, result = 200, self.route(), "ok"
+            except Refusal as refusal:
+                status, answer, result = refusal.status, refusal.answer, refusal.name
+                self.entry["missing_fonts"] = refusal.missing_fonts
+            # L'état du service et les signes de vie reviennent sans cesse : seuls leurs échecs sont notés.
+            if self.entry["operation"] not in ("health", "alive") or result != "ok":
+                log(**self.entry, result=result, seconds=round(time.monotonic() - started, 3))
+            self.send_answer(status, answer)
 
     do_GET = do_PUT = do_POST = respond
 
@@ -453,10 +492,9 @@ class Handler(BaseHTTPRequestHandler):
             raise ConnectionAbortedError
         return content
 
-    def apply_once(self, operation, name, document, content):
+    def apply_once(self, operation, session, document, content):
         """Exécute une opération d'une session et renvoie la réponse, en complétant la ligne du journal."""
         self.entry["operation"] = operation
-        session = sessions.get(name)
         if not session:
             raise Refusal("unknown-session")
         number, request_hash = self.headers.get("Operation-Number"), hash((self.path, content))
@@ -508,6 +546,7 @@ class Handler(BaseHTTPRequestHandler):
             call_engine("GET", "/")
             return {"ready": True}
         self.authorize()
+        session = self.until_answered.enter_context(session_of(self.path))
         content = self.read_content()
         match self.command, self.path.split("/")[1:]:
             case "PUT", ["v1", "sessions", name]:
@@ -519,15 +558,21 @@ class Handler(BaseHTTPRequestHandler):
                     raise Refusal("invalid-request", "identifiant de session trop court ou non hexadécimal")
                 self.entry["session"] = create_session(name).number
                 return {}
-            case "POST", ["v1", "sessions", name, "documents"]:
+            case "POST", ["v1", "sessions", _, "alive"]:
+                self.entry["operation"] = "alive"
+                if not session or session.quitted:
+                    raise Refusal("unknown-session")
+                # Sans attendre la fin de l'opération en cours, donc sans numéro.
+                return {}
+            case "POST", ["v1", "sessions", _, "documents"]:
                 self.entry["bytes"] = int(self.headers["Content-Length"])
-                return self.apply_once("open", name, None, content)
-            case "POST", ["v1", "sessions", name, "documents", document, ("replace" | "save" | "close") as operation]:
-                return self.apply_once(operation, name, document, content)
-            case "POST", ["v1", "sessions", name, "quit"]:
-                return self.apply_once("quit", name, None, content)
-            case "POST", ["v1", "sessions", name, *_]:
-                return self.apply_once(None, name, None, content)
+                return self.apply_once("open", session, None, content)
+            case "POST", ["v1", "sessions", _, "documents", document, ("replace" | "save" | "close") as operation]:
+                return self.apply_once(operation, session, document, content)
+            case "POST", ["v1", "sessions", _, "quit"]:
+                return self.apply_once("quit", session, None, content)
+            case "POST", ["v1", "sessions", _, *_]:
+                return self.apply_once(None, session, None, content)
             case _:
                 raise Refusal("not-compared", "opération inconnue")
 
@@ -542,4 +587,5 @@ class Server(ThreadingHTTPServer):
 
 if __name__ == "__main__":
     logging.basicConfig(stream=sys.stdout, format="%(message)s", level=logging.INFO)
+    threading.Thread(target=watch_sessions, daemon=True).start()
     Server(("", 8080), Handler).serve_forever()

@@ -100,6 +100,26 @@ def leftovers():
     return run_in("engine", "sh", "-c", "ls -A /tmp; cat /proc/[0-9]*/comm | grep -E 'docbuilder|x2t' || true").split()
 
 
+@contextlib.contextmanager
+def suspended_documents():
+    """Suspend le docbuilder de chaque document déjà ouvert : ses opérations durent alors jusqu'à la fin du bloc."""
+    command = "kill -{} $(grep -l docbuilder /proc/[0-9]*/comm | cut -d / -f 3)"
+    run_in("engine", "sh", "-c", command.format("STOP"))
+    try:
+        yield
+    finally:
+        run_in("engine", "sh", "-c", command.format("CONT"))
+
+
+def wait_until(check):
+    """Attend qu'une condition soit vraie."""
+    deadline = time.monotonic() + 10
+    while not check():
+        if time.monotonic() > deadline:
+            raise AssertionError("condition attendue en vain")
+        time.sleep(0.1)
+
+
 class Refused(Exception):
     """Une erreur rendue par l'API : son statut HTTP et son contenu."""
 
@@ -215,6 +235,9 @@ class Session:
         with contextlib.closing(http.client.HTTPConnection(PROXY, timeout=20)) as connection:
             connection.request("POST", f"{self.path}/documents", headers=headers)
             yield connection, connection.sock.recv(len(b"HTTP/1.1 100 Continue\r\n\r\n"))
+
+    def give_sign_of_life(self):
+        return call("POST", f"{self.path}/alive")
 
     def quit(self, **arguments):
         return self.send(f"{self.path}/quit", {"SaveChanges": 0, **arguments})
@@ -1323,6 +1346,7 @@ class ApiTest(ServiceTest):
             ("proxy", "COMUTATOR_TOKEN", "é" * 32, token),
             ("proxy", "COMUTATOR_MAX_SIZE_MB", "0", number),
             ("proxy", "COMUTATOR_MAX_SIZE_MB", "50 Mo", number),
+            ("proxy", "COMUTATOR_MAX_SILENCE_SECONDS", "1000000", number),
             ("engine", "COMUTATOR_MAX_DOCUMENTS", "0", number),
             ("engine", "COMUTATOR_MAX_UNPACKED_SIZE_MB", "0.5", number),
         ]
@@ -1423,6 +1447,68 @@ class LimitsTest(ServiceTest):
             self.assertIn(b" 100 ", answer)
             connection.send(TEMPLATE)
             self.assertEqual(connection.getresponse().status, 200)
+
+
+class SilenceTest(ServiceTest):
+    """Le service, avec un délai de silence assez court pour l'attendre."""
+
+    settings = {"COMUTATOR_MAX_SILENCE_SECONDS": "3"}
+
+    def test_only_a_silent_session_is_removed_with_its_documents(self):
+        """Toute demande compte comme un signe de vie, même refusée. Le délai ne court pas pendant une demande."""
+
+        def open_slowly(session):
+            with session.announce(len(TEMPLATE)) as (connection, _):
+                for start, end in ((0, 100), (100, 200), (200, None)):
+                    time.sleep(1.5)
+                    connection.send(TEMPLATE[start:end])
+                return connection.getresponse().status
+
+        def only_the_silent_document_is_closed():
+            """Donne d'abord un signe de vie de chaque sorte."""
+            alive.give_sign_of_life()
+            call("PUT", created_again.path, {"application": "word"})
+            with self.assertRefused("unexpected-number"):
+                refused.repeat(number=9)
+            return opening.done() and len(leftovers()) == 2 * 4
+
+        # Chaque session est créée juste avant de servir, car une machine chargée ouvre lentement un document.
+        skipped = len(read_log("proxy"))
+        silent = Session()
+        document = silent.open()
+        quitted = Session()
+        quitted.open()
+        quitted.quit()
+        busy = Session()
+        slow_document = busy.open()
+        with ThreadPoolExecutor() as pool, suspended_documents():
+            saving = pool.submit(slow_document.save)
+            created_again, refused = Session(), Session()
+            created_again.open()
+            refused.open()
+            alive, sending = Session(), Session()
+            opening = pool.submit(open_slowly, sending)
+            wait_until(only_the_silent_document_is_closed)
+        self.assertEqual(opening.result(), 200)
+        self.assertTrue(saving.result().startswith(b"PK"))
+        for session in (busy, sending, alive, created_again, refused):
+            session.quit()
+        for request in (
+            silent.repeat,
+            silent.open,
+            document.save,
+            silent.give_sign_of_life,
+            silent.quit,
+            quitted.repeat,
+        ):
+            with self.assertRefused("unknown-session"):
+                request()
+
+        lines = read_log("proxy", skipped)
+        expired = [line for line in lines if line["operation"] == "expire"]
+        self.assertEqual([(line["session"], line["result"]) for line in expired], [(lines[0]["session"], "ok")])
+        self.assertEqual([line["result"] for line in lines if line["operation"] == "alive"], ["unknown-session"])
+        self.assertNothingSensitiveInLogs()
 
 
 if __name__ == "__main__":
