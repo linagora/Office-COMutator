@@ -192,7 +192,7 @@ Il envoie au proxy chaque argument donné par l'application cliente, sous son [n
 L'adaptateur COM règle seul le reste :
 
 - les chemins, l'[extension ajoutée](compatibility-matrix.md#enregistrement) à un nom de fichier qui n'en a pas, et les erreurs du poste : fichier absent, dossier absent, fichier verrouillé ([codes de Word](compatibility-matrix.md#erreurs)) ;
-- les arguments de `Documents.Open`, qui ne vont pas au proxy. Seuls `ConfirmConversions=False` et `ReadOnly=True` ont été comparés à Word : refuser les autres avec `0x80004001` ;
+- les arguments de `Documents.Open`, qui ne vont pas au proxy : refuser avec `0x80004001` les valeurs qui [n'ont pas été comparées à Word](compatibility-matrix.md#ouverture) ;
 - les appels sans effet sur le document, comme `Visible`, `DisplayAlerts` ou `ClearFormatting` ;
 - les propriétés de chaque objet `Find`, dont un argument omis [prend la valeur](compatibility-matrix.md#arguments-omis), et l'erreur d'un `Find` gardé après la fermeture de son document ;
 - le signe de vie, quand l'application cliente reste longtemps sans rien demander.

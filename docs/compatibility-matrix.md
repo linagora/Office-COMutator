@@ -27,15 +27,11 @@ Ce que l'application cliente demande à Word, ce que Word répond et ce que fait
 
 Dernière colonne vide : l'appel ne change pas le document et ne concerne pas le proxy. L'adaptateur COM y répondra seul.
 
-Dans un Word démarré par COM, `Visible` vaut déjà `False` et `DisplayAlerts` déjà `0`.
+Dans un Word démarré par COM, `Visible` vaut déjà `False` et `DisplayAlerts` déjà `0`. Word convertit ce qu'on y écrit : `Visible = -1` se relit `True`, et `DisplayAlerts = True` se relit `-1`.
 
 L'application ne donne que deux arguments à `ExportAsFixedFormat` : pywin32 ajoute les valeurs par défaut lues dans la bibliothèque de types.
 
-pywin32 trouve ces numéros dans la bibliothèque de types de Word, sans jamais appeler `GetIDsOfNames`. D'après son code, il se passe de cette bibliothèque si `GetTypeInfo` échoue (à essayer) :
-
-1. Il demande le numéro de chaque membre par `GetIDsOfNames`.
-2. Il lit le membre comme une propriété, sans argument.
-3. Il n'y voit une méthode, et ne l'appelle, que si cette lecture rend `DISP_E_MEMBERNOTFOUND`, `DISP_E_BADPARAMCOUNT`, `DISP_E_PARAMNOTOPTIONAL`, `DISP_E_TYPEMISMATCH` ou `E_INVALIDARG`. L'adaptateur COM ne doit donc rien exécuter à cette lecture.
+pywin32 trouve ces numéros dans la bibliothèque de types de Word, sans jamais appeler `GetIDsOfNames`. L'adaptateur COM devra donc décrire ses types lui aussi.
 
 | Interface | IID |
 |---|---|
@@ -57,17 +53,73 @@ Dans l'ordre de Word, qui sert aux appels par position :
 - `Document.ExportAsFixedFormat` : `OutputFileName`, `ExportFormat`, `OpenAfterExport`, `OptimizeFor`, `Range`, `From`, `To`, `Item`, `IncludeDocProps`, `KeepIRM`, `CreateBookmarks`, `DocStructureTags`, `BitmapMissingFonts`, `UseISO19005_1`, `FixedFormatExtClassPtr`.
 - `Document.Close` et `Application.Quit` : `SaveChanges`, `OriginalFormat`, `RouteDocument`.
 
+### Demande de `Word.Application`
+
+| Demande | Word obtenu |
+|---|---|
+| `Dispatch` de pywin32 | celui qui est déjà ouvert, même démarré par un autre programme ; sinon un nouveau |
+| `DispatchEx` de pywin32, `CreateObject` de VBScript, `New-Object` de PowerShell | un nouveau à chaque fois |
+
+L'adaptateur COM en donnera toujours un nouveau : deux demandes ne partageront jamais une session.
+
+### Ouverture
+
+Chaque argument de `Documents.Open` a été essayé seul, avec `FileName`. Le DOCX rempli puis enregistré est le même, à deux détails près :
+
+- sans `ReadOnly=True`, `DocSecurity` vaut 0 au lieu de 4 dans les propriétés du fichier ;
+- `Visible=False` change le mode d'affichage (`w:view`).
+
+Valeurs essayées :
+
+- `False` pour `ConfirmConversions` et `OpenAndRepair` ;
+- `True` et `False` pour `ReadOnly`, `AddToRecentFiles`, `Revert`, `Visible` et `NoEncodingDialog` ;
+- `0` pour `Format`, `Encoding` et `DocumentDirection` ;
+- texte vide pour `PasswordDocument`, `PasswordTemplate`, `WritePasswordDocument`, `WritePasswordTemplate` et `XMLTransform`.
+
+| `FileName` | Word |
+|---|---|
+| Avec des barres obliques, comme `C:/modeles/a.docx` | ouvert |
+| Relatif, comme `a.docx`, `sous\a.docx` ou `.\sous\a.docx` | cherché dans le dossier « Documents » du compte Windows, et non dans celui de l'application cliente |
+| Sans extension | modèle absent : Word n'ajoute pas `.docx` |
+| D'un fichier déjà ouvert dans ce Word, quelle que soit la casse | rend le même document, avec ses remplacements ; il n'y en a toujours qu'un d'ouvert |
+| Vide | n'ouvre rien, sans erreur |
+
+### Objets gardés trop longtemps
+
+| Objet | Après `Document.Close` | Après `Application.Quit` |
+|---|---|---|
+| `Application`, `Documents` | répond | `0x800706BA` |
+| `Document` | `0x80010108` | `0x800706BA` |
+| `Range`, `Find`, `Replacement` | `0x800A16C1` | `0x800706BA` |
+
+Word peut encore répondre à un appel qui suit `Quit` de très près. pywin32 remplace `0x800706BA` par une `AttributeError` pour un membre dont il n'a pas encore demandé le numéro.
+
+### Fermeture sans `SaveChanges`
+
+Avec `DisplayAlerts = 0` :
+
+| Document | `Document.Close()` | `Application.Quit()` |
+|---|---|---|
+| Non modifié | fermé | Word quitte |
+| Modifié, ouvert en lecture seule | une fenêtre « Save As » bloque l'application cliente ; la fermer donne `0x800A1423` | une fenêtre s'ouvre ; la fermer n'enregistre rien |
+| Modifié, ouvert en écriture | **enregistré dans le modèle, sans question** | une fenêtre s'ouvre ; la fermer n'enregistre rien |
+
+Le proxy n'accepte que `SaveChanges=0`.
+
 ## Erreurs
 
 | Situation | HRESULT | Code de Word (`scode`) | Proxy |
 |---|---|---|---|
 | Modèle absent | `0x80020009` | `0x800A1436` | |
+| Modèle verrouillé par un autre programme | `0x80020009` | `0x800A1551` | |
+| `Documents.Open` d'un dossier | `0x80020009` | `0x800A154F` | |
 | Modèle qui n'est pas un DOCX, ou dont le corps est tronqué ou contient une DTD | `0x80020009` | `0x800A1401` | même code |
 | Classeur, archive tronquée, ou DOCX dont une partie est absente, illisible ou en double, ou dont les styles contiennent une DTD | `0x80020009` | `0x800A16A0` | `0x800A1401` |
 | Contenu d'un modèle DOTX ou d'un document DOCM dans un fichier `.docx` | `0x80020009` | `0x800A141F` | `0x800A1401` |
 | Remplacement dans un document protégé contre les modifications | `0x80020009` | `0x800A11FD` | modèle refusé dès l'ouverture |
 | DOCX enregistré dans un dossier absent | `0x80020009` | `0x800A1420` | |
 | DOCX enregistré sur un fichier verrouillé | `0x80020009` | `0x800A14E9` | |
+| `SaveAs2` sans nom, ou sur le fichier ouvert, d'un document en lecture seule | `0x80020009` | `0x800A1423` | |
 | PDF vers un dossier absent ou un fichier verrouillé, avec `SaveAs2` | `0x80020009` | `0x800A1066` | |
 | PDF vers un dossier absent ou un fichier verrouillé, avec `ExportAsFixedFormat` | `0x80020009` | `0x80004005` | |
 | Format inconnu de `SaveAs2` : 27 à 32767, sauf 28 et 101 | `0x80020009` | `0x800A1200` | même code |
@@ -77,11 +129,21 @@ Dans l'ordre de Word, qui sert aux appels par position :
 | Valeur de remplacement de 256 caractères | `0x80020009` | `0x800A16DE` | même code |
 | `^` en fin de valeur ou suivi d'une espace | `0x80020009` | `0x800A15F8` | refusé |
 | Document déjà fermé | `0x80010108` | | même code |
-| `Find` gardé après la fermeture de son document | `0x80020009` | `0x800A16C1` | |
+| `Range`, `Find` ou `Replacement` gardé après la fermeture de son document | `0x80020009` | `0x800A16C1` | |
 | Word déjà quitté | `0x800706BA` | | même code |
-| Membre inconnu | `AttributeError` levée par pywin32 | | |
+| Membre ou argument inconnu | `0x80020006` | | |
+| Numéro inconnu, ou écriture d'une propriété en lecture seule | `0x80020003` | | |
+| Argument obligatoire absent | `0x8002000F` | | |
+| Argument de trop | `0x8002000E` | | |
+| Propriété impossible à convertir, comme `Find.MatchCase = "abc"` | `0x80020005` | | |
+| Argument impossible à convertir, comme `Find.Execute(MatchCase="abc")` | `0x80020009` | `0x80020005` | |
+| Propriété hors limites, comme `DisplayAlerts = 5` | `0x80020009` | `0x800A16D3` | |
+| Méthode lue comme une propriété | `0x80020009` | `0x800A16E6` | |
+| Propriété appelée comme une méthode | `0x80020009` | `0x800A16E7` | |
 
 Dernière colonne vide : l'adaptateur COM rendra l'erreur seul.
+
+Quand une demande a deux erreurs, Word donne d'abord celle du document fermé, puis celle du format inconnu, puis celle du dossier absent. Une valeur trop longue est une erreur même si le repère est absent. Un nom de membre s'écrit sans respecter la casse. pywin32 fait de `0x80020006` une `AttributeError`.
 
 Une erreur `0x80020009` porte aussi la source « Microsoft Word » et un message, comme `String parameter too long.` pour une valeur trop longue. Celle du format d'export inconnu n'a ni l'un ni l'autre. Ces messages viennent d'un Word en anglais : l'adaptateur COM peut donner ceux du proxy à la place.
 
@@ -180,9 +242,15 @@ Le proxy traite chaque demande comme venant d'un objet neuf. L'adaptateur COM de
 
 `Replace` n'a pas de propriété.
 
+- `Execute` écrit dans ces propriétés les arguments reçus. `ClearFormatting`, de `Find` comme de `Replacement`, n'en change aucune.
+- Une valeur est convertie : `Text = 12` se relit `"12"`, et `MatchCase = 1` se relit `True`.
+- `Text` accepte 256 caractères. `Replacement.Text` les refuse aussitôt, avec l'[erreur](#erreurs) d'une valeur trop longue.
+
 ## Enregistrement
 
 `FileName` et `OutputFileName` ne sont pas envoyés au proxy, qui les refuse : ils peuvent contenir un nom de patient. L'adaptateur COM écrit le fichier sous le nom donné. Comme Word, il ajoute `.docx` ou `.pdf`, selon le format, seulement si le nom n'a pas d'extension : `nom` devient `nom.pdf`, mais `nom.prenom` et `nom.docx` restent tels quels, même pour un PDF.
+
+Un nom relatif part du dossier « Documents », comme [à l'ouverture](#ouverture). Après un DOCX, c'est ce nouveau fichier qui est ouvert, et non plus le modèle. Après un PDF, rien ne change.
 
 Word accepte les formats -1 à 26 dans `SaveAs2`, 17 (PDF) et 18 (XPS) dans `ExportAsFixedFormat`. Le proxy refuse ceux qu'il ne produit pas.
 
