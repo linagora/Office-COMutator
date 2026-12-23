@@ -38,7 +38,6 @@ UNSUPPORTED = {
     "yearShort": "une date d'un ancien format",
     "yearLong": "une date d'un ancien format",
     "dataBinding": "un contrôle de contenu lié à une propriété ou à des données XML",
-    "fldSimple": "un champ que Word met à jour à l'ouverture, comme DATE",
     "updateFields": "le réglage qui met à jour tous les champs à l'ouverture",
     "group": "un groupe verrouillé",
     "sdt": "un contrôle de contenu inséré ou supprimé en suivi des modifications",
@@ -166,7 +165,9 @@ def read_links(part):
     for name, parent, attributes in elements(part):
         if parent in ("Choice", "Fallback") and name not in SAFE_ALTERNATES:
             raise Unsupported("le modèle contient du texte en plusieurs versions, comme un emoji du panneau de Windows")
-        if name in UNSUPPORTED:
+        if name == "field":
+            check_field(attributes)
+        elif name in UNSUPPORTED:
             check_support(name, parent, attributes)
         if not parent or name in LINKS:
             links.append((name, attributes))
@@ -176,10 +177,13 @@ def read_links(part):
 def elements(part):
     """Lit tout le XML d'une partie et donne le nom, le parent et les attributs de chaque élément de NAMESPACES.
 
-    Un champ composé est donné à sa fin comme un champ simple, « fldSimple », avec son code dans l'attribut « instr ».
+    Un champ, simple ou composé, est donné à sa fin sous le nom « field », avec son code dans l'attribut « instr ».
     Lève `Unsupported` si un nom ne porte pas le préfixe que les moteurs attendent, et `ValueError` devant une DTD.
     """
     found, parents, fields = [], [""], []
+
+    def end_field():
+        found.append(("field", parents[-1], fields.pop()))
 
     def start(name, attributes):
         space, name = split_name(name)
@@ -188,14 +192,18 @@ def elements(part):
             raise Unsupported("le modèle contient du texte dans un balisage étranger à Word")
         if space in NAMESPACES:
             found.append((name, parents[-1], attributes))
-            if name == "fldChar" and attributes.get("fldCharType") == "begin":
-                fields.append({**attributes, "instr": ""})
-            elif name == "fldChar" and attributes.get("fldCharType") == "end" and fields:
-                found.append(("fldSimple", parents[-1], fields.pop()))
+            match name, attributes.get("fldCharType"):
+                case "fldSimple", _:
+                    fields.append(attributes)
+                case "fldChar", "begin":
+                    fields.append({**attributes, "instr": ""})
+                case "fldChar", "end" if fields:
+                    end_field()
         parents.append(name)
 
     def end(name):
-        parents.pop()
+        if parents.pop() == "fldSimple" and split_name(name)[0] in NAMESPACES:
+            end_field()
 
     def text(content):
         if parents[-1] in ("instrText", "delInstrText") and fields:
@@ -234,14 +242,21 @@ def field_type(instruction):
     return re.match(r'\s*(=|[^\s\\"]*)', instruction)[1].upper()
 
 
+def check_field(field):
+    """Refuse un champ dont Word ne montrerait pas le même texte dans le DOCX rendu que dans le modèle."""
+    kind = field_type(field["instr"])
+    if kind == "DOCVARIABLE":
+        reason = "un champ DOCVARIABLE, dont le moteur perdrait la variable"
+    elif kind in UPDATED_ON_OPENING or field.get("dirty", "0") not in OFF:
+        reason = "un champ que Word met à jour à l'ouverture, comme DATE"
+    else:
+        return
+    raise Unsupported(f"le modèle contient {reason}")
+
+
 def check_support(name, parent, attributes):
     """Refuse un élément de UNSUPPORTED, sauf si sa place ou ses attributs le rendent sans effet."""
     match name:
-        case "fldSimple" if field_type(attributes["instr"]) == "DOCVARIABLE":
-            raise Unsupported("le modèle contient un champ DOCVARIABLE, dont le moteur perdrait la variable")
-        case "fldSimple":
-            updated = field_type(attributes["instr"]) in UPDATED_ON_OPENING
-            supported = not updated and attributes.get("dirty", "0") in OFF
         case "sdt":
             supported = parent not in ("ins", "del")
         case "tr" | "tc":

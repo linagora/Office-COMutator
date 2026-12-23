@@ -80,7 +80,7 @@ def check_part(part):
             reason = "un commentaire"
         elif name in ("vanish", "specVanish") and attributes.get("val") not in OFF:
             reason = "un texte masqué"
-        elif name == "fldSimple" and not prints_as_saved(attributes["instr"], root):
+        elif name == "field" and not prints_as_saved(attributes["instr"], root):
             reason = "un champ que Word recalcule à l'impression, comme REF ou SEQ"
         else:
             continue
