@@ -5,7 +5,7 @@ Vocabulaire : [GLOSSARY.md](../GLOSSARY.md). Raisons des choix et options écart
 ```mermaid
 flowchart LR
   subgraph windows["Poste Windows"]
-    client["Application cliente"] -- COM --> com["Adaptateur COM (phase 3)"]
+    client["Application cliente"] -- COM --> com["Adaptateur COM, un par session"]
     com --- files[("Fichiers du poste")]
   end
   subgraph service["Service (docker compose)"]
@@ -22,13 +22,18 @@ flowchart LR
 
 ## Rôles
 
-- **Adaptateur COM** (phase 3) : traduit les appels COM en demandes, lit et écrit les fichiers du poste. Les noms de fichiers ne quittent pas le poste.
+- **Adaptateur COM** : répond à l'application cliente comme Word, traduit les appels COM en demandes, lit et écrit les fichiers du poste. Les noms de fichiers ne quittent pas le poste. En cours : il démarre et quitte, mais n'ouvre pas encore de document.
 - **Proxy** : vérifie le jeton, tient les sessions, applique les règles de Word aux arguments, limite la durée des opérations et écrit le journal. Il ne lit jamais un document.
 - **Adaptateur moteur** : lance un moteur par document et lui donne des ordres littéraux. Seul à lire les documents, il refuse ceux que le moteur ne rendrait pas comme Word. Il ne connaît ni session, ni jeton.
 - **Moteur** : `docbuilder`, tel que le livrent ONLYOFFICE et Euro-Office. Il lance `x2t` pour ouvrir et enregistrer.
 
 | Fichier | Contenu |
 |---|---|
+| `com-adapter/Interfaces.cs` | Objets de Word tels que l'application cliente les voit : noms, numéros, arguments |
+| `com-adapter/ComObject.cs`, `WordError.cs` | Réception des appels COM, conversion des arguments, erreurs rendues comme Word |
+| `com-adapter/WordApplication.cs` | Objet `Application` |
+| `com-adapter/Session.cs` | Demandes au proxy |
+| `com-adapter/Program.cs`, `Settings.cs`, `Journal.cs` | Démarrage et arrêt, réglages, journal |
 | `proxy/proxy.py` | API, sessions, règles de Word, journal |
 | `engine-adapter/engine_adapter.py` | Ordres du proxy, démarrage et arrêt des moteurs |
 | `engine-adapter/document.js` | Travail dans le moteur : remplacer, relever les caractères à imprimer, enregistrer |
@@ -48,6 +53,7 @@ flowchart LR
 
 ## Durées de vie
 
+- **Adaptateur COM** : un processus par objet `Application`, que Windows lance à la demande. Il s'arrête à `Quit`, ou après un appel qui trouve sa session perdue ou le service injoignable.
 - **Session** : jusqu'à ce que l'appelant la quitte, ou reste dix minutes sans rien demander.
 - **Document** : un processus `docbuilder` et un dossier en mémoire, jusqu'à la fermeture du document, la fin de la session, une panne ou une opération trop longue. Une panne n'emporte que son document.
 - **Polices** : relevées au démarrage du moteur, puis figées.
@@ -60,6 +66,8 @@ Ce que l'appelant reçoit dans chaque cas : [api.md](api.md#coupures-et-pannes).
 - Les documents ne sont lus que dans un conteneur sans réseau.
 - Les deux conteneurs tournent en lecture seule, sans privilège et avec une mémoire limitée.
 - Les documents restent en mémoire vive. Le journal ne contient ni valeur, ni repère, ni identifiant, ni jeton.
+- L'adaptateur COM s'installe sous un seul compte, sans droits d'administration, et n'ouvre aucun port. Le jeton est dans un fichier du profil, pas dans le registre.
+- Il joint le service sans passer par le proxy web du poste et sans suivre de redirection : ni le jeton ni les documents ne partent ailleurs.
 
 ## Changer de moteur
 

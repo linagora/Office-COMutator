@@ -1,6 +1,6 @@
 # Matrice de compatibilité
 
-Ce que l'application cliente demande à Word, ce que Word répond et ce que fait le proxy. Relevé les 22 et 23 décembre 2026 avec Word 16.0.20625 et pywin32 312. **L'adaptateur COM n'existe pas encore** : cette liste est son cahier des charges.
+Ce que l'application cliente demande à Word, ce que Word répond et ce que fait le proxy. Relevé les 22 et 23 décembre 2026 avec Word 16.0.20625 et pywin32 312. Cette liste est le cahier des charges de l'adaptateur COM, qui n'en fait encore que **la demande d'`Application`, `Visible`, `DisplayAlerts` et `Quit`**.
 
 « Refusé » veut dire que le proxy rend l'erreur `0x80004001` sans toucher au document. C'est le sort de toute demande dont le résultat n'est pas garanti identique à celui de Word, à trois exceptions près : les apostrophes et guillemets droits d'une valeur [restent droits](#selon-la-valeur), [une partie de la mise en forme](#mise-en-forme-perdue-par-les-moteurs) se perd, et le [PDF](#pdf) est jugé sur son texte, pas sur sa mise en page.
 
@@ -27,13 +27,15 @@ Ce que l'application cliente demande à Word, ce que Word répond et ce que fait
 
 Dernière colonne vide : l'appel ne change pas le document et ne concerne pas le proxy. L'adaptateur COM y répondra seul.
 
-Dans un Word démarré par COM, `Visible` vaut déjà `False` et `DisplayAlerts` déjà `0`. Word convertit ce qu'on y écrit : `Visible = -1` se relit `True`, et `DisplayAlerts = True` se relit `-1`.
+Dans un Word démarré par COM, `Visible` vaut déjà `False` et `DisplayAlerts` déjà `0`. Word convertit ce qu'on y écrit : `Visible = -1` se relit `True`, et `DisplayAlerts = True` ou `"-1"` se relit `-1`. `DisplayAlerts` n'accepte que `0`, `-1` et `-2`.
 
 L'application ne donne que deux arguments à `ExportAsFixedFormat` : pywin32 ajoute les valeurs par défaut lues dans la bibliothèque de types.
 
-pywin32 trouve ces numéros dans la bibliothèque de types de Word, sans jamais appeler `GetIDsOfNames`. L'adaptateur COM devra donc décrire ses types lui aussi.
+pywin32 trouve ces numéros dans la bibliothèque de types de Word, sans jamais appeler `GetIDsOfNames`. L'adaptateur COM décrit donc ses types lui aussi : sans cela, pywin32 lirait une méthode avant de l'appeler, recevrait l'erreur `0x800A16E6` et s'arrêterait là.
 
-| Interface | IID |
+Les interfaces de l'adaptateur COM ont d'[autres identifiants](adr/0004-nom-propre-a-l-adaptateur-com.md) que celles de Word :
+
+| Interface de Word | IID |
 |---|---|
 | `_Application` | `{00020970-0000-0000-C000-000000000046}` |
 | `Documents` | `{0002096C-0000-0000-C000-000000000046}` |
@@ -135,7 +137,8 @@ Le proxy n'accepte que `SaveChanges=0`.
 | Numéro inconnu, ou écriture d'une propriété en lecture seule | `0x80020003` | | |
 | Argument obligatoire absent | `0x8002000F` | | |
 | Argument de trop | `0x8002000E` | | |
-| Propriété impossible à convertir, comme `Find.MatchCase = "abc"` | `0x80020005` | | |
+| Propriété impossible à convertir, comme `Find.MatchCase = "abc"` ou `Visible = None` | `0x80020005` | | |
+| Nombre trop grand pour la propriété, comme `DisplayAlerts = 2**40` | `0x8002000A` | | |
 | Argument impossible à convertir, comme `Find.Execute(MatchCase="abc")` | `0x80020009` | `0x80020005` | |
 | Propriété hors limites, comme `DisplayAlerts = 5` | `0x80020009` | `0x800A16D3` | |
 | Méthode lue comme une propriété | `0x80020009` | `0x800A16E6` | |
