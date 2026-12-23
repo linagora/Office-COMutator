@@ -118,20 +118,22 @@ Mesures sur le M4 Pro, un document et un moteur à la fois, avec les limites par
 
 ## Adaptateur COM
 
-Il répond à la demande d'`Application`, à `Visible`, `DisplayAlerts` et `Quit`. Ses tests passent sur les machines gratuites de GitHub, à chaque PR, avec le vrai proxy devant un faux moteur.
+Avec lui, l'application cliente de démonstration, changée d'une seule ligne, fait les mêmes 72 appels qu'avec Word, à un détail près : Word décrit le document ouvert comme un objet COM quelconque. Elle écrit six fichiers, dont le contenu est exactement celui que rend le proxy. Ses tests passent sur les machines gratuites de GitHub, à chaque PR, avec le vrai proxy devant un faux moteur. **Aucun vrai moteur n'a encore été essayé avec lui.**
 
 | | Windows Server 2025, x64 | Windows 11 25H2, ARM64 |
 |---|---|---|
-| Tests | 16/16 | 16/16 |
+| Tests | 25/25 | 25/25 |
 | Création de l'objet `Application` | 0,1 s | 0,3 à 0,5 s |
 | Lecture d'une propriété, journal compris | 0,4 ms | 0,4 à 0,9 ms |
+| Documents d'un patient, avec le faux moteur | 0,03 à 0,04 s | 0,05 à 0,15 s |
+| Ouverture d'un modèle de 50 Mo, avec le faux moteur | 0,1 à 0,2 s | 0,2 à 0,3 s |
 | `Quit` | 3 ms | 5 à 9 ms |
-| Mémoire | 31 Mo | 57 Mo |
+| Mémoire | 31 Mo, et jusqu'à 235 Mo avec ce modèle | 57 Mo, et jusqu'à 260 Mo |
 
 - **Son inscription n'ajoute que ses deux clés de registre et leurs sous-clés, et son retrait n'en laisse aucune.** Relevé de tout le registre du compte et des logiciels, soit près de 600 000 clés : les autres changements sont ceux que Windows y fait sans cesse.
-- Il est appelé par pywin32, et par VBScript et PowerShell en 64 et en 32 bits. Les deux machines ont .NET Framework 4.8.1.
+- VBScript et PowerShell, en 64 et en 32 bits, produisent les mêmes fichiers que l'application cliente, écrite avec pywin32. Les deux machines ont .NET Framework 4.8.1.
 - **Compilé pour toutes les architectures (« AnyCPU »), il ne répond pas** : l'application cliente attendait encore au bout de 25 s, quand l'essai s'est arrêté. Ce programme s'annonce en 32 bits, s'exécute en 64, et Windows ne reconnaît pas celui qu'il a lancé. Compilé pour x86, il marche sur les deux machines ; compilé pour ARM64, il ne démarre pas sur x64.
-- Les SDK de .NET 8, 9, 10 et 11 le compilent. Le programme fait 21 Ko.
+- Les SDK de .NET 8, 9, 10 et 11 le compilent. Le programme fait moins de 50 Ko.
 - Sans la description des types, pywin32 ne sait pas appeler `Quit`, ni celui de Word ni celui de l'adaptateur COM.
 - **À faire** : une application cliente qui plante, ou qui oublie `Quit`, laisse l'adaptateur COM ouvert.
 

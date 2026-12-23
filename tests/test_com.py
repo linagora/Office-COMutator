@@ -10,6 +10,8 @@ import csv
 import json
 import os
 import secrets
+import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -27,6 +29,7 @@ import win32process
 
 ROOT = Path(__file__).resolve().parent.parent
 ADAPTER = ROOT / "artifacts" / "com-adapter"
+TEMPLATE, PATIENTS = ROOT / "fixtures" / "template.docx", ROOT / "fixtures" / "patients.csv"
 NAME = "PocWord.Application"
 CLASS = "{1762140F-8029-4FD8-AB7F-DADEFFE8C068}"
 FOLDER = Path(os.environ["LOCALAPPDATA"], "Office-COMutator")
@@ -38,6 +41,11 @@ TOKEN = secrets.token_hex(32)
 # Les numéros de Word : une application cliente peut les employer sans les demander.
 VISIBLE, DISPLAY_ALERTS, QUIT = 23, 94, 1105
 METHOD, READ, WRITE = pythoncom.DISPATCH_METHOD, pythoncom.DISPATCH_PROPERTYGET, pythoncom.DISPATCH_PROPERTYPUT
+
+WD_EXPORT_FORMAT_PDF = 17
+WD_FIND_STOP = 0
+WD_FORMAT_XML_DOCUMENT = 12
+WD_REPLACE_ALL = 2
 
 VBSCRIPT = """
 Set word = CreateObject("PocWord.Application")
@@ -65,15 +73,62 @@ $word = New-Object -ComObject PocWord.Application
 [void][System.__ComObject].InvokeMember("Quit", "InvokeMethod", $null, $word, @(0), $null, $null, @("savechanges"))
 """
 
+# Les mêmes appels que client/generate.py, dans ces deux langages.
+FILL_WITH_VBSCRIPT = """
+Set word = CreateObject("PocWord.Application")
+word.Visible = False
+word.DisplayAlerts = 0
+Set patients = CreateObject("Scripting.FileSystemObject").OpenTextFile(WScript.Arguments(1))
+fields = Split(patients.ReadLine, ",")
+Do Until patients.AtEndOfStream
+    values = Split(patients.ReadLine, ",")
+    Set document = word.Documents.Open(WScript.Arguments(0), False, True)
+    For i = 0 To UBound(fields)
+        Set find = document.Content.Find
+        find.ClearFormatting
+        find.Replacement.ClearFormatting
+        find.Execute "{{" & fields(i) & "}}", True, False, False, False, False, True, 0, False, values(i), 2
+    Next
+    output = WScript.Arguments(2) & "\\" & values(1) & "_" & values(0)
+    document.SaveAs2 output & ".docx", 12
+    document.ExportAsFixedFormat output & ".pdf", 17
+    document.Close 0
+Loop
+word.Quit 0
+"""
+FILL_WITH_POWERSHELL = """
+param($template, $patients, $folder)
+$ErrorActionPreference = "Stop"
+$word = New-Object -ComObject PocWord.Application
+$word.Visible = $false
+$word.DisplayAlerts = 0
+foreach ($patient in Import-Csv $patients) {
+    $document = $word.Documents.Open($template, $false, $true)
+    foreach ($field in $patient.PSObject.Properties) {
+        $find = $document.Content.Find
+        $find.ClearFormatting()
+        $find.Replacement.ClearFormatting()
+        $text = "{{$($field.Name)}}"
+        [void]$find.Execute($text, $true, $false, $false, $false, $false, $true, 0, $false, $field.Value, 2)
+    }
+    $output = "$folder\\$($patient.nom)_$($patient.prenom)"
+    $document.SaveAs2("$output.docx", 12)
+    $document.ExportAsFixedFormat("$output.pdf", 17)
+    $document.Close(0)
+}
+$word.Quit(0)
+"""
 
-def run(*command):
-    done = subprocess.run(list(map(str, command)), capture_output=True, text=True, encoding="utf-8", errors="replace")
+
+def run(*command, **options):
+    command = list(map(str, command))
+    done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace", **options)
     if done.returncode:
         raise RuntimeError(f"{command} : {done.stdout}{done.stderr}")
     return done.stdout.strip().splitlines()
 
 
-def run_script(system, extension, script):
+def run_script(system, extension, script, *arguments):
     """Lance un script avec le programme de Windows qui le lit, en version 64 (System32) ou 32 bits (SysWOW64)."""
     programs = {
         "vbs": ("cscript.exe", "//nologo"),
@@ -83,7 +138,14 @@ def run_script(system, extension, script):
     with tempfile.TemporaryDirectory() as folder:
         file = Path(folder, f"script.{extension}")
         file.write_text(script, encoding="utf-8")
-        return run(Path(os.environ["SystemRoot"], system, program), *options, file)
+        return run(Path(os.environ["SystemRoot"], system, program), *options, file, *arguments)
+
+
+def in_each_program(function):
+    """Appelle une fonction pour chaque programme qui lit des scripts, en 64 et en 32 bits, tous en même temps."""
+    programs = [(system, extension) for system in ("System32", "SysWOW64") for extension in ("vbs", "ps1")]
+    with ThreadPoolExecutor(4) as pool:
+        return dict(zip(programs, pool.map(lambda program: function(*program), programs), strict=True))
 
 
 class Service:
@@ -108,6 +170,39 @@ class Service:
         """Numéros des sessions qui ont réussi une opération."""
         wanted = {"operation": operation, "result": "ok"}
         return [entry["session"] for entry in self.log if wanted.items() <= entry.items()]
+
+    @contextlib.contextmanager
+    def operations(self):
+        """Relève ce que le proxy fait pour une seule application, jusqu'à ce qu'elle soit quittée."""
+        start, done = len(self.log), []
+        yield done
+        wait_until(lambda: any(entry["operation"] == "quit" for entry in self.log[start:]))
+        kept = ("operation", "document", "bytes", "count", "result")
+        done += [{key: entry.get(key) for key in kept} for entry in self.log[start:]]
+
+
+class Relay:
+    """Passe entre l'adaptateur COM et le proxy, et garde tout ce qu'ils s'envoient."""
+
+    def __init__(self):
+        self.sent, self.received = bytearray(), bytearray()
+        self.server = socket.create_server(("127.0.0.1", 0))
+        self.port = self.server.getsockname()[1]
+        threading.Thread(target=self.accept, daemon=True).start()
+
+    def accept(self):
+        while True:
+            caller, _ = self.server.accept()
+            service = socket.create_connection(("127.0.0.1", SERVICE.port))
+            threading.Thread(target=self.copy, args=(caller, service, self.sent), daemon=True).start()
+            threading.Thread(target=self.copy, args=(service, caller, self.received), daemon=True).start()
+
+    def copy(self, source, target, kept):
+        with contextlib.suppress(OSError):
+            while data := source.recv(65536):
+                kept += data
+                target.sendall(data)
+            target.shutdown(socket.SHUT_WR)
 
 
 def write_settings(**changes):
@@ -166,6 +261,16 @@ def read_registry(path=r"Software\Classes"):
 def remove_files():
     for file in (SETTINGS, JOURNAL, PREVIOUS_JOURNAL):
         file.unlink(missing_ok=True)
+
+
+def read_files(folder):
+    return {file.name: file.read_bytes() for file in Path(folder).iterdir()}
+
+
+def replace(document, text, value):
+    """Remplace comme l'application cliente, et dit si le repère a été trouvé."""
+    options = True, False, False, False, False, True, WD_FIND_STOP, False
+    return document.Content.Find.Execute(text, *options, value, WD_REPLACE_ALL)
 
 
 def setUpModule():
@@ -253,15 +358,10 @@ class ClientProgramTest(ComTest):
     def test_vbscript_and_powershell_start_and_quit(self):
         gone = {"vbs": "1CE", "ps1": "800706BA"}
         scripts = {"vbs": VBSCRIPT, "ps1": POWERSHELL}
-        with ThreadPoolExecutor(4) as pool:
-            answers = {
-                (system, extension): pool.submit(run_script, system, extension, script)
-                for system in ("System32", "SysWOW64")
-                for extension, script in scripts.items()
-            }
+        answers = in_each_program(lambda system, extension: run_script(system, extension, scripts[extension]))
         for (system, extension), answer in answers.items():
             with self.subTest(system=system, extension=extension):
-                self.assertEqual(answer.result(), ["0 0", "1 -1", gone[extension]])
+                self.assertEqual(answer, ["0 0", "1 -1", gone[extension]])
 
     def test_names_an_argument(self):
         quitted = len(SERVICE.sessions("quit"))
@@ -385,7 +485,142 @@ class ApplicationTest(ComTest):
                 self.assertIn(reason, line["message"])
 
 
+class DocumentTest(ComTest):
+    maxDiff = None
+
+    @classmethod
+    def setUpClass(cls):
+        """Demande d'abord les documents au proxy, sans COM."""
+        environment = os.environ | {"COMUTATOR_PORT": str(SERVICE.port), "COMUTATOR_TOKEN": TOKEN}
+        example = (sys.executable, "-X", "utf8", ROOT / "docs" / "example.py")
+        with tempfile.TemporaryDirectory() as folder, SERVICE.operations() as cls.expected_operations:
+            run(*example, TEMPLATE, PATIENTS, folder, env=environment)
+            cls.expected = read_files(folder)
+
+    def setUp(self):
+        super().setUp()
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+
+    def open(self, template=TEMPLATE):
+        """Ouvre un document dans une nouvelle application."""
+        return self.start().Documents.Open(str(template), False, True)
+
+    def test_client_application_changed_by_one_line(self):
+        """Elle fait les mêmes appels qu'à Word, et reçoit les documents que rend le proxy."""
+        original = (ROOT / "client" / "generate.py").read_bytes()
+        client, calls, output = (self.folder / name for name in ("generate.py", "calls.jsonl", "documents"))
+        client.write_bytes(original.replace(b'"Word.Application"', f'"{NAME}"'.encode()))
+        lines = zip(original.splitlines(), client.read_bytes().splitlines(), strict=True)
+        self.assertEqual(sum(before != after for before, after in lines), 1)
+
+        with SERVICE.operations() as operations:
+            trace = ROOT / "tests" / "trace_com.py"
+            run(sys.executable, "-X", "utf8", trace, calls, client, TEMPLATE, PATIENTS, output)
+        word_calls = (ROOT / "tests" / "word_calls.jsonl").read_text(encoding="utf-8")
+        # Seul écart : Word décrit le document ouvert comme un objet COM quelconque, sans dire qu'il se pilote.
+        self.assertEqual(calls.read_text(encoding="utf-8"), word_calls.replace('"VT_13"', '"DISPATCH"'))
+        self.assertEqual(len(self.expected), 6)
+        self.assertEqual(read_files(output), self.expected)
+        self.assertEqual(operations, self.expected_operations)
+
+    def test_vbscript_and_powershell_produce_the_same_documents(self):
+        scripts = {"vbs": FILL_WITH_VBSCRIPT, "ps1": FILL_WITH_POWERSHELL}
+
+        def fill(system, extension):
+            with tempfile.TemporaryDirectory() as folder:
+                answer = run_script(system, extension, scripts[extension], TEMPLATE, PATIENTS, folder)
+                return answer, read_files(folder)
+
+        for (system, extension), (answer, files) in in_each_program(fill).items():
+            with self.subTest(system=system, extension=extension):
+                self.assertEqual(answer, [])
+                self.assertEqual(files, self.expected)
+
+    def test_says_whether_the_placeholder_was_found(self):
+        document = self.open()
+        self.assertIs(replace(document, "{{nom}}", "Dupont"), True)
+        self.assertIs(replace(document, "{{absent}}", "Dupont"), False)
+
+    def test_refuses_half_an_emoji(self):
+        """Transformée en un autre caractère, elle donnerait un document faux."""
+        document = self.open()
+        with self.assertFails(0x80020009, 0x80004001):
+            replace(document, "{{nom}}", "\ud83d")
+
+    def test_keeps_several_documents_open(self):
+        documents = self.start().Documents
+        # Deux fichiers : Word n'ouvre jamais deux fois le même.
+        templates = (shutil.copy(TEMPLATE, self.folder / name) for name in ("premier.docx", "second.docx"))
+        first, second = (documents.Open(str(template), False, True) for template in templates)
+        replace(first, "{{nom}}", "Dupont")
+        replace(second, "{{nom}}", "Œuvré-Łucki 😀")
+        replace(first, "{{prenom}}", "Marie")
+        first.Close(0)
+        replace(second, "{{prenom}}", "Zoé")
+        output = self.folder / "sortie.docx"
+        second.SaveAs2(str(output), WD_FORMAT_XML_DOCUMENT)
+        # Le document rendu commence par les ordres que le faux moteur a reçus pour lui.
+        orders, _ = json.JSONDecoder().raw_decode(output.read_text(encoding="latin-1"))
+        values = [order["paragraphs"] for action, order in orders if action == "replace"]
+        self.assertEqual(values, [["Œuvré-Łucki 😀"], ["Zoé"]])
+
+    def test_replaces_an_existing_file(self):
+        document, file = self.open(), self.folder / "sortie.docx"
+        file.write_bytes(b"ancien")
+        document.SaveAs2(str(file), WD_FORMAT_XML_DOCUMENT)
+        self.assertNotIn(b"ancien", file.read_bytes())
+        self.assertEqual(list(self.folder.iterdir()), [file])
+
+    def test_keeps_the_former_file_when_it_cannot_write(self):
+        document, file = self.open(), self.folder / "sortie.docx"
+        file.write_bytes(b"ancien")
+        # Tenu ouvert par un autre programme.
+        with file.open("rb"):
+            for save, file_format in (
+                (document.SaveAs2, WD_FORMAT_XML_DOCUMENT),
+                (document.ExportAsFixedFormat, WD_EXPORT_FORMAT_PDF),
+            ):
+                with self.subTest(file_format=file_format), self.assertRaises(pythoncom.com_error):
+                    save(str(file), file_format)
+        self.assertEqual(read_files(self.folder), {file.name: b"ancien"})
+        document.SaveAs2(str(file), WD_FORMAT_XML_DOCUMENT)
+        self.assertNotEqual(file.read_bytes(), b"ancien")
+
+    def test_sends_no_file_name(self):
+        relay = Relay()
+        self.addCleanup(write_settings)
+        write_settings(COMUTATOR_URL=f"http://127.0.0.1:{relay.port}")
+        folder = self.folder / "confidentiel"
+        folder.mkdir()
+        document = self.open(shutil.copy(TEMPLATE, folder / "confidentiel.docx"))
+        replace(document, "{{nom}}", "Dupont")
+        document.SaveAs2(str(folder / "confidentiel-1.docx"), WD_FORMAT_XML_DOCUMENT)
+        document.ExportAsFixedFormat(str(folder / "confidentiel-2.pdf"), WD_EXPORT_FORMAT_PDF)
+        self.assertIn(b"Dupont", relay.sent)
+        self.assertNotIn(b"confidentiel", relay.sent)
+
+
 class JournalTest(ComTest):
+    def test_notes_neither_text_nor_path(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        template, start = shutil.copy(TEMPLATE, folder / "confidentiel.docx"), len(read_journal())
+        documents = self.start().Documents
+        document = documents.Open(str(template), False, True)
+        replace(document, "{{confidentiel}}", "confidentiel")
+        document.SaveAs2(str(folder / "confidentiel-1.docx"), WD_FORMAT_XML_DOCUMENT)
+        document.ExportAsFixedFormat(str(folder / "confidentiel-2.pdf"), WD_EXPORT_FORMAT_PDF)
+        absent = folder / "absent" / "confidentiel.docx"
+        for wrong, call in (
+            ("modèle absent", lambda: documents.Open(str(absent), False, True)),
+            ("valeur refusée", lambda: replace(document, "{{confidentiel}}", "confidentiel^t")),
+            ("dossier absent", lambda: document.SaveAs2(str(absent), WD_FORMAT_XML_DOCUMENT)),
+        ):
+            with self.subTest(wrong), self.assertRaises(pythoncom.com_error):
+                call()
+        failed = [line["member"] for line in read_journal()[start:] if line["result"] != "ok"]
+        self.assertEqual(failed, ["Open", "Execute", "SaveAs2"])
+        self.assertNotIn("confidentiel", JOURNAL.read_text(encoding="utf-8"))
+
     def test_notes_each_call_and_no_secret(self):
         start = len(read_journal())
         word = self.start()

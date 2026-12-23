@@ -4,6 +4,7 @@ using System.IO;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
 
 namespace OfficeComutator;
@@ -34,27 +35,63 @@ sealed class Session
         }
         address = new Uri(Settings.ReadAddress("COMUTATOR_URL"),
             "/v1/sessions/" + BitConverter.ToString(identifier).Replace("-", ""));
-        Send(WebRequest.CreateHttp(address), "PUT", new { application = "word" });
+        Send(WebRequest.CreateHttp(address), "PUT", WriteJson(new { application = "word" }));
+    }
+
+    /// <summary>Ouvre un document avec le contenu d'un modèle, et renvoie son identifiant.</summary>
+    public string Open(byte[] template)
+    {
+        return ReadJson<Dictionary<string, string>>(Perform("documents", template))["document"];
+    }
+
+    /// <summary>Remplace dans le corps d'un document, et dit si le texte cherché a été trouvé.</summary>
+    public bool Replace(string document, Dictionary<string, object> arguments)
+    {
+        byte[] answer = Perform("documents/" + document + "/replace", WriteJson(arguments));
+        return (bool)ReadJson<Dictionary<string, object>>(answer)["found"];
+    }
+
+    /// <summary>Renvoie le contenu du fichier que cette méthode de Word écrirait.</summary>
+    public byte[] Save(string document, string method, Dictionary<string, object> arguments)
+    {
+        arguments["method"] = method;
+        return Perform("documents/" + document + "/save", WriteJson(arguments));
+    }
+
+    public void Close(string document, Dictionary<string, object> arguments)
+    {
+        Perform("documents/" + document + "/close", WriteJson(arguments));
     }
 
     public void Quit(Dictionary<string, object> arguments)
     {
-        Perform("quit", arguments);
+        Perform("quit", WriteJson(arguments));
     }
 
-    byte[] Perform(string operation, object arguments)
+    static T ReadJson<T>(byte[] answer)
+    {
+        return new JavaScriptSerializer().Deserialize<T>(Encoding.UTF8.GetString(answer));
+    }
+
+    /// <summary>Écrit en ASCII. En UTF-8, la moitié d'un emoji deviendrait un autre caractère, sans erreur.</summary>
+    static byte[] WriteJson(object content)
+    {
+        return Encoding.ASCII.GetBytes(Regex.Replace(new JavaScriptSerializer().Serialize(content), @"[^\x00-\x7F]",
+            character => "\\u" + ((int)character.Value[0]).ToString("x4")));
+    }
+
+    byte[] Perform(string operation, byte[] content)
     {
         HttpWebRequest request = WebRequest.CreateHttp(address + "/" + operation);
         operations++;
         request.Headers["Operation-Number"] = operations.ToString();
         // Encore ouverte à l'arrêt du programme, la connexion serait coupée net, ce que le proxy note comme une erreur.
         request.KeepAlive = operation != "quit";
-        return Send(request, "POST", arguments);
+        return Send(request, "POST", content);
     }
 
-    byte[] Send(HttpWebRequest request, string method, object arguments)
+    byte[] Send(HttpWebRequest request, string method, byte[] content)
     {
-        byte[] content = Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(arguments));
         request.Method = method;
         request.Headers["Authorization"] = "Bearer " + token;
         request.Timeout = request.ReadWriteTimeout = TimeoutMilliseconds;
@@ -91,8 +128,7 @@ sealed class Session
         {
             return new WordError(WordError.Failure, "Ce n'est pas le proxy qui répond à l'adresse COMUTATOR_URL.");
         }
-        var error = new JavaScriptSerializer().Deserialize<Dictionary<string, Dictionary<string, string>>>(
-            Encoding.UTF8.GetString(answer))["error"];
+        Dictionary<string, string> error = ReadJson<Dictionary<string, Dictionary<string, string>>>(answer)["error"];
         return new WordError(Convert.ToUInt32(error["code"], 16), error["message"]);
     }
 }

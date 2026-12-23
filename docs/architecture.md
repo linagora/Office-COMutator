@@ -22,7 +22,7 @@ flowchart LR
 
 ## Rôles
 
-- **Adaptateur COM** : répond à l'application cliente comme Word, traduit les appels COM en demandes, lit et écrit les fichiers du poste. Les noms de fichiers ne quittent pas le poste. En cours : il démarre et quitte, mais n'ouvre pas encore de document.
+- **Adaptateur COM** : répond à l'application cliente comme Word, traduit les appels COM en demandes, lit et écrit les fichiers du poste. Les noms de fichiers ne quittent pas le poste.
 - **Proxy** : vérifie le jeton, tient les sessions, applique les règles de Word aux arguments, limite la durée des opérations et écrit le journal. Il ne lit jamais un document.
 - **Adaptateur moteur** : lance un moteur par document et lui donne des ordres littéraux. Seul à lire les documents, il refuse ceux que le moteur ne rendrait pas comme Word. Il ne connaît ni session, ni jeton.
 - **Moteur** : `docbuilder`, tel que le livrent ONLYOFFICE et Euro-Office. Il lance `x2t` pour ouvrir et enregistrer.
@@ -31,7 +31,9 @@ flowchart LR
 |---|---|
 | `com-adapter/Interfaces.cs` | Objets de Word tels que l'application cliente les voit : noms, numéros, arguments |
 | `com-adapter/ComObject.cs`, `WordError.cs` | Réception des appels COM, conversion des arguments, erreurs rendues comme Word |
-| `com-adapter/WordApplication.cs` | Objet `Application` |
+| `com-adapter/WordApplication.cs`, `WordDocuments.cs` | Objets `Application` et `Documents` ; lecture du modèle |
+| `com-adapter/WordDocument.cs`, `WordRange.cs` | Objets `Document`, `Range`, `Find` et `Replacement` |
+| `com-adapter/Files.cs` | Écriture des fichiers |
 | `com-adapter/Session.cs` | Demandes au proxy |
 | `com-adapter/Program.cs`, `Settings.cs`, `Journal.cs` | Démarrage et arrêt, réglages, journal |
 | `proxy/proxy.py` | API, sessions, règles de Word, journal |
