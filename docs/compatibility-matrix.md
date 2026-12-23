@@ -2,7 +2,7 @@
 
 Ce que l'application cliente demande à Word, ce que Word répond et ce que fait le proxy. Relevé les 22 et 23 décembre 2026 avec Word 16.0.20625 et pywin32 312. **L'adaptateur COM n'existe pas encore** : cette liste est son cahier des charges.
 
-« Refusé » veut dire que le proxy rend l'erreur `0x80004001` sans toucher au document. C'est le sort de toute demande dont le résultat n'est pas garanti identique à celui de Word, à deux exceptions près : les apostrophes et guillemets droits d'une valeur [restent droits](#selon-la-valeur), et [une partie de la mise en forme](#mise-en-forme-perdue-par-les-moteurs) se perd.
+« Refusé » veut dire que le proxy rend l'erreur `0x80004001` sans toucher au document. C'est le sort de toute demande dont le résultat n'est pas garanti identique à celui de Word, à trois exceptions près : les apostrophes et guillemets droits d'une valeur [restent droits](#selon-la-valeur), [une partie de la mise en forme](#mise-en-forme-perdue-par-les-moteurs) se perd, et le [PDF](#pdf) est jugé sur son texte, pas sur sa mise en page.
 
 ## Appels de l'application cliente
 
@@ -20,8 +20,8 @@ Ce que l'application cliente demande à Word, ce que Word répond et ce que fait
 | `Find.Replacement` | 25 | lecture | | `Replacement` | |
 | `Replacement.ClearFormatting` | 20 | méthode | | | |
 | `Find.Execute` | 444 | méthode | de `FindText` à `Replace` (11 sur 15) | booléen | remplace, avec ces 11 arguments seulement, voir plus bas |
-| `Document.SaveAs2` | 568 | méthode | `FileName`, `FileFormat=12` (2 sur 17) | | rend un DOCX, `FileFormat=12` seulement |
-| `Document.ExportAsFixedFormat` | 552 | méthode | `OutputFileName`, `ExportFormat=17`, puis 12 valeurs par défaut (14 sur 15) | | refusé pour l'instant |
+| `Document.SaveAs2` | 568 | méthode | `FileName`, `FileFormat=12` (2 sur 17) | | rend un DOCX (`FileFormat=12`) ou un PDF (`17`), voir plus bas |
+| `Document.ExportAsFixedFormat` | 552 | méthode | `OutputFileName`, `ExportFormat=17`, puis 12 valeurs par défaut (14 sur 15) | | rend un PDF, avec ces 12 valeurs seulement |
 | `Document.Close` | 1105 | méthode | `SaveChanges=0` (1 sur 3) | | ferme, `SaveChanges=0` seulement |
 | `Application.Quit` | 1105 | méthode | `SaveChanges=0` (1 sur 3) | | ferme la session, `SaveChanges=0` seulement |
 
@@ -53,8 +53,10 @@ pywin32 trouve ces numéros dans la bibliothèque de types de Word, sans jamais 
 | Dossier de sortie absent | `0x80020009` | `0x800A1420` | |
 | Fichier de sortie verrouillé | `0x80020009` | `0x800A14E9` | |
 | Export PDF vers un dossier absent ou un fichier verrouillé | `0x80020009` | `0x80004005` | |
-| Format inconnu de `SaveAs2` | `0x80020009` | `0x800A1200` | refusé |
-| Format inconnu de `ExportAsFixedFormat` | `0x80020009` | `0x80070057` | refusé |
+| Format inconnu de `SaveAs2` : 27 à 32767, sauf 28 et 101 | `0x80020009` | `0x800A1200` | même code |
+| Format 28 ou 101 de `SaveAs2` | `0x80020009` | `0x800A1066` | refusé |
+| Format de `SaveAs2` inférieur à -1 ou supérieur à 32767 | `0x80020009` | `0x800A239E` | refusé |
+| Format de `ExportAsFixedFormat` autre que 17 et 18 | `0x80020009` | `0x80070057` | même code |
 | Valeur de remplacement de 256 caractères | `0x80020009` | `0x800A16DE` | même code |
 | `^` en fin de valeur ou suivi d'une espace | `0x80020009` | `0x800A15F8` | refusé |
 | Document déjà fermé | `0x80010108` | | même code |
@@ -120,6 +122,41 @@ Word mesure la valeur avant de l'interpréter : `^p` compte pour deux caractère
 | Code `^`, tabulation, saut de ligne, trait d'union insécable U+2011, autre alphabet que le latin | non comparé | refusé |
 
 Une espace, une apostrophe et un trait d'union trouvent les mêmes caractères au bord du texte cherché qu'au milieu.
+
+## Enregistrement
+
+`FileName` et `OutputFileName` ne sont pas envoyés au proxy, qui les refuse : ils peuvent contenir un nom de patient.
+
+Word accepte les formats -1 à 26 dans `SaveAs2`, 17 (PDF) et 18 (XPS) dans `ExportAsFixedFormat`. Le proxy refuse ceux qu'il ne produit pas.
+
+Les 15 autres arguments de `SaveAs2` sont acceptés s'ils sont omis ou à leur valeur par défaut, car Word rend alors le même document. `CompatibilityMode=65535`, au contraire, le change. L'effet de l'omission des arguments d'`ExportAsFixedFormat` n'a pas été relevé : elle est refusée.
+
+### PDF
+
+Les moteurs impriment le document tel qu'il est enregistré. Word en recalcule une partie. Le proxy refuse donc le PDF des modèles suivants, dont il rend tout de même le DOCX :
+
+| Contenu du modèle | PDF de Word |
+|---|---|
+| Modification suivie | document final avec `ExportAsFixedFormat`, marques de révision avec `SaveAs2` |
+| Commentaire | bulles avec `SaveAs2` seulement ; refusé avec les deux méthodes |
+| Texte masqué, même si seul un style inutilisé le demande | texte absent ; les moteurs l'impriment |
+| Champ recalculé à l'impression, comme `REF`, `PAGEREF`, `SEQ`, `STYLEREF` ou `PRINTDATE` | valeur du moment |
+
+Les champs acceptés dans le corps, les notes et les zones de texte sont ceux dont Word imprime le résultat enregistré :
+
+- calcul `=`, `HYPERLINK`, `IF`, `QUOTE`, `FILLIN`, `LINK`, `INCLUDEPICTURE`, `INCLUDETEXT`, `DATABASE`, `COMPARE` ;
+- `AUTHOR`, `COMMENTS`, `CREATEDATE`, `DOCPROPERTY`, `DOCVARIABLE`, `EDITTIME`, `FILENAME`, `FILESIZE`, `INFO`, `KEYWORDS`, `LASTSAVEDBY`, `NUMCHARS`, `NUMWORDS`, `REVNUM`, `SUBJECT`, `TEMPLATE`, `TITLE`, `USERADDRESS`, `USERINITIALS`, `USERNAME` ;
+- `ADDRESSBLOCK`, `GREETINGLINE`, `MERGEFIELD`, `MERGEREC`, `MERGESEQ`, `NEXT` ;
+- `BIBLIOGRAPHY`, `CITATION`, `INDEX`, `TOA`, `TOC` ;
+- `FORMCHECKBOX`, `FORMTEXT`.
+
+Dans un en-tête ou un pied de page, où Word recalcule presque tout, seuls sont acceptés `HYPERLINK`, `PAGE` et `NUMPAGES`, sans option ou avec `\* MERGEFORMAT`, `\* Arabic` ou `\* ROMAN`. Dans le corps, `PAGE` et `NUMPAGES` sont refusés.
+
+Le texte du PDF est celui de Word, mais pas toujours sa présentation :
+
+- La coupure automatique des mots n'est pas faite : les lignes ne finissent pas au même endroit.
+- Un emoji est imprimé en noir et blanc.
+- La mise en forme que les moteurs [perdent](#mise-en-forme-perdue-par-les-moteurs) manque aussi dans le PDF.
 
 ## Modèles refusés à l'ouverture
 

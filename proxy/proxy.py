@@ -18,12 +18,16 @@ import sys
 import threading
 import time
 import traceback
+import typing
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 TOKEN = os.environ.get("COMUTATOR_TOKEN", "")
 ENGINE_SOCKET = "/run/comutator/engine.sock"
-DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+CONTENT_TYPES = {
+    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "pdf": "application/pdf",
+}
 
 # Seules demandes acceptées : celles qui ont été comparées à Word, avec les valeurs de chaque argument ou leur motif.
 # Toute autre pourrait donner un document faux sans le dire.
@@ -46,7 +50,43 @@ REPLACE = {
     "ReplaceWith": re.compile(rf"(?:{TEXT}|[\^\t\n\v\r])*"),
     "Replace": [2],
 }
-SAVE = {"method": ["SaveAs2"], "FileFormat": [12]}
+SAVE_AS = {
+    "method": ["SaveAs2"],
+    "FileFormat": [12, 17],
+    # Omis (None) ou donnés à leur valeur par défaut, ces arguments ne changent pas le document de Word.
+    "LockComments": [None, False],
+    "Password": [None, ""],
+    "AddToRecentFiles": [None, True],
+    "WritePassword": [None, ""],
+    "ReadOnlyRecommended": [None, False],
+    "EmbedTrueTypeFonts": [None, False],
+    "SaveNativePictureFormat": [None, False],
+    "SaveFormsData": [None, False],
+    "SaveAsAOCELetter": [None, False],
+    "Encoding": [None, 0],
+    "InsertLineBreaks": [None, False],
+    "AllowSubstitutions": [None, False],
+    "LineEnding": [None, 0],
+    "AddBiDiMarks": [None, False],
+    "CompatibilityMode": [None, 0],
+}
+EXPORT = {
+    "method": ["ExportAsFixedFormat"],
+    "ExportFormat": [17],
+    # Valeurs par défaut, que pywin32 transmet quand l'application cliente ne les donne pas.
+    "OpenAfterExport": [False],
+    "OptimizeFor": [0],
+    "Range": [0],
+    "From": [1],
+    "To": [1],
+    "Item": [0],
+    "IncludeDocProps": [False],
+    "KeepIRM": [True],
+    "CreateBookmarks": [0],
+    "DocStructureTags": [True],
+    "BitmapMissingFonts": [True],
+    "UseISO19005_1": [False],
+}
 CLOSE = {"SaveChanges": [0]}
 
 # Code « ^ » d'une valeur, avec le caractère qui le précise. Seul en fin de valeur, il n'en a pas.
@@ -66,6 +106,8 @@ ERRORS = {
     "unexpected-number": (409, "0x80004005", "En-tête Operation-Number absent ou inattendu : le prochain est {}."),
     "corrupted-template": (422, "0x800A1401", "Le modèle est corrompu, ou n'est pas un DOCX."),
     "value-too-long": (422, "0x800A16DE", "La valeur dépasse 255 caractères."),
+    "unknown-save-format": (422, "0x800A1200", "SaveAs2 ne connaît pas ce format."),
+    "unknown-export-format": (422, "0x80070057", "ExportAsFixedFormat ne connaît pas ce format."),
     "not-compared": (501, "0x80004001", "Demande refusée, faute de garantie d'un résultat identique à Word : {}."),
     "engine-failure": (502, "0x80004005", "Le moteur a échoué ou ne répond pas."),
 }
@@ -124,8 +166,8 @@ def call_engine(method, path, content=b""):
             raise Refusal("engine-failure")
 
 
-def check(content, compared):
-    """Renvoie les arguments d'une demande, ou refuse en le nommant celui qui n'a pas été comparé à Word."""
+def read_arguments(content):
+    """Lit les arguments d'une demande."""
     try:
         arguments = json.loads(content)
     # RecursionError : trop de niveaux imbriqués.
@@ -133,6 +175,11 @@ def check(content, compared):
         arguments = None
     if not isinstance(arguments, dict):
         raise Refusal("invalid-request", "objet JSON attendu")
+    return arguments
+
+
+def check(arguments, compared):
+    """Renvoie les arguments d'une demande, ou refuse en le nommant celui qui n'a pas été comparé à Word."""
     for name in {**compared, **arguments}:
         value, expected = arguments.get(name), compared.get(name, [])
         if isinstance(expected, re.Pattern):
@@ -173,6 +220,25 @@ def found_by(character, match_case):
     return "".join(dict.fromkeys(form for form in forms if len(form) == 1))
 
 
+def read_format(arguments):
+    """Renvoie le format que demande un enregistrement, « docx » ou « pdf »."""
+    match arguments:
+        # Word répond autrement à 28, à 101 et aux nombres qui ne tiennent pas sur 16 bits.
+        case {"method": "SaveAs2", "FileFormat": int(number)} if 26 < number < 32768 and number not in (28, 101):
+            raise Refusal("unknown-save-format")
+        case {"method": "ExportAsFixedFormat", "ExportFormat": int(number)} if number not in (17, 18):
+            raise Refusal("unknown-export-format")
+    check(arguments, EXPORT if arguments.get("method") == "ExportAsFixedFormat" else SAVE_AS)
+    return "docx" if arguments.get("FileFormat") == 12 else "pdf"
+
+
+class SavedFile(typing.NamedTuple):
+    """Un document enregistré, en « docx » ou en « pdf »."""
+
+    content: bytes
+    extension: str
+
+
 class Session:
     """Une instance de Word, telle que la voit l'application cliente."""
 
@@ -210,7 +276,7 @@ class Session:
             except Refusal as refusal:
                 self.last_outcome = refusal.without_trace()
         outcome = self.last_outcome
-        if isinstance(outcome, bytes):
+        if isinstance(outcome, SavedFile):
             self.last_outcome = None
         if isinstance(outcome, Refusal):
             raise outcome.without_trace()
@@ -230,8 +296,10 @@ class Session:
         """
         return json.loads(call_engine("POST", f"/{document}/replace", json.dumps(translate(arguments))))
 
-    def save(self, document):
-        return call_engine("POST", f"/{document}/save")
+    def save(self, document, extension):
+        """Enregistre le document, qui reste ouvert et modifiable."""
+        content = call_engine("POST", f"/{document}/save", json.dumps({"extension": extension}))
+        return SavedFile(content, extension)
 
     def close(self, document):
         call_engine("POST", f"/{document}/close")
@@ -278,10 +346,13 @@ class Handler(BaseHTTPRequestHandler):
         # Docker demande sans cesse l'état du service : seuls les échecs sont notés.
         if (self.entry["operation"], result) != ("health", "ok"):
             log(**self.entry, result=result, seconds=round(time.monotonic() - started, 3))
-        body, kind = (answer, DOCX) if isinstance(answer, bytes) else (json.dumps(answer).encode(), "application/json")
+        if isinstance(answer, SavedFile):
+            body, content_type = answer.content, CONTENT_TYPES[answer.extension]
+        else:
+            body, content_type = json.dumps(answer).encode(), "application/json"
         # send_response donnerait aussi la version de Python.
         self.send_response_only(status)
-        self.send_header("Content-Type", kind)
+        self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         if status == HTTPStatus.UNAUTHORIZED:
             self.send_header("WWW-Authenticate", "Bearer")
@@ -345,20 +416,19 @@ class Handler(BaseHTTPRequestHandler):
                 self.entry["document"] = session.document_numbers[document]
                 return {"document": document}
             case "replace":
-                count = session.replace(document, check(content, REPLACE))
+                count = session.replace(document, check(read_arguments(content), REPLACE))
                 self.entry["count"] = count
                 return {"found": count > 0, "count": count}
             case "save":
-                check(content, SAVE)
-                docx = session.save(document)
-                self.entry["bytes"] = len(docx)
-                return docx
+                file = session.save(document, read_format(read_arguments(content)))
+                self.entry["bytes"] = len(file.content)
+                return file
             case "close":
-                check(content, CLOSE)
+                check(read_arguments(content), CLOSE)
                 session.close(document)
                 return {}
             case "quit":
-                check(content, CLOSE)
+                check(read_arguments(content), CLOSE)
                 session.quit()
                 return {}
             case _:
@@ -376,7 +446,7 @@ class Handler(BaseHTTPRequestHandler):
         match self.command, self.path.split("/")[1:]:
             case "PUT", ["v1", "sessions", name]:
                 self.entry["operation"] = "create"
-                check(content, CREATE)
+                check(read_arguments(content), CREATE)
                 if not re.fullmatch("[0-9a-fA-F]{32,}", name):
                     raise Refusal("invalid-request", "identifiant de session trop court ou non hexadécimal")
                 self.entry["session"] = create_session(name).number

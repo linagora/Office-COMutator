@@ -11,6 +11,7 @@ import re
 import secrets
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -22,7 +23,16 @@ from pathlib import Path
 import check_documents
 from damaged_docx import damaged, damaged_templates
 from docx_text import W, paragraph_text, parse, texts
-from unsupported_docx import control, field, simple_field, unsupported_templates, with_body, with_settings
+from unsupported_docx import (
+    control,
+    field,
+    printable_template,
+    simple_field,
+    unprintable_templates,
+    unsupported_templates,
+    with_body,
+    with_settings,
+)
 from word_layout import LAYOUT, VALUES, describe
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
@@ -60,6 +70,8 @@ ERRORS = {
     "unexpected-number": (409, "0x80004005"),
     "corrupted-template": (422, "0x800A1401"),
     "value-too-long": (422, "0x800A16DE"),
+    "unknown-save-format": (422, "0x800A1200"),
+    "unknown-export-format": (422, "0x80070057"),
     "not-compared": (501, "0x80004001"),
     "engine-failure": (502, "0x80004005"),
 }
@@ -147,6 +159,14 @@ def with_title(*texts):
     return damaged(TEMPLATE, "word/document.xml", lambda part: part.replace(title.encode(), xml.encode()))
 
 
+def count_pages(pdf):
+    """Vérifie qu'un PDF est entier et compte ses pages, que les deux moteurs y décrivent en clair."""
+    end = re.search(rb"startxref\s+(\d+)\s+%%EOF\s*$", pdf)
+    if not (pdf.startswith(b"%PDF-") and end and re.match(rb"\d+ \d+ obj\s", pdf[int(end[1]) :])):
+        raise AssertionError("PDF incomplet")
+    return len(re.findall(rb"/Type\s*/Page\b", pdf))
+
+
 class Session:
     """Une session, telle que l'ouvrira l'adaptateur COM."""
 
@@ -202,6 +222,24 @@ class Document:
     def save(self, **arguments):
         return self.send("save", {"method": "SaveAs2", "FileFormat": 12, **arguments})
 
+    def export(self, **arguments):
+        """Demande un PDF comme l'application cliente, avec les valeurs que pywin32 ajoute."""
+        added = {
+            "OpenAfterExport": False,
+            "OptimizeFor": 0,
+            "Range": 0,
+            "From": 1,
+            "To": 1,
+            "Item": 0,
+            "IncludeDocProps": False,
+            "KeepIRM": True,
+            "CreateBookmarks": 0,
+            "DocStructureTags": True,
+            "BitmapMissingFonts": True,
+            "UseISO19005_1": False,
+        }
+        return self.send("save", {"method": "ExportAsFixedFormat", "ExportFormat": 17, **added, **arguments})
+
     def text(self):
         """Texte du document enregistré, un paragraphe par ligne, en-têtes, pieds et notes compris."""
         return "\n".join(line for lines in texts(io.BytesIO(self.save())).values() for line in lines)
@@ -249,13 +287,16 @@ class ApiTest(unittest.TestCase):
                 document = session.open()
                 for name, value in patient.items():
                     document.replace("{{%s}}" % name, value)
-                content = document.save()
-                with zipfile.ZipFile(io.BytesIO(content)) as docx:
-                    self.assertIn(PRODUCER, docx.read("docProps/app.xml"))
-                Path(folder, f"{patient['nom']}_{patient['prenom']}.docx").write_bytes(content)
+                docx, pdf = document.save(), document.export()
+                with zipfile.ZipFile(io.BytesIO(docx)) as archive:
+                    self.assertIn(PRODUCER, archive.read("docProps/app.xml"))
+                self.assertEqual(count_pages(pdf), 1)
+                for suffix, content in ((".docx", docx), (".pdf", pdf)):
+                    Path(folder, f"{patient['nom']}_{patient['prenom']}{suffix}").write_bytes(content)
                 document.close()
             session.quit()
-            check_documents.main(folder, with_pdf=False)
+            # Le texte d'un PDF ne se lit qu'avec un outil de macOS.
+            check_documents.main(folder, with_pdf=sys.platform == "darwin")
 
     def test_counts_occurrences_and_accepts_a_missing_placeholder(self):
         document = self.session().open()
@@ -400,6 +441,8 @@ class ApiTest(unittest.TestCase):
         document = self.session().open()
         document.replace("{{prenom}}", "Marie")
         self.assertIn("Nous avons reçu Marie {{nom}} en consultation.", document.text())
+        for pdf in (document.export(), document.save(FileFormat=17)):
+            self.assertEqual(count_pages(pdf), 1)
         document.replace("{{nom}}", "Dupont")
         self.assertIn("Nous avons reçu Marie Dupont en consultation.", document.text())
 
@@ -478,6 +521,26 @@ class ApiTest(unittest.TestCase):
         template = with_settings(with_body(TEMPLATE, f"<w:p>{accepted}</w:p>"), '<w:updateFields w:val="false"/>')
         self.assertEqual(session.open(template).replace("{{nom}}", "Dupont")["count"], 5)
 
+    def test_refuses_the_pdf_of_what_word_prints_in_another_way(self):
+        """Relevé dans Word. Le DOCX reste possible."""
+
+        def refuse(reason, template):
+            document = self.session().open(template)
+            for save in (document.export, lambda: document.save(FileFormat=17)):
+                with self.assertRefused("not-compared", f"PDF d'un modèle qui contient {reason}"):
+                    save()
+            return document.text()
+
+        with ThreadPoolExecutor(4) as pool:
+            refusals = [(case[0], pool.submit(refuse, *case)) for case in unprintable_templates(TEMPLATE)]
+        for reason, docx_text in refusals:
+            with self.subTest(reason):
+                self.assertIn("{{nom}}", docx_text.result())
+
+    def test_prints_the_fields_that_word_prints_as_they_are(self):
+        document = self.session().open(printable_template(TEMPLATE))
+        self.assertEqual(count_pages(document.export()), 1)
+
     def test_refuses_a_protected_template_unless_its_protection_is_off(self):
         """Le moteur traduit la protection « trackedChanges », même inactive, par un suivi des modifications."""
         session = self.session()
@@ -546,6 +609,7 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(document.replace("{{nom}}", "<{{nom}}>"), session.repeat())
         docx = document.save()
         self.assertEqual(texts(io.BytesIO(session.repeat())), texts(io.BytesIO(docx)))
+        self.assertEqual(count_pages(document.export()), count_pages(session.repeat()))
         for name, operation in (
             ("corrupted-template", lambda: session.open(b"pas un zip")),
             ("not-compared", lambda: document.replace("{{nom}}", "^t")),
@@ -673,8 +737,12 @@ class ApiTest(unittest.TestCase):
             with self.subTest("^&", find=find), self.assertRefused("not-compared", "ReplaceWith"):
                 document.replace(find, "^&", MatchCase=match_case)
         for argument, value, operation in (
-            ("FileFormat", 17, document.save),
-            ("method", "ExportAsFixedFormat", document.save),
+            # Formats que Word connaît, puis nombres qu'il refuse avec une autre erreur que celle d'un format inconnu.
+            *(("FileFormat", number, document.save) for number in (-1, 0, 6, 16, 26, 28, 101, 32768)),
+            ("FileFormat", None, document.save),
+            ("ExportFormat", 18, document.export),
+            ("OpenAfterExport", None, document.export),
+            ("method", "SaveAs", document.save),
             ("SaveChanges", -1, document.close),
             ("SaveChanges", -1, session.quit),
         ):
@@ -688,6 +756,47 @@ class ApiTest(unittest.TestCase):
             with self.subTest(operation), self.assertRefused("not-compared", argument):
                 document.send(operation, arguments)
         self.assertEqual(document.text(), before)
+
+    def test_refuses_an_unknown_format_with_the_error_of_each_method(self):
+        """Codes relevés dans Word : docs/compatibility-matrix.md."""
+        document = self.session().open()
+        for number in (27, 29, 100, 102, 32767):
+            with self.subTest("SaveAs2", number=number), self.assertRefused("unknown-save-format"):
+                document.save(FileFormat=number)
+        for number in (-1, 0, 12, 16, 19, 32768):
+            with self.subTest("ExportAsFixedFormat", number=number), self.assertRefused("unknown-export-format"):
+                document.export(ExportFormat=number)
+
+    def test_accepts_the_other_arguments_of_a_save_at_their_default_value_only(self):
+        """Dans Word, donner ces valeurs par défaut à `SaveAs2` ne change pas le document."""
+        document = self.session().open()
+        defaults = {
+            "LockComments": False,
+            "Password": "",
+            "AddToRecentFiles": True,
+            "WritePassword": "",
+            "ReadOnlyRecommended": False,
+            "EmbedTrueTypeFonts": False,
+            "SaveNativePictureFormat": False,
+            "SaveFormsData": False,
+            "SaveAsAOCELetter": False,
+            "Encoding": 0,
+            "InsertLineBreaks": False,
+            "AllowSubstitutions": False,
+            "LineEnding": 0,
+            "AddBiDiMarks": False,
+            "CompatibilityMode": 0,
+        }
+        self.assertEqual(texts(io.BytesIO(document.save(**defaults))), texts(io.BytesIO(TEMPLATE)))
+        self.assertEqual(count_pages(document.save(FileFormat=17, **defaults)), 1)
+        others = {name: not value if isinstance(value, bool) else 65535 for name, value in defaults.items()}
+        exports = {"OptimizeFor": 1, "Range": 3, "From": 2, "To": 2, "Item": 7, "CreateBookmarks": 1}
+        flags = {"OpenAfterExport": True, "IncludeDocProps": True, "KeepIRM": False, "DocStructureTags": False}
+        flags |= {"BitmapMissingFonts": False, "UseISO19005_1": True}
+        for save, values in ((document.save, others), (document.export, exports | flags)):
+            for argument, value in values.items():
+                with self.subTest(argument), self.assertRefused("not-compared", argument):
+                    save(**{argument: value})
 
     def test_refuses_a_malformed_request(self):
         session = self.session()
@@ -955,18 +1064,22 @@ class ApiTest(unittest.TestCase):
             session.open()
         self.assertEqual(free_and_list(), "")
 
-        outcomes = []
-        for free in (0, 64, 512, 4096):
-            document = session.open()
-            document.replace("{{nom}}", "Dupont")
-            fill(free)
-            try:
-                outcomes.append(document.text().count("Dupont"))
-                document.close()
-            except Refused as refused:
-                outcomes.append(refused.error["id"])
-            self.assertEqual(free_and_list(), "")
-        self.assertEqual(set(outcomes), {"engine-failure", 3}, outcomes)
+        for whole, save in (
+            (3, lambda: document.text().count("Dupont")),
+            (1, lambda: count_pages(document.export())),
+        ):
+            outcomes = []
+            for free in (0, 32, 64, 512, 4096):
+                document = session.open()
+                document.replace("{{nom}}", "Dupont")
+                fill(free)
+                try:
+                    outcomes.append(save())
+                    document.close()
+                except Refused as refused:
+                    outcomes.append(refused.error["id"])
+                self.assertEqual(free_and_list(), "")
+            self.assertEqual(set(outcomes), {"engine-failure", whole}, outcomes)
         self.assertNothingSensitiveInLogs()
 
     def test_tells_whether_the_service_is_ready(self):

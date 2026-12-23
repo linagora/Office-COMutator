@@ -21,7 +21,8 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from socketserver import ThreadingMixIn, UnixStreamServer
 
-from checks import Unsupported, is_sound
+from checks import Unsupported, is_sound_docx, is_sound_pdf
+from printing import check_template
 
 DOCBUILDER = "/opt/engine/server/FileConverter/bin/docbuilder"
 SOCKET = Path("/run/comutator/engine.sock")
@@ -45,13 +46,14 @@ class Document:
 
     def __init__(self):
         self.folder = Path(tempfile.mkdtemp())
+        self.template = self.folder / "template.docx"
         self.process = None
         self.commands = 0
 
     def open(self, template):
-        source, script = self.folder / "source.docx", self.folder / "script"
-        source.write_bytes(template)
-        script.write_text(f'builder.OpenFile("{source}", "");\n{LOOP}("{self.folder}");\n', encoding="utf-8")
+        script = self.folder / "script"
+        self.template.write_bytes(template)
+        script.write_text(f'builder.OpenFile("{self.template}", "");\n{LOOP}("{self.folder}");\n', encoding="utf-8")
         self.process = subprocess.Popen(
             [DOCBUILDER, script],
             cwd=self.folder,
@@ -101,15 +103,19 @@ class Document:
             raise Unsupported(answer)
         return answer
 
-    def save(self):
-        output = self.folder / "output.docx"
-        # Si le moteur n'écrit rien, le fichier précédent ne doit pas passer pour le nouveau.
-        output.unlink(missing_ok=True)
-        self.ask("save", str(output))
-        docx = output.read_bytes()
-        if not is_sound(docx):
+    def save(self, extension):
+        """Enregistre en « docx » ou en « pdf », et renvoie le contenu du fichier."""
+        if extension == "pdf":
+            check_template(self.template)
+        output = self.folder / f"output.{extension}"
+        self.ask("save", extension, str(output))
+        content = output.read_bytes()
+        # Si le moteur n'écrit rien la prochaine fois, ce fichier ne doit pas passer pour le nouveau.
+        output.unlink()
+        is_sound = is_sound_pdf if extension == "pdf" else is_sound_docx
+        if not is_sound(content):
             raise EngineFailure
-        return docx
+        return content
 
     def kill(self):
         """Arrête docbuilder, et x2t qu'il lance pour ouvrir et enregistrer."""
@@ -152,14 +158,14 @@ class Handler(BaseHTTPRequestHandler):
     def act(self, name, action, content):
         match action:
             case "open":
-                if not is_sound(content):
+                if not is_sound_docx(content):
                     raise CorruptedTemplate
                 documents[name] = Document()
                 documents[name].open(content)
             case "replace":
                 return json.dumps(documents[name].replace(**json.loads(content))).encode()
             case "save":
-                return documents[name].save()
+                return documents[name].save(**json.loads(content))
             case "close":
                 close(name)
         return b""

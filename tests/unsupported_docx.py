@@ -71,6 +71,44 @@ SETTINGS = {
     "une protection contre les modifications": '<w:documentProtection w:edit="readOnly" w:enforcement="1"/>',
     "le réglage qui met à jour tous les champs à l'ouverture": "<w:updateFields/>",
 }
+# Contenus que Word imprime autrement que les moteurs, par motif du refus.
+RECALCULATED = "un champ que Word recalcule à l'impression"
+HIDDEN = "un texte masqué"
+UNPRINTABLE = {
+    "une modification suivie": [
+        f"<w:p><w:ins {REVISION}>{RUN}</w:ins></w:p>",
+        f"<w:p><w:del {REVISION}><w:r><w:delText>supprimé</w:delText></w:r></w:del>{RUN}</w:p>",
+        f"<w:p><w:pPr><w:rPr><w:del {REVISION}/></w:rPr></w:pPr>{RUN}</w:p>",
+        f"<w:p><w:pPr><w:pPrChange {REVISION}><w:pPr/></w:pPrChange></w:pPr>{RUN}</w:p>",
+    ],
+    "un commentaire": [f'<w:p>{RUN}<w:r><w:commentReference w:id="9"/></w:r></w:p>'],
+    HIDDEN: [
+        f"<w:p>{RUN}<w:r><w:rPr><w:vanish/></w:rPr><w:t>masqué</w:t></w:r></w:p>",
+        f"<w:p><w:pPr><w:rPr><w:vanish/></w:rPr></w:pPr>{RUN}</w:p>",
+    ],
+    RECALCULATED: [
+        f"<w:p>{content}</w:p>"
+        for content in (
+            field(" PAGE "),
+            field(" RE", "F signet \\h "),
+            field("signet"),
+            simple_field("SEQ Figure \\* ARABIC"),
+            field(" IF ", field("NUMPAGES"), ' = 1 "" "" '),
+            field(" FORMDROPDOWN "),
+        )
+    ],
+}
+# Dans un pied de page, Word recalcule aussi la plupart des champs dont il imprime ailleurs le résultat enregistré.
+UNPRINTABLE_IN_FOOTER = [field(" TITLE "), simple_field("PAGE \\* CardText"), field(' PAGE \\# "000" ')]
+# Contenus proches, que Word et les moteurs impriment de la même façon.
+PRINTABLE = (
+    f"<w:p>{field(' TITLE ')}{simple_field('IF 1 = 1 A B')}{field('=1+1')}{field(' FORMTEXT ')}</w:p>"
+    '<w:p><w:r><w:rPr><w:vanish w:val="0"/><w:webHidden/></w:rPr><w:t>visible</w:t></w:r></w:p>'
+)
+PRINTABLE_IN_FOOTER = (
+    f"<w:p>{field(' PAGE   \\* MERGEFORMAT ')}{simple_field('numpages \\* ROMAN')}</w:p>"
+    f"<w:p>{field(' HYPERLINK &quot;http://exemple.invalid&quot; ')}</w:p>"
+)
 
 
 def with_body(template, content):
@@ -80,24 +118,36 @@ def with_body(template, content):
     )
 
 
-def with_settings(template, content):
-    """Ajoute à un DOCX qui n'en a pas la partie qui porte ses réglages."""
-    kind = "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"
-    relation = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings"
+def with_part(template, kind, root, content):
+    """Ajoute à un DOCX une partie d'un genre qu'il n'a pas, comme « settings »."""
+    word = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+    content_type = f"application/vnd.openxmlformats-officedocument.wordprocessingml.{kind}+xml"
+    relation = f"http://schemas.openxmlformats.org/officeDocument/2006/relationships/{kind}"
     for part, end, link in (
-        ("[Content_Types].xml", b"</Types>", f'<Override PartName="/word/settings.xml" ContentType="{kind}"/>'),
+        ("[Content_Types].xml", b"</Types>", f'<Override PartName="/word/{kind}.xml" ContentType="{content_type}"/>'),
         (
             "word/_rels/document.xml.rels",
             b"</Relationships>",
-            f'<Relationship Id="settings" Type="{relation}" Target="settings.xml"/>',
+            f'<Relationship Id="{kind}" Type="{relation}" Target="{kind}.xml"/>',
         ),
     ):
         template = damaged(template, part, lambda xml, end=end, link=link: xml.replace(end, link.encode() + end))
     output = io.BytesIO(template)
     with zipfile.ZipFile(output, "a") as package:
-        namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
-        package.writestr("word/settings.xml", f'<w:settings xmlns:w="{namespace}">{content}</w:settings>')
+        package.writestr(f"word/{kind}.xml", f'<w:{root} xmlns:w="{word}">{content}</w:{root}>')
     return output.getvalue()
+
+
+def with_settings(template, content):
+    return with_part(template, "settings", "settings", content)
+
+
+def with_footer(template, content):
+    """Ajoute un pied de page à un DOCX qui n'en a pas."""
+    relations = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    section = f'<w:sectPr><w:footerReference xmlns:r="{relations}" w:type="default" r:id="footer"/>'.encode()
+    template = damaged(template, "word/document.xml", lambda part: part.replace(b"<w:sectPr>", section))
+    return with_part(template, "footer", "ftr", content)
 
 
 def unsupported_templates(template):
@@ -105,3 +155,20 @@ def unsupported_templates(template):
     return {reason: with_body(template, content) for reason, content in BODIES.items()} | {
         reason: with_settings(template, content) for reason, content in SETTINGS.items()
     }
+
+
+def unprintable_templates(template):
+    """Donne des paires (motif du refus, contenu), à partir de template.docx."""
+    for reason, bodies in UNPRINTABLE.items():
+        for body in bodies:
+            yield reason, with_body(template, body)
+    for content in UNPRINTABLE_IN_FOOTER:
+        yield RECALCULATED, with_footer(template, f"<w:p>{content}</w:p>")
+    end = b"</w:styles>"
+    style = b'<w:style w:type="character" w:styleId="M"><w:name w:val="M"/><w:rPr><w:vanish/></w:rPr></w:style>'
+    yield HIDDEN, damaged(template, "word/styles.xml", lambda part: part.replace(end, style + end))
+
+
+def printable_template(template):
+    """Renvoie un modèle dont les champs et les textes s'impriment dans les moteurs comme dans Word."""
+    return with_footer(with_body(template, PRINTABLE), PRINTABLE_IN_FOOTER)

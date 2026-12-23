@@ -207,7 +207,7 @@
     return matches.length;
   };
 
-  const save = (path) => builderJS.SaveFile("docx", path);
+  const save = (extension, path) => builderJS.SaveFile(extension, path);
 
   const actions = {replace, save};
   answer("ready");

@@ -1,6 +1,8 @@
-"""Contrôle des DOCX : un modèle avant de l'ouvrir, un document avant de le rendre.
+"""Contrôle des fichiers : un modèle avant de l'ouvrir, un DOCX ou un PDF avant de le rendre.
 
-Il se fait ici et non dans le proxy, car seul ce conteneur isolé lit le contenu des documents.
+Les deux moteurs ouvrent sans erreur un DOCX abîmé, avec un document vide ou incomplet, et annoncent un enregistrement
+réussi quand la mémoire a manqué pour écrire le fichier. Le contrôle se fait ici et non dans le proxy, car seul ce
+conteneur isolé lit le contenu des documents.
 """
 
 import io
@@ -62,13 +64,16 @@ class Unsupported(Exception):
     """Le moteur ne rendrait pas le même document que Word. Le message dit pourquoi."""
 
 
-def is_sound(docx):
+def is_sound_pdf(pdf):
+    """Dit si c'est bien un PDF entier. Sa fin donne la position d'un objet, qu'un morceau perdu aurait décalé."""
+    end = re.search(rb"startxref\s(\d+)\s%%EOF\s$", pdf[-100:])
+    return bool(pdf.startswith(b"%PDF-") and end and re.compile(rb"\d+ \d+ obj\s").match(pdf, int(end[1])))
+
+
+def is_sound_docx(docx):
     """Dit si c'est bien un DOCX, dont chaque partie est lisible, avec son corps et le texte auquel il renvoie.
 
     Lève `Unsupported` si le moteur en changerait le contenu.
-
-    Les deux moteurs ouvrent sans erreur un DOCX abîmé, avec un document vide ou incomplet, et annoncent un
-    enregistrement réussi quand la mémoire a manqué pour écrire le fichier.
     """
     try:
         with zipfile.ZipFile(io.BytesIO(docx)) as archive:
