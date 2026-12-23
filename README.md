@@ -35,7 +35,11 @@ La commande rend la main quand le service est prêt, sur `http://127.0.0.1:9673`
 | `COMUTATOR_ADDRESS` | `127.0.0.1` : le service ne répond qu'à la machine elle-même |
 | `COMUTATOR_PORT` | `9673` |
 
-Chaque demande porte l'en-tête `Authorization: Bearer` suivi du jeton. Seul `GET /v1/health` s'en passe, et dit seulement si le service est prêt. Les opérations sont décrites dans la [spec de la phase 2](https://github.com/linagora/Office-COMutator/issues/3). Pour l'instant, une demande renvoyée après une coupure est exécutée une seconde fois : dans le doute, fermer le document et recommencer.
+Chaque demande porte l'en-tête `Authorization: Bearer` suivi du jeton. Seul `GET /v1/health` s'en passe, et dit seulement si le service est prêt. Les opérations sont décrites dans la [spec de la phase 2](https://github.com/linagora/Office-COMutator/issues/3).
+
+Une fois la session créée, chacune de ses opérations porte aussi l'en-tête `Operation-Number` : 1, puis 2, et ainsi de suite. Toute réponse à une opération fait passer au numéro suivant, même une erreur. Seules exceptions, car la demande n'a pas atteint la session : jeton refusé (401), session inconnue (404 `unknown-session`), numéro inattendu (409, dont le message donne le bon) et longueur du contenu absente ou illisible (400).
+
+Après une coupure, renvoyer la dernière demande avec le même numéro. Elle n'est pas appliquée deux fois et reçoit la même réponse ; seul un enregistrement est refait, sans effet sur le document. Une demande plus ancienne est refusée. La fin d'une session peut être renvoyée pendant dix minutes.
 
 **Le jeton et les documents circulent en clair**, car le service n'a pas de TLS. N'ouvrir `COMUTATOR_ADDRESS` qu'à un réseau de confiance, jamais à Internet.
 
@@ -56,6 +60,7 @@ Les documents restent en mémoire vive et disparaissent à la fermeture. Si `doc
 | `session`, `document` | Numéros internes, donnés dans l'ordre depuis le démarrage du proxy et dans la session |
 | `bytes` | Taille du modèle reçu ou du document rendu |
 | `count` | Nombre d'occurrences remplacées |
+| `repeated` | `true` quand l'appelant a renvoyé sa dernière demande : seul un enregistrement est alors refait |
 | `result` | `ok`, ou l'identifiant de l'erreur rendue |
 | `seconds` | Durée de l'opération |
 

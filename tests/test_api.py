@@ -57,6 +57,7 @@ ERRORS = {
     "unauthorized": (401, "0x80070005"),
     "unknown-session": (404, "0x800706BA"),
     "unknown-document": (404, "0x80010108"),
+    "unexpected-number": (409, "0x80004005"),
     "corrupted-template": (422, "0x800A1401"),
     "value-too-long": (422, "0x800A16DE"),
     "not-compared": (501, "0x80004001"),
@@ -74,6 +75,11 @@ def run_in(service, *command):
     return compose("exec", "-T", service, *command)
 
 
+def leftovers():
+    """Dossiers temporaires et processus du moteur : un de chaque par document ouvert."""
+    return run_in("engine", "sh", "-c", "ls -A /tmp; cat /proc/[0-9]*/comm | grep -E 'docbuilder|x2t' || true").split()
+
+
 PROXY = compose("port", "proxy", "8080").strip()
 
 
@@ -86,13 +92,18 @@ class Refused(Exception):
         self.error = error
 
 
-def call(method, path, content=b"", headers={}, authorization=f"Bearer {TOKEN}"):
-    """Envoie une demande au proxy. `content` part tel quel s'il est brut, en JSON sinon."""
+def call(method, path, content=b"", headers={}, authorization=f"Bearer {TOKEN}", wait=True):
+    """Envoie une demande au proxy. `content` part tel quel s'il est brut, en JSON sinon.
+
+    Sans `wait`, la connexion est coupée avant la réponse.
+    """
     if authorization is not None:
         headers = {**headers, "Authorization": authorization}
     connection = http.client.HTTPConnection(PROXY, timeout=20)
     try:
         connection.request(method, path, content if isinstance(content, bytes) else json.dumps(content), headers)
+        if not wait:
+            return None
         response = connection.getresponse()
         answer = response.read()
     finally:
@@ -114,11 +125,16 @@ def read_log(service, skipped=0, minimum=0):
     return [json.loads(line) for line in lines]
 
 
-def send_raw(request):
-    """Envoie des octets bruts au proxy. Renvoie le statut, les en-têtes et le contenu de sa réponse."""
+def send_raw(request, end=False):
+    """Envoie des octets bruts au proxy. Renvoie le statut, les en-têtes et le contenu de sa réponse.
+
+    Avec `end`, le proxy apprend avant de répondre que rien ne suivra.
+    """
     host, port = PROXY.split(":")
     with socket.create_connection((host, int(port)), timeout=20) as connection:
         connection.sendall(request)
+        if end:
+            connection.shutdown(socket.SHUT_WR)
         response = http.client.HTTPResponse(connection)
         response.begin()
         return response.status, dict(response.getheaders()), response.read()
@@ -136,22 +152,38 @@ class Session:
 
     def __init__(self):
         self.path = f"/v1/sessions/{secrets.token_hex(16)}"
+        self.number = 0
         call("PUT", self.path, {"application": "word"})
 
+    def send(self, path, content, wait=True):
+        """Envoie une demande avec le numéro suivant."""
+        self.number += 1
+        self.request = path, content
+        return self.repeat(wait=wait)
+
+    def repeat(self, number=None, wait=True):
+        """Envoie de nouveau la dernière demande, avec le même numéro si aucun n'est donné."""
+        number = self.number if number is None else number
+        return call("POST", *self.request, {"Operation-Number": str(number)}, wait=wait)
+
     def open(self, template=TEMPLATE):
-        return Document(f"{self.path}/documents/{call('POST', f'{self.path}/documents', template)['document']}")
+        return Document(self, f"{self.path}/documents/{self.send(f'{self.path}/documents', template)['document']}")
 
     def quit(self, **arguments):
-        return call("POST", f"{self.path}/quit", {"SaveChanges": 0, **arguments})
+        return self.send(f"{self.path}/quit", {"SaveChanges": 0, **arguments})
 
 
 class Document:
     """Un document ouvert dans une session."""
 
-    def __init__(self, path):
+    def __init__(self, session, path):
+        self.session = session
         self.path = path
 
-    def replace(self, find, value, **arguments):
+    def send(self, operation, content, **options):
+        return self.session.send(f"{self.path}/{operation}", content, **options)
+
+    def replace(self, find, value, wait=True, **arguments):
         compared = {
             "FindText": find,
             "MatchCase": True,
@@ -165,10 +197,10 @@ class Document:
             "ReplaceWith": value,
             "Replace": 2,
         }
-        return call("POST", f"{self.path}/replace", {**compared, **arguments})
+        return self.send("replace", {**compared, **arguments}, wait=wait)
 
     def save(self, **arguments):
-        return call("POST", f"{self.path}/save", {"method": "SaveAs2", "FileFormat": 12, **arguments})
+        return self.send("save", {"method": "SaveAs2", "FileFormat": 12, **arguments})
 
     def text(self):
         """Texte du document enregistré, un paragraphe par ligne, en-têtes, pieds et notes compris."""
@@ -180,7 +212,7 @@ class Document:
         return "\r".join(map(paragraph_text, body.iter(W + "p")))
 
     def close(self, **arguments):
-        return call("POST", f"{self.path}/close", {"SaveChanges": 0, **arguments})
+        return self.send("close", {"SaveChanges": 0, **arguments})
 
 
 class ApiTest(unittest.TestCase):
@@ -198,6 +230,11 @@ class ApiTest(unittest.TestCase):
         self.assertEqual((error["id"], caught.exception.status, error["code"]), (name, *ERRORS[name]))
         self.assertIn(mention, error["message"])
         self.assertNotRegex(error["message"], "{{|Dupont", "le message contient un repère ou une valeur")
+
+    def assertOpenedOnce(self, document, repeated_answer):
+        """Vérifie qu'une ouverture renvoyée a redonné le document déjà ouvert, seul dans le moteur."""
+        self.assertEqual(repeated_answer, {"document": document.path.rpartition("/")[2]})
+        self.assertEqual(len(leftovers()), 2, "un second document a été ouvert")
 
     def assertNothingSensitiveInLogs(self, words=("Dupont",)):
         """Ni valeur, ni repère, ni identifiant, ni jeton."""
@@ -436,7 +473,7 @@ class ApiTest(unittest.TestCase):
     def test_a_document_only_works_in_its_session_until_it_is_closed(self):
         session, other = Session(), self.session()
         document = session.open()
-        stolen = Document(document.path.replace(session.path, other.path))
+        stolen = Document(other, document.path.replace(session.path, other.path))
         for operation in (lambda: stolen.replace("{{nom}}", "x"), stolen.save, stolen.close):
             with self.assertRefused("unknown-document"):
                 operation()
@@ -476,13 +513,100 @@ class ApiTest(unittest.TestCase):
                     self.assertNotIn("{{", text)
                     self.assertEqual(set(re.findall(r"S\d-\d", text)), {value})
 
-    def test_a_session_handles_one_request_at_a_time(self):
-        document = self.session().open()
+    def test_a_replacement_sent_again_after_a_cut_connection_is_applied_once(self):
+        session = self.session()
+        document = session.open()
+        document.replace("{{nom}}", "<{{nom}}>", wait=False)
+        self.assertEqual(session.repeat(), {"found": True, "count": 3})
+        self.assertIn("Nous avons reçu {{prenom}} <{{nom}}> ", document.text())
+
+    def test_every_operation_sent_again_gets_the_same_answer(self):
+        session = Session()
+        document = session.open()
+        self.assertOpenedOnce(document, session.repeat())
+        self.assertEqual(document.replace("{{nom}}", "<{{nom}}>"), session.repeat())
+        docx = document.save()
+        self.assertEqual(texts(io.BytesIO(session.repeat())), texts(io.BytesIO(docx)))
+        for name, operation in (
+            ("corrupted-template", lambda: session.open(b"pas un zip")),
+            ("not-compared", lambda: document.replace("{{nom}}", "^t")),
+            ("value-too-long", lambda: document.replace("{{nom}}", "a" * 256)),
+            ("invalid-request", lambda: document.send("save", b"{")),
+        ):
+            for attempt in (operation, session.repeat):
+                with self.subTest(name), self.assertRefused(name):
+                    attempt()
+        self.assertEqual((document.close(), session.repeat()), ({}, {}))
+        for attempt in (document.save, session.repeat):
+            with self.assertRefused("unknown-document"):
+                attempt()
+        self.assertEqual((session.quit(), session.repeat()), ({}, {}))
+
+    def test_an_operation_sent_again_too_early_waits_for_the_first_one(self):
+        session = self.session()
+        with ThreadPoolExecutor() as pool:
+            opening = pool.submit(session.open)
+            time.sleep(0.1)
+            answer = session.repeat()
+        document = opening.result()
+        self.assertOpenedOnce(document, answer)
+
+        document.replace("{{nom}}", "<{{nom}}>", wait=False)
         with ThreadPoolExecutor(8) as pool:
-            answers = list(pool.map(lambda number: document.replace("{{nom}}", f"<{number}>{{{{nom}}}}"), range(20)))
-        self.assertEqual([answer["count"] for answer in answers], [3] * 20)
-        applied = re.search(r"Nous avons reçu {{prenom}} (.*){{nom}}", document.text())[1]
-        self.assertEqual(sorted(map(int, re.findall(r"<(\d+)>", applied))), list(range(20)))
+            answers = list(pool.map(lambda _: session.repeat(), range(8)))
+        self.assertEqual(answers, [{"found": True, "count": 3}] * 8)
+        self.assertIn("Nous avons reçu {{prenom}} <{{nom}}> ", document.text())
+
+    def test_a_request_cut_before_its_end_does_not_count(self):
+        session = self.session()
+        skipped = len(read_log("proxy"))
+        headers = {"Operation-Number": "1", "Content-Length": str(len(TEMPLATE))}
+        call("POST", f"{session.path}/documents", TEMPLATE[:1000], headers, wait=False)
+        read_log("proxy", skipped, 1)
+
+        # Coupée dans ses en-têtes, juste avant Content-Length.
+        headers = f"Authorization: Bearer {TOKEN}\r\nOperation-Number: 1\r\n"
+        status, _, _ = send_raw(f"POST {session.path}/documents HTTP/1.1\r\n{headers}".encode(), end=True)
+        self.assertEqual(status, 400)
+        self.assertEqual(session.open().replace("{{nom}}", "Dupont")["count"], 3)
+
+    def test_creating_a_session_again_keeps_its_documents(self):
+        session = self.session()
+        document = session.open()
+        document.replace("{{nom}}", "Dupont")
+        call("PUT", session.path, {"application": "word"})
+        self.assertEqual(session.repeat(), {"found": True, "count": 3})
+        self.assertIn("Dupont", document.text())
+
+    def test_refuses_an_unexpected_number_and_changes_nothing(self):
+        session = self.session()
+        document = session.open()
+        document.replace("{{nom}}", "<{{nom}}>")
+        replacement, before = session.request, document.text()
+        last = session.number
+        session.request = replacement
+        for number in (0, 1, last - 1, last, last + 2, -1, "", "un", f"0{last + 1}", f"{last + 1}.0"):
+            with self.subTest(number=number), self.assertRefused("unexpected-number", f"est {last + 1}"):
+                session.repeat(number=number)
+        with self.assertRefused("unexpected-number", f"est {last + 1}"):
+            call("POST", *replacement)
+        self.assertEqual(document.text(), before)
+        self.assertEqual(session.send(*replacement), {"found": True, "count": 3})
+
+    def test_a_refused_request_sent_again_does_not_fill_the_memory(self):
+        def used():
+            """Mémoire de tous les processus du proxy, en Mo."""
+            lines = run_in("proxy", "sh", "-c", "grep -hs VmRSS /proc/[0-9]*/status || true").splitlines()
+            return sum(int(line.split()[1]) for line in lines) / 1000
+
+        session = self.session()
+        before = used()
+        with self.assertRefused("not-compared"):
+            session.quit(Unknown="x" * 5_000_000)
+        for _ in range(20):
+            with self.assertRefused("not-compared"):
+                session.repeat()
+        self.assertLess(used() - before, 50)
 
     def test_refuses_what_was_never_compared_to_word_and_changes_nothing(self):
         session = self.session()
@@ -537,27 +661,22 @@ class ApiTest(unittest.TestCase):
         ):
             with self.subTest(argument, value=value), self.assertRefused("not-compared", argument):
                 operation(**{argument: value})
-        for path, arguments, argument in (
-            (f"{document.path}/replace", {"FindText": "{{nom}}", "ReplaceWith": "Dupont", "Replace": 2}, "MatchCase"),
-            (f"{document.path}/close", {}, "SaveChanges"),
-            (f"{document.path}/print", {}, "opération"),
+        for operation, arguments, argument in (
+            ("replace", {"FindText": "{{nom}}", "ReplaceWith": "Dupont", "Replace": 2}, "MatchCase"),
+            ("close", {}, "SaveChanges"),
+            ("print", {}, "opération"),
         ):
-            with self.subTest(path), self.assertRefused("not-compared", argument):
-                call("POST", path, arguments)
+            with self.subTest(operation), self.assertRefused("not-compared", argument):
+                document.send(operation, arguments)
         self.assertEqual(document.text(), before)
 
     def test_refuses_a_malformed_request(self):
         session = self.session()
-        for method, path, content in (
-            ("POST", f"{session.path}/quit", b""),
-            ("POST", f"{session.path}/quit", b"{"),
-            ("POST", f"{session.path}/quit", b"[]"),
-            ("POST", f"{session.path}/quit", b"\xff"),
-            ("POST", f"{session.path}/quit", b"[" * 100_000),
-            ("PUT", "/v1/sessions/identifiant-trop-court", b'{"application": "word"}'),
-        ):
-            with self.subTest(path, content=content[:9]), self.assertRefused("invalid-request"):
-                call(method, path, content)
+        for content in (b"", b"{", b"[]", b"\xff", b"[" * 100_000):
+            with self.subTest(content=content[:9]), self.assertRefused("invalid-request"):
+                session.send(f"{session.path}/quit", content)
+        with self.assertRefused("invalid-request", "identifiant"):
+            call("PUT", "/v1/sessions/identifiant-trop-court", {"application": "word"})
         for headers, content in (
             ({"Content-Length": "deux"}, b"{}"),
             ({"Content-Length": "-1"}, b"{}"),
@@ -638,12 +757,18 @@ class ApiTest(unittest.TestCase):
         document = session.open()
         session.open(HARD_CASES)
         document.replace("{{nom}}", "Dupont")
+        session.repeat()
         document.replace("{{absent}}", "Martin")
         docx = document.save()
+        same_docx = session.repeat()
         with self.assertRefused("not-compared"):
             document.replace("{{prenom}}", "Marie", Wrap=1)
         with self.assertRefused("not-compared"):
-            call("POST", f"{document.path}/Durand", {"Durand": "Durand"})
+            session.repeat()
+        with self.assertRefused("unexpected-number"):
+            session.repeat(number=1)
+        with self.assertRefused("not-compared"):
+            document.send("Durand", {"Durand": "Durand"})
         with self.assertRefused("corrupted-template"):
             session.open(b"Bonjour")
         with self.assertRefused("invalid-request"):
@@ -655,31 +780,40 @@ class ApiTest(unittest.TestCase):
         with self.assertRefused("unknown-document"):
             document.save()
         session.quit()
+        session.repeat()
         with self.assertRefused("unknown-session"):
             session.open()
+        with self.assertRefused("unknown-session"):
+            call("POST", f"/v1/sessions/{secrets.token_hex(16)}/documents", TEMPLATE)
         other.quit()
         elapsed = time.monotonic() - started
 
-        keys = ("operation", "session", "document", "bytes", "count", "result")
+        keys = ("operation", "session", "document", "bytes", "count", "repeated", "result")
         expected = [
-            ("create", 1, None, None, None, "ok"),
-            ("create", 1, None, None, None, "ok"),
-            ("create", 2, None, None, None, "ok"),
-            ("open", 1, 1, len(TEMPLATE), None, "ok"),
-            ("open", 1, 2, len(HARD_CASES), None, "ok"),
-            ("replace", 1, 1, None, 3, "ok"),
-            ("replace", 1, 1, None, 0, "ok"),
-            ("save", 1, 1, len(docx), None, "ok"),
-            ("replace", 1, 1, None, None, "not-compared"),
-            (None, None, None, None, None, "not-compared"),
-            ("open", 1, None, len(b"Bonjour"), None, "corrupted-template"),
-            ("create", None, None, None, None, "invalid-request"),
-            (None, None, None, None, None, "unauthorized"),
-            ("close", 1, 1, None, None, "ok"),
-            ("save", 1, None, None, None, "unknown-document"),
-            ("quit", 1, None, None, None, "ok"),
-            ("open", None, None, len(TEMPLATE), None, "unknown-session"),
-            ("quit", 2, None, None, None, "ok"),
+            ("create", 1, None, None, None, None, "ok"),
+            ("create", 1, None, None, None, None, "ok"),
+            ("create", 2, None, None, None, None, "ok"),
+            ("open", 1, 1, len(TEMPLATE), None, None, "ok"),
+            ("open", 1, 2, len(HARD_CASES), None, None, "ok"),
+            ("replace", 1, 1, None, 3, None, "ok"),
+            ("replace", 1, 1, None, None, True, "ok"),
+            ("replace", 1, 1, None, 0, None, "ok"),
+            ("save", 1, 1, len(docx), None, None, "ok"),
+            ("save", 1, 1, len(same_docx), None, True, "ok"),
+            ("replace", 1, 1, None, None, None, "not-compared"),
+            ("replace", 1, 1, None, None, True, "not-compared"),
+            ("replace", 1, 1, None, None, None, "unexpected-number"),
+            (None, 1, None, None, None, None, "not-compared"),
+            ("open", 1, None, len(b"Bonjour"), None, None, "corrupted-template"),
+            ("create", None, None, None, None, None, "invalid-request"),
+            (None, None, None, None, None, None, "unauthorized"),
+            ("close", 1, 1, None, None, None, "ok"),
+            ("save", 1, None, None, None, None, "unknown-document"),
+            ("quit", 1, None, None, None, None, "ok"),
+            ("quit", 1, None, None, None, True, "ok"),
+            ("open", 1, None, len(TEMPLATE), None, None, "unknown-session"),
+            ("open", None, None, len(TEMPLATE), None, None, "unknown-session"),
+            ("quit", 2, None, None, None, None, "ok"),
         ]
         lines = read_log("proxy", skipped, len(expected))
         times = [datetime.fromisoformat(line.pop("time")) for line in lines]
@@ -731,11 +865,6 @@ class ApiTest(unittest.TestCase):
                 self.assertRegex(" ".join(line["at"]), rf"^(/[\w./]+:\d+ )+{program}:\d+( /[\w./]+:\d+)*$")
 
     def test_closing_leaves_no_file_and_no_process(self):
-        def leftovers():
-            """Dossiers temporaires et processus du moteur, dans son conteneur."""
-            command = "ls -A /tmp; cat /proc/[0-9]*/comm | grep -E 'docbuilder|x2t' || true"
-            return run_in("engine", "sh", "-c", command).split()
-
         self.assertEqual(leftovers(), [])
         session = Session()
         document, _ = session.open(), session.open()
@@ -793,7 +922,8 @@ class ApiTest(unittest.TestCase):
             command = f"head -c {free}k /dev/zero > /tmp/free; cat /dev/zero > /tmp/full; rm /tmp/free"
             run_in("engine", "sh", "-c", command)
 
-        def leftovers():
+        def free_and_list():
+            """Libère la mémoire temporaire du moteur et renvoie les dossiers qu'il y a laissés."""
             return run_in("engine", "sh", "-c", "rm /tmp/full; ls -A /tmp")
 
         small = "services: {engine: {tmpfs: !override [/tmp:size=24m]}}"
@@ -804,7 +934,7 @@ class ApiTest(unittest.TestCase):
         fill(0)
         with self.assertRefused("engine-failure"):
             session.open()
-        self.assertEqual(leftovers(), "")
+        self.assertEqual(free_and_list(), "")
 
         outcomes = []
         for free in (0, 64, 512, 4096):
@@ -816,15 +946,15 @@ class ApiTest(unittest.TestCase):
                 document.close()
             except Refused as refused:
                 outcomes.append(refused.error["id"])
-            self.assertEqual(leftovers(), "")
+            self.assertEqual(free_and_list(), "")
         self.assertEqual(set(outcomes), {"engine-failure", 3}, outcomes)
         self.assertNothingSensitiveInLogs()
 
     def test_tells_whether_the_service_is_ready(self):
         self.assertEqual(compose("ps", "--format", "{{.Health}}", "proxy"), "healthy\n")
         self.assertEqual(call("GET", "/v1/health"), {"ready": True})
-        session = Session()
-        session.open()
+        quitted, session = Session(), self.session()
+        quitted.open()
         skipped = len(read_log("proxy"))
         compose("stop", "engine")
         try:
@@ -832,7 +962,9 @@ class ApiTest(unittest.TestCase):
                 call("GET", "/v1/health")
             failure = read_log("proxy", skipped, 1)[0]
             self.assertEqual((failure["operation"], failure["result"]), ("health", "engine-failure"))
-            session.quit()
+            quitted.quit()
+            with self.assertRefused("engine-failure"):
+                session.open()
         finally:
             compose("start", "engine")
         for _ in range(100):
@@ -840,7 +972,10 @@ class ApiTest(unittest.TestCase):
                 self.assertEqual(call("GET", "/v1/health"), {"ready": True})
                 break
             time.sleep(0.1)
-        self.assertEqual(self.session().open().replace("{{nom}}", "Dupont")["count"], 3)
+        # Le moteur est revenu, mais la demande garde la réponse qu'elle a déjà reçue.
+        with self.assertRefused("engine-failure"):
+            session.repeat()
+        self.assertEqual(session.open().replace("{{nom}}", "Dupont")["count"], 3)
 
     def test_does_not_start_without_a_chosen_engine_or_without_a_token(self):
         for setting, advice in (
