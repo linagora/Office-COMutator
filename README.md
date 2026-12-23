@@ -2,7 +2,7 @@
 
 Faire tourner une application Windows qui pilote Word par COM **sans la modifier et sans Word** : un adaptateur COM local transmet les appels à un proxy, qui produit les documents avec un moteur libre.
 
-**État : phase 2 en cours.** Le proxy remplit un modèle et rend le DOCX par son API, avec les deux moteurs. L'adaptateur COM n'existe pas encore. Constats, limites et licences : [docs/findings.md](docs/findings.md).
+**État : phase 2 en cours.** Le proxy remplit un modèle et rend le DOCX et le PDF par son API, avec les deux moteurs. L'adaptateur COM n'existe pas encore. Constats, limites et licences : [docs/findings.md](docs/findings.md).
 
 ## Principes
 
@@ -68,7 +68,7 @@ Une clé sans objet est absente. L'état du service n'est noté que s'il est mau
 
 ## Tester
 
-Il faut aussi Python 3.
+Il faut aussi Python 3.12 ou plus récent.
 
 ```bash
 scripts/test.sh onlyoffice
