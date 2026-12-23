@@ -126,24 +126,46 @@ def with_body(template, content):
     )
 
 
-def with_part(template, kind, root, content):
-    """Ajoute à un DOCX une partie d'un genre qu'il n'a pas, comme « settings »."""
-    word = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
-    content_type = f"application/vnd.openxmlformats-officedocument.wordprocessingml.{kind}+xml"
-    relation = f"http://schemas.openxmlformats.org/officeDocument/2006/relationships/{kind}"
+def add_part(template, path, content_type, relations, relation, xml):
+    """Ajoute une partie à un DOCX, avec son type et la relation qui y mène."""
+    name, target = path.rpartition("/")[2].removesuffix(".xml"), path.removeprefix("word/")
     for part, end, link in (
-        ("[Content_Types].xml", b"</Types>", f'<Override PartName="/word/{kind}.xml" ContentType="{content_type}"/>'),
-        (
-            "word/_rels/document.xml.rels",
-            b"</Relationships>",
-            f'<Relationship Id="{kind}" Type="{relation}" Target="{kind}.xml"/>',
-        ),
+        ("[Content_Types].xml", b"</Types>", f'<Override PartName="/{path}" ContentType="{content_type}"/>'),
+        (relations, b"</Relationships>", f'<Relationship Id="{name}" Type="{relation}" Target="{target}"/>'),
     ):
         template = damaged(template, part, lambda xml, end=end, link=link: xml.replace(end, link.encode() + end))
     output = io.BytesIO(template)
     with zipfile.ZipFile(output, "a") as package:
-        package.writestr(f"word/{kind}.xml", f'<w:{root} xmlns:w="{word}">{content}</w:{root}>')
+        package.writestr(path, xml)
     return output.getvalue()
+
+
+def with_part(template, kind, root, content):
+    """Ajoute au texte d'un DOCX une partie d'un genre qu'il n'a pas, comme « settings »."""
+    word = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+    return add_part(
+        template,
+        f"word/{kind}.xml",
+        f"application/vnd.openxmlformats-officedocument.wordprocessingml.{kind}+xml",
+        "word/_rels/document.xml.rels",
+        f"http://schemas.openxmlformats.org/officeDocument/2006/relationships/{kind}",
+        f'<w:{root} xmlns:w="{word}">{content}</w:{root}>',
+    )
+
+
+def with_properties(template, title, subject, creator, keywords):
+    """Ajoute des propriétés à un DOCX qui n'en a pas."""
+    package = "http://schemas.openxmlformats.org/package/2006"
+    return add_part(
+        template,
+        "docProps/core.xml",
+        "application/vnd.openxmlformats-package.core-properties+xml",
+        "_rels/.rels",
+        f"{package}/relationships/metadata/core-properties",
+        f'<cp:coreProperties xmlns:cp="{package}/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/">'
+        f"<dc:title>{title}</dc:title><dc:subject>{subject}</dc:subject><dc:creator>{creator}</dc:creator>"
+        f"<cp:keywords>{keywords}</cp:keywords></cp:coreProperties>",
+    )
 
 
 def with_settings(template, content):

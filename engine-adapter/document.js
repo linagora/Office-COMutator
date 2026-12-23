@@ -237,7 +237,23 @@
     return found;
   };
 
-  const save = (extension, path) => builderJS.SaveFile(extension, path);
+  /* Propriétés du document que les moteurs recopient dans un PDF, avec leur valeur. */
+  const readProperties = (core) => {
+    try {
+      return ["Title", "Subject", "Creator", "Keywords"].map((name) => [name, core[`Get${name}`]()]);
+    } catch (error) { /* Le document n'a pas de propriétés. */
+      return [];
+    }
+  };
+
+  const save = (extension, path, withProperties) => {
+    const core = doc.GetCore();
+    const hidden = withProperties ? [] : readProperties(core);
+    hidden.forEach(([name]) => core[`Set${name}`](""));
+    const saved = builderJS.SaveFile(extension, path);
+    hidden.forEach(([name, value]) => core[`Set${name}`](value));
+    return saved;
+  };
 
   const actions = {replace, charactersByFont, save};
   answer("ready");
