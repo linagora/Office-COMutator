@@ -1,6 +1,6 @@
 """Vérifie que deux séries sont identiques : python3 tests/check_same.py DOSSIER_A DOSSIER_B
 
-Seuls les dates et les identifiants que Word tire au hasard sont ignorés.
+Seuls les dates, la durée d'édition et les identifiants que Word tire au hasard sont ignorés.
 """
 
 import re
@@ -12,7 +12,8 @@ VOLATILE = re.compile(
     rb' w(?:14)?:(?:rsid\w*|paraId|textId)="[0-9A-F]{8}"'
     rb"|<w:rsids>.*?</w:rsids>"
     rb"|<w1[45]:docId [^>]*/>"
-    rb"|<dcterms:(?:created|modified)[ >].*?</dcterms:\w+>",
+    rb"|<dcterms:(?:created|modified)[ >].*?</dcterms:\w+>"
+    rb"|<TotalTime>\d+</TotalTime>",
     re.S,
 )
 
