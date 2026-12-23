@@ -1,4 +1,4 @@
-"""Polices d'un PDF : les symboles que le moteur n'imprimerait pas comme Word, faute de police."""
+"""Polices et caractères d'un PDF : ce que le moteur n'imprimerait pas comme Word."""
 
 import json
 
@@ -8,6 +8,8 @@ from checks import Unsupported
 SYMBOL_FONTS = {"marlett", "mt extra", "symbol", "webdings", "wingdings", "wingdings 2", "wingdings 3"}
 # Codes que le moteur sait dessiner sans elles.
 DRAWN_WITHOUT_FONT = {"Symbol": {168, 183}, "Wingdings": {108, 110, 111, 113, 118, 119, 161, 167, 216, 252}}
+# Caractères que Word imprime, et que les moteurs cachent.
+HIDDEN_BY_ENGINE = set("\u00ad\u2028\u2029")
 
 
 def read_index(path):
@@ -19,6 +21,8 @@ def read_index(path):
 def check_characters(printed, installed):
     """Lève `Unsupported` si le moteur n'imprimerait pas comme Word ces caractères, donnés par police."""
     for font, characters in printed.items():
+        if hidden := HIDDEN_BY_ENGINE & set(characters):
+            raise Unsupported(f"PDF d'un texte qui contient U+{ord(min(hidden)):04X}, que le moteur n'imprime pas")
         if font.lower() not in installed and not all(is_drawn(font, character) for character in characters):
             raise Unsupported(f"PDF d'un symbole dont la police manque au moteur, {font}")
 

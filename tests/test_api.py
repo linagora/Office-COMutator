@@ -582,6 +582,15 @@ class ApiTest(unittest.TestCase):
         ):
             self.assertEqual(count_pages(self.session().open(template).export()), 1)
 
+    def test_refuses_the_pdf_of_an_invisible_character_that_word_prints(self):
+        for character in "\u00ad\u2028\u2029":
+            with self.subTest(ascii(character)):
+                document = self.session().open()
+                document.replace("{{nom}}", f"Du{character}pont")
+                with self.assertRefused("not-compared", "PDF d'un texte qui contient U+"):
+                    document.export()
+                self.assertIn(f"Du{character}pont", document.text())
+
     def test_refuses_a_protected_template_unless_its_protection_is_off(self):
         """Le moteur traduit la protection « trackedChanges », même inactive, par un suivi des modifications."""
         session = self.session()
