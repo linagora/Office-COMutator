@@ -12,6 +12,7 @@ import hashlib
 import json
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 import pythoncom
@@ -201,6 +202,18 @@ def bold_find(document):
     return find
 
 
+def with_property(find_in, name, value):
+    """Fait régler par l'application cliente une propriété du `Find` que donne `find_in`."""
+
+    def find_with_property(document):
+        find = find_in(document)
+        setattr(find, name, value)
+        return find
+
+    find_with_property.__name__ = f"{find_in.__name__} avec {name}={value!r}"
+    return find_with_property
+
+
 # Pour chaque argument de `Find.Execute`, des valeurs à comparer à son omission, un texte dont chacune donne un autre
 # résultat, l'objet qui cherche et les autres arguments.
 OMISSIONS = (
@@ -221,16 +234,42 @@ OMISSIONS = (
     ("ReplaceWith", ("", "X"), "nom nom", set_find, {}),
     ("Replace", (REPLACE_NONE, REPLACE_ONE, REPLACE_ALL), "nom nom", new_find, {}),
 )
+# Des valeurs qu'un objet neuf n'a pas : on voit ainsi si un argument omis les reprend.
+OPTIONS = {
+    "MatchWholeWord": True,
+    "MatchWildcards": True,
+    "MatchSoundsLike": True,
+    "MatchAllWordForms": True,
+    "Forward": False,
+    "Wrap": FIND_CONTINUE,
+}
+OMISSIONS += tuple(
+    (argument, values, text, with_property(find_in, argument, OPTIONS[argument]), others)
+    for argument, values, text, find_in, others in OMISSIONS
+    if argument in OPTIONS
+)
 
 
 def main(fixtures, output):
     fixtures, output = Path(fixtures).resolve(), Path(output).resolve()
     locked = output / "verrouille.docx"
     word = win32com.client.Dispatch("Word.Application")
+    for name in ("Visible", "DisplayAlerts"):
+        report(f"{name} au démarrage", lambda: getattr(word, name))
     word.DisplayAlerts = 0
 
     def open_document(path):
         return word.Documents.Open(str(path), False, True)
+
+    def written_files(method, name, file_format):
+        """Renvoie le nom des fichiers que Word écrit quand on lui demande celui-ci."""
+        with tempfile.TemporaryDirectory() as folder:
+            document = word.Documents.Add()
+            try:
+                getattr(document, method)(str(Path(folder, name)), file_format)
+            finally:
+                document.Close(0)
+            return [path.name for path in Path(folder).iterdir()]
 
     def replaced_text(value, initial="[{{nom}}]", find="{{nom}}", match_case=True):
         document = word.Documents.Add()
@@ -262,16 +301,25 @@ def main(fixtures, output):
         handle = win32file.CreateFile(str(locked), win32con.GENERIC_WRITE, 0, None, win32con.CREATE_ALWAYS, 0, None)
         report("fichier verrouillé", lambda: limits.SaveAs2(str(locked), DOCX))
         report("fichier verrouillé, export PDF", lambda: limits.ExportAsFixedFormat(str(locked), PDF))
+        report("fichier verrouillé, SaveAs2 en PDF", lambda: limits.SaveAs2(str(locked), PDF))
         handle.Close()
         report("dossier absent, export PDF", lambda: limits.ExportAsFixedFormat(str(output / "absent" / "x.pdf"), PDF))
+        report("dossier absent, SaveAs2 en PDF", lambda: limits.SaveAs2(str(output / "absent" / "x.pdf"), PDF))
         report("nom du document avant SaveAs2 en PDF", lambda: limits.Name)
         report("SaveAs2 en PDF", lambda: limits.SaveAs2(str(output / "limites-saveas2.pdf"), PDF))
         report("nom du document après SaveAs2 en PDF", lambda: limits.Name)
         report("format d'enregistrement inconnu", lambda: limits.SaveAs2(str(output / "x.abc"), 9999))
         report("format d'export inconnu", lambda: limits.ExportAsFixedFormat(str(output / "x.abc"), 9999))
+        find = new_find(limits)
         limits.Close(0)
         report("document fermé", lambda: limits.Name)
+        report("Find d'un document fermé", lambda: execute(find))
         report("membre inconnu", lambda: word.Inexistant)
+
+        for name in ("nom", "nom.prenom", "nom.docx", "nom.pdf"):
+            for method, file_format in (("SaveAs2", DOCX), ("SaveAs2", PDF), ("ExportAsFixedFormat", PDF)):
+                case = f"fichier « {name} », {method}, format {file_format}"
+                report(case, lambda: written_files(method, name, file_format))
 
         report("modèle absent", lambda: open_document(fixtures / "absent.docx").Name)
         templates = [(fixtures / name).read_bytes() for name in ("template.docx", "template-limites.docx")]
@@ -313,6 +361,10 @@ def main(fixtures, output):
         for name in ("Text", *options):
             report(f"propriété {name} d'un Find neuf", lambda: getattr(find, name))
         report("propriété Replacement.Text d'un Find neuf", lambda: find.Replacement.Text)
+        area = document.Content
+        area.Find.MatchCase = True
+        report("MatchCase réglé, relu depuis le même Range", lambda: area.Find.MatchCase)
+        report("MatchCase réglé, relu depuis un autre Range", lambda: new_find(document).MatchCase)
         document.Close(0)
 
         path = fixtures / "proprietes.docx"

@@ -33,7 +33,7 @@ Fermer Word dans la VM, puis depuis le Mac :
 scripts/phase1.sh
 ```
 
-Le script refuse de démarrer si Word est ouvert : pywin32 se rattache à une instance existante, et l'application cliente finirait par la fermer. Il faut environ une minute. Résultat dans `artifacts/reference/` :
+Le script refuse de démarrer si Word est ouvert : pywin32 se rattache à une instance existante, et l'application cliente finirait par la fermer. Il faut environ une minute et demie. Résultat dans `artifacts/reference/` :
 
 | Fichier | Contenu |
 |---|---|
