@@ -16,6 +16,7 @@ import pythoncom
 import win32com.client
 import win32con
 import win32file
+import winerror
 from damaged_docx import damaged_templates
 from unsupported_docx import unsupported_templates
 from word_layout import VALUES as LAYOUT_VALUES
@@ -24,8 +25,29 @@ from word_layout import describe
 DOCX = 12
 PDF = 17
 FIND_STOP = 0
+FIND_CONTINUE = 1
+REPLACE_NONE = 0
+REPLACE_ONE = 1
 REPLACE_ALL = 2
 COLLAPSE_END = 0
+ENGLISH = 1033
+
+# Valeur qui omet un argument sans perdre les suivants : voir « Piège de pywin32 » dans docs/compatibility-matrix.md.
+OMITTED = win32com.client.VARIANT(pythoncom.VT_ERROR, winerror.DISP_E_PARAMNOTFOUND)
+# Arguments que l'application cliente donne à `Find.Execute`, dans l'ordre.
+EXECUTE = {
+    "FindText": "nom",
+    "MatchCase": True,
+    "MatchWholeWord": False,
+    "MatchWildcards": False,
+    "MatchSoundsLike": False,
+    "MatchAllWordForms": False,
+    "Forward": True,
+    "Wrap": FIND_STOP,
+    "Format": False,
+    "ReplaceWith": "X",
+    "Replace": REPLACE_ALL,
+}
 
 VALUES = {
     "valeur vide": "",
@@ -97,19 +119,75 @@ def report(case, action):
     print(json.dumps({"case": case, **outcome}, ensure_ascii=False), flush=True)
 
 
+def execute(find, **arguments):
+    """Appelle `Find.Execute` comme l'application cliente, sauf pour les arguments donnés."""
+    return find.Execute(*(EXECUTE | arguments).values())
+
+
 def replace(document, text, value, match_case=True):
-    options = (match_case, False, False, False, False, True, FIND_STOP, False)
-    return document.Content.Find.Execute(text, *options, value, REPLACE_ALL)
+    return execute(document.Content.Find, FindText=text, MatchCase=match_case, ReplaceWith=value)
 
 
 def found_by(document, character, match_case):
     """Cherche un caractère entre deux « x » et renvoie ceux que Word trouve à cette place."""
     found, area = "", document.Content
     text = f"x{character}x".replace("^", "^^")
-    while area.Find.Execute(text, match_case, False, False, False, False, True, FIND_STOP, False):
+    while execute(area.Find, FindText=text, MatchCase=match_case, Replace=REPLACE_NONE):
         found += area.Text[1]
         area.Collapse(COLLAPSE_END)
     return found
+
+
+def new_find(document):
+    return document.Content.Find
+
+
+def set_find(document):
+    """Un `Find` dont l'application cliente a réglé elle-même les propriétés."""
+    find = document.Content.Find
+    find.Text, find.MatchCase, find.Replacement.Text = "nom", True, "Y"
+    return find
+
+
+def used_find(document):
+    """Un `Find` qui a déjà servi, avec `MatchCase=True`."""
+    find = document.Content.Find
+    execute(find, FindText="absent")
+    return find
+
+
+def paragraph_find(document):
+    return document.Paragraphs(2).Range.Find
+
+
+def bold_find(document):
+    """Un `Find` qui ne cherche que du gras, dans un document où seul le deuxième mot l'est."""
+    document.Words(2).Font.Bold = True
+    find = document.Content.Find
+    find.Font.Bold = True
+    return find
+
+
+# Pour chaque argument de `Find.Execute`, des valeurs à comparer à son omission, un texte dont chacune donne un autre
+# résultat, l'objet qui cherche et les autres arguments.
+OMISSIONS = (
+    ("FindText", ("", "nom"), "nom nom", new_find, {}),
+    ("FindText", ("", "nom"), "nom nom", set_find, {}),
+    ("MatchCase", (True, False), "{{nom}} {{Nom}} {{NOM}}", new_find, {"FindText": "{{nom}}"}),
+    ("MatchCase", (True, False), "nom Nom NOM", new_find, {"ReplaceWith": "dupont"}),
+    ("MatchCase", (True, False), "nom Nom NOM", set_find, {"ReplaceWith": "dupont"}),
+    ("MatchCase", (True, False), "nom Nom NOM", used_find, {"ReplaceWith": "dupont"}),
+    ("MatchWholeWord", (True, False), "nom prenom", new_find, {}),
+    ("MatchWildcards", (True, False), "n?m nam", new_find, {"FindText": "n?m"}),
+    ("MatchSoundsLike", (True, False), "there their", new_find, {"FindText": "there"}),
+    ("MatchAllWordForms", (True, False), "go went", new_find, {"FindText": "go"}),
+    ("Forward", (True, False), "nom nom", new_find, {"Replace": REPLACE_ONE}),
+    ("Wrap", (FIND_STOP, FIND_CONTINUE), "nom\rnom\rnom", paragraph_find, {}),
+    ("Format", (True, False), "nom nom", bold_find, {}),
+    ("ReplaceWith", ("", "X"), "nom nom", new_find, {}),
+    ("ReplaceWith", ("", "X"), "nom nom", set_find, {}),
+    ("Replace", (REPLACE_NONE, REPLACE_ONE, REPLACE_ALL), "nom nom", new_find, {}),
+)
 
 
 def main(fixtures, output):
@@ -127,6 +205,17 @@ def main(fixtures, output):
             document.Content.Text = initial
             replace(document, find, value, match_case)
             return document.Content.Text
+        finally:
+            document.Close(0)
+
+    def found_and_text(text, find_in, **arguments):
+        """Renvoie la réponse de `Find.Execute` dans un document neuf, et le texte obtenu."""
+        document = word.Documents.Add()
+        try:
+            document.Content.Text = text
+            # Word ne connaît la prononciation et les formes d'un mot qu'en anglais.
+            document.Content.LanguageID = ENGLISH
+            return [execute(find_in(document), **arguments), document.Content.Text]
         finally:
             document.Close(0)
 
@@ -173,6 +262,25 @@ def main(fixtures, output):
             for match_case in (True, False):
                 name = "casse respectée" if match_case else "casse ignorée"
                 report(f"{case}, {name}", lambda: replaced_text("X", text, find, match_case))
+
+        for argument, values, text, find_in, others in OMISSIONS:
+            for value in (*values, OMITTED):
+                name = "omis" if value is OMITTED else repr(value)
+                case = f"{argument} {name}, {find_in.__name__}, {text!r}"
+                report(case, lambda: found_and_text(text, find_in, **{**others, argument: value}))
+        options = [name for name in EXECUTE if name not in ("FindText", "ReplaceWith", "Replace")]
+        for others in ((), ("Replace",), ("ReplaceWith",), ("ReplaceWith", "Replace")):
+            for text, find in (("{{nom}} {{Nom}} {{NOM}}", "{{nom}}"), ("nom Nom NOM", "nom")):
+                arguments = {"FindText": find, "ReplaceWith": "dupont"} | dict.fromkeys((*options, *others), OMITTED)
+                case = f"toutes les options omises, {', '.join(others) or 'sans autre omission'}, {text!r}"
+                report(case, lambda: found_and_text(text, new_find, **arguments))
+
+        document = word.Documents.Add()
+        find = new_find(document)
+        for name in ("Text", *options):
+            report(f"propriété {name} d'un Find neuf", lambda: getattr(find, name))
+        report("propriété Replacement.Text d'un Find neuf", lambda: find.Replacement.Text)
+        document.Close(0)
 
         document = word.Documents.Add()
         document.Content.Text = "\r".join(f"x{chr(code)}x" for code in SEARCHED + SIMILAR)

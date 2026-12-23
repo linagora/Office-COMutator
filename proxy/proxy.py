@@ -47,8 +47,8 @@ CONTENT_TYPES = {
     "pdf": "application/pdf",
 }
 
-# Seules demandes acceptées : celles qui ont été comparées à Word, avec les valeurs de chaque argument ou leur motif.
-# Toute autre pourrait donner un document faux sans le dire.
+# Seules demandes acceptées : celles qui ont été comparées à Word, avec les valeurs de chaque argument ou leur motif,
+# et None s'il peut être omis. Toute autre pourrait donner un document faux sans le dire.
 CREATE = {"application": ["word"]}
 # Ni code « ^ », ni caractère de contrôle, ni caractère interdit en XML.
 TEXT = r"[^\^\x00-\x1f\ud800-\udfff\ufffe\uffff]"
@@ -56,16 +56,17 @@ REPLACE = {
     # Lettres latines et ponctuation : pour elles seules, on sait ce que Word trouve d'autre. Exclus : « ^ », les
     # guillemets droits, dont la recherche varie selon leur voisinage, et U+2011, que le moteur prend pour « - ».
     "FindText": [re.compile("[ !#-\\]_-~\u00a0-\u017f\u2010\u2012-\u2027\u2030-\u205e€]{1,255}")],
-    "MatchCase": [True, False],
-    "MatchWholeWord": [False],
-    "MatchWildcards": [False],
-    "MatchSoundsLike": [False],
-    "MatchAllWordForms": [False],
-    "Forward": [True],
-    "Wrap": [0],
-    "Format": [False],
+    "MatchCase": [None, True, False],
+    "MatchWholeWord": [None, False],
+    "MatchWildcards": [None, False],
+    "MatchSoundsLike": [None, False],
+    "MatchAllWordForms": [None, False],
+    "Forward": [None, True],
+    "Wrap": [None, 0],
+    "Format": [None, False],
     # Codes « ^ », tabulation, \n, \v (saut de ligne de Word) et \r n'ont été comparés que dans la valeur.
-    "ReplaceWith": [re.compile(rf"(?:{TEXT}|[\^\t\n\v\r])*")],
+    "ReplaceWith": [None, re.compile(rf"(?:{TEXT}|[\^\t\n\v\r])*")],
+    # Omis, Word ne remplace que la première occurrence.
     "Replace": [2],
 }
 SAVE_AS = {
@@ -207,7 +208,7 @@ def call_engine(method, path, deadline, content=b""):
 
 
 def read_arguments(content):
-    """Lit les arguments d'une demande."""
+    """Lit les arguments d'une demande. Un argument à `null` est omis."""
     try:
         arguments = json.loads(content)
     # RecursionError : trop de niveaux imbriqués.
@@ -215,7 +216,7 @@ def read_arguments(content):
         arguments = None
     if not isinstance(arguments, dict):
         raise Refusal("invalid-request", "objet JSON attendu")
-    return arguments
+    return {name: value for name, value in arguments.items() if value is not None}
 
 
 def matches(value, expected):
@@ -234,8 +235,11 @@ def check(arguments, compared):
 
 
 def translate(arguments):
-    """Traduit les arguments de `Find.Execute` en ordre littéral pour le moteur, selon les règles de Word."""
-    text, value, match_case = arguments["FindText"], arguments["ReplaceWith"], arguments["MatchCase"]
+    """Traduit les arguments de `Find.Execute` en ordre littéral pour le moteur, selon les règles de Word.
+
+    Omis, `MatchCase` vaut False et `ReplaceWith` une valeur vide.
+    """
+    text, value, match_case = arguments["FindText"], arguments.get("ReplaceWith") or "", arguments.get("MatchCase")
     if not match_case and not CASELESS.fullmatch(text):
         raise Refusal("not-compared", "MatchCase")
     # Word mesure la valeur en UTF-16, avant de l'interpréter : un emoji compte pour deux caractères.

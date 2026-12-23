@@ -19,7 +19,7 @@ Ce que l'application cliente demande à Word, ce que Word répond et ce que fait
 | `Find.ClearFormatting` | 31 | méthode | | | |
 | `Find.Replacement` | 25 | lecture | | `Replacement` | |
 | `Replacement.ClearFormatting` | 20 | méthode | | | |
-| `Find.Execute` | 444 | méthode | de `FindText` à `Replace` (11 sur 15) | booléen | remplace, avec ces 11 arguments seulement, voir plus bas |
+| `Find.Execute` | 444 | méthode | de `FindText` à `Replace` (11 sur 15) | booléen | remplace, avec ces 11 arguments seulement ; certains [peuvent manquer](#arguments-omis) |
 | `Document.SaveAs2` | 568 | méthode | `FileName`, `FileFormat=12` (2 sur 17) | | rend un DOCX (`FileFormat=12`) ou un PDF (`17`), voir plus bas |
 | `Document.ExportAsFixedFormat` | 552 | méthode | `OutputFileName`, `ExportFormat=17`, puis 12 valeurs par défaut (14 sur 15) | | rend un PDF, avec ces 12 valeurs seulement |
 | `Document.Close` | 1105 | méthode | `SaveChanges=0` (1 sur 3) | | ferme, `SaveChanges=0` seulement |
@@ -122,6 +122,28 @@ Word mesure la valeur avant de l'interpréter : `^p` compte pour deux caractère
 | Code `^`, tabulation, saut de ligne, trait d'union insécable U+2011, autre alphabet que le latin | non comparé | refusé |
 
 Une espace, une apostrophe et un trait d'union trouvent les mêmes caractères au bord du texte cherché qu'au milieu.
+
+### Arguments omis
+
+Relevé en omettant un argument de `Find.Execute` à la fois, puis plusieurs ensemble. Dans les essais, `nom` est le texte cherché, sauf mention contraire. Pour le proxy, un argument est omis s'il est absent de la demande ou s'il vaut `null`.
+
+| Argument omis | Équivaut dans Word à | Essai | Proxy |
+|---|---|---|---|
+| `FindText` | texte vide | rien n'est trouvé | refusé |
+| `MatchCase` | `False` | `nom Nom NOM` donne `dupont Dupont DUPONT`, et trois repères `{{nom}} {{Nom}} {{NOM}}` donnent trois fois `dupont` | comme Word pour un repère ; refusé pour un [mot ordinaire](#selon-le-texte-cherché) |
+| `MatchWholeWord` | `False` | `nom` est aussi trouvé dans `prenom` | comme Word |
+| `MatchWildcards` | `False` | `n?m` ne trouve pas `nam` | comme Word |
+| `MatchSoundsLike` | `False` | `there` ne trouve pas `their` | comme Word |
+| `MatchAllWordForms` | `False` | `go` ne trouve pas `went` | comme Word |
+| `Forward` | `True` | avec `Replace=1`, la première occurrence est remplacée, et non la dernière | comme Word |
+| `Wrap` | `0` | cherché dans le deuxième paragraphe, `nom` n'est pas remplacé dans les autres | comme Word |
+| `Format` | `False` | c'est la valeur de `Format` lue sur un objet neuf | comme Word |
+| `ReplaceWith` | texte vide | l'occurrence est supprimée | comme Word |
+| `Replace` | `1`, ou `0` si `ReplaceWith` est omis aussi | seule la première occurrence est remplacée, ou aucune | refusé |
+
+**Un argument omis prend en fait la valeur de la propriété du même objet `Find`.** Le tableau donne donc les valeurs d'un objet neuf. `MatchCase=True` compte encore s'il a été réglé avant l'appel, ou donné à l'appel précédent. `Format` vaut `True` si l'application cliente a réglé une mise en forme à chercher.
+
+Le proxy traite chaque demande comme venant d'un objet neuf. L'adaptateur COM devra donc suivre ces propriétés et envoyer la valeur de celles qui ont changé.
 
 ## Enregistrement
 

@@ -47,6 +47,10 @@ HARD_CASES = (FIXTURES / "template-limites.docx").read_bytes()
 PLACES = (FIXTURES / "template-emplacements.docx").read_bytes()
 LOOKALIKES = Path(__file__).with_name("word_lookalikes.json")
 
+# Les deux façons d'omettre un argument : l'envoyer à `null`, ou ne pas l'envoyer.
+ABSENT = ...
+OMITTED = (None, ABSENT)
+
 # Valeurs refusées à certains emplacements, faute d'obtenir le même document que Word.
 SEVERAL_PARAGRAPHS = {"un^pdeux", "^p", "un^p^pdeux"}
 REFUSED_VALUES = {
@@ -282,6 +286,8 @@ class Document:
         self.path = path
 
     def send(self, operation, content, **options):
+        if isinstance(content, dict):
+            content = {name: value for name, value in content.items() if value is not ABSENT}
         return self.session.send(f"{self.path}/{operation}", content, **options)
 
     def replace(self, find, value, wait=True, **arguments):
@@ -498,6 +504,40 @@ class ApiTest(ServiceTest):
         )
         self.assertEqual(document.replace("{l'âge-été usuel}", "Dupont")["count"], 1)
         self.assertEqual(document.replace("{l’âge–été usuel}", "Dupont")["count"], 0)
+
+    def test_an_omitted_argument_has_the_same_effect_as_in_word(self):
+        """Textes relevés dans Word par tests/probe_word.py."""
+        session = self.session()
+        for argument, text, find, expected in (
+            ("MatchCase", "{{nom}} {{Nom}} {{NOM}}", "{{nom}}", "X X X"),
+            ("MatchWholeWord", "nom prenom", "nom", "X preX"),
+            ("MatchWildcards", "n?m nam", "n?m", "X nam"),
+            ("MatchSoundsLike", "there their", "there", "X their"),
+            ("MatchAllWordForms", "go went", "go", "X went"),
+            ("Forward", "nom nom", "nom", "X X"),
+            ("Wrap", "nom nom", "nom", "X X"),
+            ("Format", "nom nom", "nom", "X X"),
+            ("ReplaceWith", "nom nom", "nom", " "),
+        ):
+            for omitted in OMITTED:
+                with self.subTest(argument, omitted=omitted):
+                    document = session.open(with_title(text))
+                    document.replace(find, "X", **{argument: omitted})
+                    self.assertEqual(document.body().partition("\r")[0], expected)
+                    document.close()
+        document = session.open(with_title("{{nom}} {{Nom}} {{NOM}}"))
+        document.send("replace", {"FindText": "{{nom}}", "ReplaceWith": "dupont", "Replace": 2})
+        self.assertEqual(document.body().partition("\r")[0], "dupont dupont dupont")
+
+    def test_accepts_null_for_an_argument_whose_values_are_all_refused(self):
+        session = Session()
+        document = session.open()
+        options = dict.fromkeys(("MatchKashida", "MatchDiacritics", "MatchAlefHamza", "MatchControl"))
+        self.assertEqual(document.replace("{{nom}}", "Dupont", **options)["count"], 3)
+        document.save(FileName=None)
+        document.export(OutputFileName=None, FixedFormatExtClassPtr=None)
+        for end in (document.close, session.quit):
+            end(OriginalFormat=None, RouteDocument=None)
 
     def test_refuses_a_placeholder_with_an_invisible_character(self):
         """Word remplace certains de ces repères, mais pas tous."""
@@ -880,7 +920,6 @@ class ApiTest(ServiceTest):
         document = session.open()
         before = document.text()
         for argument, value in (
-            ("MatchCase", None),
             ("MatchWholeWord", True),
             ("MatchWildcards", True),
             ("MatchSoundsLike", True),
@@ -909,9 +948,12 @@ class ApiTest(ServiceTest):
         ):
             with self.subTest(argument, value=value), self.assertRefused("not-compared", argument):
                 document.replace(**{"find": "{{nom}}", "value": "Dupont", argument: value})
-        for find in ("nom", "É", " {{nom}}", "{{µ}}", "{{İ}}", "{{ſ}}"):
+        for find, match_case in (
+            ("nom", None),
+            *((find, False) for find in ("nom", "É", " {{nom}}", "{{µ}}", "{{İ}}", "{{ſ}}")),
+        ):
             with self.subTest("casse ignorée", find=find), self.assertRefused("not-compared", "MatchCase"):
-                document.replace(find, "Dupont", MatchCase=False)
+                document.replace(find, "Dupont", MatchCase=match_case)
         for find, match_case in (
             ("{{nom}}", False),
             ("{{1}}", False),
@@ -933,7 +975,7 @@ class ApiTest(ServiceTest):
             with self.subTest(argument, value=value), self.assertRefused("not-compared", argument):
                 operation(**{argument: value})
         for operation, arguments, argument in (
-            ("replace", {"FindText": "{{nom}}", "ReplaceWith": "Dupont", "Replace": 2}, "MatchCase"),
+            ("replace", {"FindText": "{{nom}}", "ReplaceWith": "Dupont"}, "Replace"),
             ("close", {}, "SaveChanges"),
             ("print", {}, "opération"),
         ):
