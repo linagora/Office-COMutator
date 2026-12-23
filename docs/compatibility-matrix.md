@@ -47,7 +47,7 @@ pywin32 trouve ces numéros dans la bibliothèque de types de Word, sans jamais 
 |---|---|---|---|
 | Modèle absent | `0x80020009` | `0x800A1436` | |
 | Modèle qui n'est pas un DOCX, ou dont le corps est tronqué | `0x80020009` | `0x800A1401` | même code |
-| Classeur, archive tronquée, ou DOCX dont une partie est absente ou illisible | `0x80020009` | `0x800A16A0` | `0x800A1401` |
+| Classeur, archive tronquée, ou DOCX dont une partie est absente, illisible ou en double | `0x80020009` | `0x800A16A0` | `0x800A1401` |
 | Contenu d'un modèle DOTX ou d'un document DOCM dans un fichier `.docx` | `0x80020009` | `0x800A141F` | `0x800A1401` |
 | Remplacement dans un document protégé contre les modifications | `0x80020009` | `0x800A11FD` | modèle refusé dès l'ouverture |
 | Dossier de sortie absent | `0x80020009` | `0x800A1420` | |
@@ -66,6 +66,8 @@ pywin32 trouve ces numéros dans la bibliothèque de types de Word, sans jamais 
 Dernière colonne vide : l'erreur vient du poste, l'adaptateur COM la rendra seul.
 
 Ne sont pas des erreurs : un fichier de sortie existant est écrasé, et un repère absent donne `False`. Un enregistrement en PDF par `SaveAs2` ne change pas le nom du document ouvert. Un modèle vide, de 0 octet, s'ouvre dans Word comme un document vide ; le proxy le refuse, avec `0x800A1401`.
+
+Word refuse aussi quelques écritures rares d'une partie en double : `word/%64ocument.xml`, un point ou une espace à la fin du nom, ou un dossier du même nom. Le proxy ouvre alors le modèle, et rend le même texte que sans ce double.
 
 ## Remplacement
 
