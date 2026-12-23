@@ -25,6 +25,7 @@ import check_documents
 from damaged_docx import damaged, damaged_templates, with_zeros
 from docx_text import W, paragraph_text, parse, texts
 from unsupported_docx import (
+    PREFIXES,
     control,
     field,
     printable_template,
@@ -35,7 +36,9 @@ from unsupported_docx import (
     unsupported_templates,
     with_body,
     with_bullet,
+    with_every_prefix,
     with_footer,
+    with_other_prefix,
     with_properties,
     with_settings,
 )
@@ -635,6 +638,15 @@ class ApiTest(ServiceTest):
         }.items():
             with self.subTest(content), self.assertRefused("not-compared", content):
                 session.open(template)
+
+    def test_refuses_an_unusual_xml_prefix(self):
+        """Word lit n'importe quel préfixe. Les moteurs perdraient sans le dire ce qui en porte un autre que le leur."""
+        session = self.session()
+        template = with_every_prefix(HARD_CASES)
+        for prefix in PREFIXES:
+            with self.subTest(prefix), self.assertRefused("not-compared", f"préfixe XML habituel, « {prefix} »"):
+                session.open(with_other_prefix(template, prefix))
+        self.assertEqual(session.open(template).replace("{{nom}}", "Dupont")["found"], True)
 
     def test_refuses_only_the_fields_that_word_updates_when_opening_the_template(self):
         """Relevé dans Word. Les moteurs garderaient l'ancien résultat."""

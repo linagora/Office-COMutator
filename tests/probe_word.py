@@ -20,7 +20,7 @@ import win32con
 import win32file
 import winerror
 from damaged_docx import damaged_templates
-from unsupported_docx import unsupported_templates, with_properties
+from unsupported_docx import PREFIXES, unsupported_templates, with_every_prefix, with_other_prefix, with_properties
 from word_layout import VALUES as LAYOUT_VALUES
 from word_layout import describe
 
@@ -350,7 +350,11 @@ def main(fixtures, output):
                 document.SaveAs2(str(output / f"emplacements-{number}.docx"), DOCX)
                 document.Close(0)
 
-        for number, (reason, content) in enumerate(unsupported_templates(templates[0]).items()):
+        every_prefix = with_every_prefix(templates[1])
+        unsupported = unsupported_templates(templates[0]) | {
+            f"préfixe XML {prefix} changé": with_other_prefix(every_prefix, prefix) for prefix in PREFIXES
+        }
+        for number, (reason, content) in enumerate(unsupported.items()):
             path = fixtures / f"refus-{number}.docx"
             path.write_bytes(content)
             document = open_document(path)
