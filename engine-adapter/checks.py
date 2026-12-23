@@ -59,6 +59,21 @@ NAMESPACES = {
     # Contrôle de texte enrichi lié à des données XML.
     "http://schemas.microsoft.com/office/word/2012/wordml",
 }
+# Les moteurs reconnaissent un élément à son préfixe, et non à son espace de noms comme Word.
+PREFIXES = {
+    "http://schemas.openxmlformats.org/wordprocessingml/2006/main": "w",
+    "http://purl.oclc.org/ooxml/wordprocessingml/main": "w",
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships": "r",
+    "http://purl.oclc.org/ooxml/officeDocument/relationships": "r",
+    "http://schemas.openxmlformats.org/officeDocument/2006/math": "m",
+    "http://purl.oclc.org/ooxml/officeDocument/math": "m",
+    "http://schemas.openxmlformats.org/drawingml/2006/main": "a",
+    "http://purl.oclc.org/ooxml/drawingml/main": "a",
+    "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing": "wp",
+    "http://purl.oclc.org/ooxml/drawingml/wordprocessingDrawing": "wp",
+    "http://schemas.openxmlformats.org/markup-compatibility/2006": "mc",
+    "urn:schemas-microsoft-com:vml": "v",
+}
 OFF = {"0", "false", "off"}
 
 
@@ -157,14 +172,14 @@ def elements(part):
     """Lit tout le XML d'une partie et donne le nom, le parent et les attributs de chaque élément de NAMESPACES.
 
     Un champ composé est donné à sa fin comme un champ simple, « fldSimple », avec son code dans l'attribut « instr ».
-    Lève `ValueError` devant une DTD.
+    Lève `Unsupported` si un nom ne porte pas le préfixe que les moteurs attendent, et `ValueError` devant une DTD.
     """
     found, parents, fields = [], [""], []
 
     def start(name, attributes):
-        space, _, name = name.rpartition(" ")
+        space, name = split_name(name)
+        attributes = {split_name(key)[1]: value for key, value in attributes.items()}
         if space in NAMESPACES:
-            attributes = {key.rpartition(" ")[2]: value for key, value in attributes.items()}
             found.append((name, parents[-1], attributes))
             if name == "fldChar" and attributes.get("fldCharType") == "begin":
                 fields.append({**attributes, "instr": ""})
@@ -183,6 +198,7 @@ def elements(part):
         raise ValueError("Word refuse toute DTD. Les moteurs perdraient le texte de ses entités.")
 
     parser = expat.ParserCreate(namespace_separator=" ")
+    parser.namespace_prefixes = True
     parser.StartElementHandler, parser.EndElementHandler, parser.CharacterDataHandler = start, end, text
     parser.StartDoctypeDeclHandler = doctype
     content = True
@@ -191,6 +207,19 @@ def elements(part):
         parser.Parse(content, not content)
         yield from found
         found.clear()
+
+
+def split_name(name):
+    """Sépare l'espace de noms et le nom d'un élément ou d'un attribut, que le lecteur de XML donne d'un seul tenant.
+
+    Lève `Unsupported` si le préfixe, qui les suit, n'est pas celui que les moteurs attendent.
+    """
+    if " " not in name:
+        return "", name
+    space, name, prefix = [*name.split(" "), ""][:3]
+    if prefix != PREFIXES.get(space, prefix):
+        raise Unsupported(f"le modèle n'emploie pas le préfixe XML habituel, « {PREFIXES[space]} »")
+    return space, name
 
 
 def field_type(instruction):

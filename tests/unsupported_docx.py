@@ -1,6 +1,7 @@
 """Modèles que le service refuse : leur contenu ne reviendrait pas du moteur comme il revient de Word."""
 
 import io
+import re
 import zipfile
 
 from damaged_docx import damaged
@@ -14,6 +15,8 @@ RUBY = (
     '<w:hpsBaseText w:val="24"/><w:lid w:val="fr-FR"/></w:rubyPr>'
     f"<w:rt>{RUN}</w:rt><w:rubyBase>{RUN}</w:rubyBase></w:ruby>"
 )
+# Dessin d'un ancien format.
+SHAPE = '<w:pict><v:rect xmlns:v="urn:schemas-microsoft-com:vml" style="width:9pt;height:9pt"/></w:pict>'
 
 
 def control(content, properties=""):
@@ -79,6 +82,8 @@ SETTINGS = {
     "une protection contre les modifications": '<w:documentProtection w:edit="readOnly" w:enforcement="1"/>',
     "le réglage qui met à jour tous les champs à l'ouverture": "<w:updateFields/>",
 }
+# Préfixes XML que les moteurs ne reconnaissent que sous leur nom habituel.
+PREFIXES = ("w", "r", "wp", "a", "mc", "m", "v")
 # Contenus que Word imprime autrement que les moteurs, par motif du refus.
 RECALCULATED = "un champ que Word recalcule à l'impression"
 HIDDEN = "un texte masqué"
@@ -124,6 +129,18 @@ def with_body(template, content):
     return damaged(
         template, "word/document.xml", lambda part: part.replace(b"<w:sectPr", content.encode() + b"<w:sectPr")
     )
+
+
+def with_every_prefix(template):
+    """Ajoute à template-limites.docx une formule et un dessin d'un ancien format, qui complètent PREFIXES."""
+    math = '<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:r><m:t>x</m:t></m:r>'
+    return with_body(template, f"<w:p>{math}</m:oMath></w:p><w:p><w:r>{SHAPE}</w:r></w:p>")
+
+
+def with_other_prefix(template, prefix):
+    """Change un préfixe XML dans tout le corps, ce qui ne change rien pour Word."""
+    pattern = rf"(?<=[</ ]){prefix}(?=:)|(?<=xmlns:){prefix}(?==)".encode()
+    return damaged(template, "word/document.xml", lambda part: re.sub(pattern, b"autre", part))
 
 
 def add_part(template, path, content_type, relations, relation, xml):
