@@ -189,6 +189,18 @@ def index_fonts():
     installed_fonts.update(read_index(FONT_INDEX / "AllFonts.js"))
 
 
+def log_unexpected_error():
+    """Note le type et l'endroit d'une erreur imprévue, sans son message, qui peut citer un document."""
+    error = sys.exception()
+    frames = traceback.extract_tb(error.__traceback__)
+    entry = {
+        "time": datetime.datetime.now(datetime.UTC).isoformat(timespec="milliseconds"),
+        "error": type(error).__name__,
+        "at": [f"{frame.filename}:{frame.lineno}" for frame in frames],
+    }
+    print(json.dumps(entry), flush=True)
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         """Dit que l'adaptateur moteur est prêt."""
@@ -243,15 +255,7 @@ class Server(ThreadingMixIn, UnixStreamServer):
     daemon_threads = True
 
     def handle_error(self, *arguments):
-        """Note le type et l'endroit d'une erreur imprévue, sans son message, qui peut citer un document."""
-        error = sys.exception()
-        frames = traceback.extract_tb(error.__traceback__)
-        entry = {
-            "time": datetime.datetime.now(datetime.UTC).isoformat(timespec="milliseconds"),
-            "error": type(error).__name__,
-            "at": [f"{frame.filename}:{frame.lineno}" for frame in frames],
-        }
-        print(json.dumps(entry), flush=True)
+        log_unexpected_error()
 
 
 if __name__ == "__main__":
