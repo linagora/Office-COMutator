@@ -16,4 +16,6 @@ python3 -B tests/check_same.py artifacts/reference/serie-1 artifacts/reference/s
 # Référence versionnée, à laquelle les tests du service comparent les deux moteurs.
 python3 -B tests/word_layout.py artifacts/reference
 cp artifacts/reference/ressemblances.json tests/word_lookalikes.json
+# Référence de l'adaptateur COM : les appels de l'application cliente.
+cp artifacts/reference/appels-com.jsonl tests/word_calls.jsonl
 shasum -a 256 client/generate.py
