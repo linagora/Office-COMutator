@@ -127,6 +127,7 @@ ERRORS = {
     "value-too-long": (422, "0x800A16DE", "La valeur dépasse 255 caractères."),
     "unknown-save-format": (422, "0x800A1200", "SaveAs2 ne connaît pas ce format."),
     "unknown-export-format": (422, "0x80070057", "ExportAsFixedFormat ne connaît pas ce format."),
+    "internal-error": (500, "0x80004005", "Erreur imprévue : voir le journal du proxy."),
     "not-compared": (501, "0x80004001", "Demande refusée, faute de garantie d'un résultat identique à Word : {}."),
     "engine-failure": (502, "0x80004005", "Le moteur a échoué ou ne répond pas."),
     "too-many-documents": (503, "0x8007000E", "Trop de documents sont ouverts : voir COMUTATOR_MAX_DOCUMENTS."),
@@ -313,7 +314,7 @@ class Session:
             self.last_request_hash, self.last_outcome = request_hash, None
         if self.last_outcome is None:
             # Reste si une erreur imprévue interrompt l'opération, qui a pu être appliquée quand même.
-            self.last_outcome = Refusal("engine-failure")
+            self.last_outcome = Refusal("internal-error")
             try:
                 self.last_outcome = self.perform(operation)
             except Refusal as refusal:
@@ -447,7 +448,7 @@ class Handler(BaseHTTPRequestHandler):
         self.entry = dict.fromkeys(keys)
         with contextlib.ExitStack() as self.until_answered:
             try:
-                status, answer, result = 200, self.route(), "ok"
+                status, answer, result = 200, self.run(), "ok"
             except Refusal as refusal:
                 status, answer, result = refusal.status, refusal.answer, refusal.name
                 self.entry["missing_fonts"] = refusal.missing_fonts
@@ -457,6 +458,17 @@ class Handler(BaseHTTPRequestHandler):
             self.send_answer(status, answer)
 
     do_GET = do_PUT = do_POST = respond
+
+    def run(self):
+        """Exécute la demande et renvoie la réponse. Une erreur imprévue devient un refus, noté dans le journal."""
+        try:
+            return self.route()
+        except (Refusal, OSError):
+            # Une OSError vient de la connexion : l'appelant est parti, ou n'a pas tout envoyé.
+            raise
+        except Exception:
+            log_unexpected_error()
+            raise Refusal("internal-error") from None
 
     def send_answer(self, status, answer):
         """Envoie la réponse : un document, ou un objet JSON."""
