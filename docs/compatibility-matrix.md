@@ -21,7 +21,7 @@ Ce que l'application cliente demande à Word, ce que Word répond et ce que fait
 | `Replacement.ClearFormatting` | 20 | méthode | | | |
 | `Find.Execute` | 444 | méthode | de `FindText` à `Replace` (11 sur 15) | booléen | remplace, avec ces 11 arguments seulement ; certains [peuvent manquer](#arguments-omis) |
 | `Document.SaveAs2` | 568 | méthode | `FileName`, `FileFormat=12` (2 sur 17) | | rend un DOCX (`FileFormat=12`) ou un PDF (`17`), voir plus bas |
-| `Document.ExportAsFixedFormat` | 552 | méthode | `OutputFileName`, `ExportFormat=17`, puis 12 valeurs par défaut (14 sur 15) | | rend un PDF, avec ces 12 valeurs seulement |
+| `Document.ExportAsFixedFormat` | 552 | méthode | `OutputFileName`, `ExportFormat=17`, puis 12 valeurs par défaut (14 sur 15) | | rend un PDF, avec ces 12 valeurs ou sans elles |
 | `Document.Close` | 1105 | méthode | `SaveChanges=0` (1 sur 3) | | ferme, `SaveChanges=0` seulement |
 | `Application.Quit` | 1105 | méthode | `SaveChanges=0` (1 sur 3) | | ferme la session, `SaveChanges=0` seulement |
 
@@ -151,7 +151,7 @@ Le proxy traite chaque demande comme venant d'un objet neuf. L'adaptateur COM de
 
 Word accepte les formats -1 à 26 dans `SaveAs2`, 17 (PDF) et 18 (XPS) dans `ExportAsFixedFormat`. Le proxy refuse ceux qu'il ne produit pas.
 
-Les 15 autres arguments de `SaveAs2` sont acceptés s'ils sont omis ou à leur valeur par défaut, car Word rend alors le même document. `CompatibilityMode=65535`, au contraire, le change. L'effet de l'omission des arguments d'`ExportAsFixedFormat` n'a pas été relevé : elle est refusée.
+Les 15 autres arguments de `SaveAs2` et les 12 suivants d'`ExportAsFixedFormat` sont acceptés s'ils sont omis ou à leur valeur par défaut, car Word rend alors le même document. `CompatibilityMode=65535`, au contraire, le change.
 
 Comme Word, `SaveAs2` copie dans un PDF le titre, l'auteur, le sujet et les mots-clés du document ; `ExportAsFixedFormat` ne les y met pas.
 

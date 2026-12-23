@@ -677,14 +677,15 @@ class ApiTest(ServiceTest):
         """Comme Word, dont l'export n'écrit ni titre ni auteur sauf demande contraire."""
         properties = "Titre du dossier", "Sujet du dossier", "Autrice du dossier", "Mots du dossier"
         document = self.session().open(with_properties(TEMPLATE, *properties))
-        exported, saved = document.export(), document.save(FileFormat=17)
         with zipfile.ZipFile(io.BytesIO(document.save())) as docx:
             core = docx.read("docProps/core.xml")
+        exports = [document.export(IncludeDocProps=value) for value in (False, *OMITTED)]
+        saved = document.save(FileFormat=17)
         for text in properties:
             # Un PDF écrit ses propriétés deux fois, dans deux codages.
             twice = text.encode(), text.encode("utf-16-be").replace(b"\0", b"\\000")
             with self.subTest(text):
-                self.assertEqual([form in exported for form in twice], [False, False])
+                self.assertEqual([form in pdf for pdf in exports for form in twice], [False] * 6)
                 self.assertEqual([form in saved for form in twice], [True, True])
                 self.assertIn(text.encode(), core)
 
@@ -967,7 +968,7 @@ class ApiTest(ServiceTest):
             *(("FileFormat", number, document.save) for number in (-1, 0, 6, 16, 26, 28, 101, 32768)),
             ("FileFormat", None, document.save),
             ("ExportFormat", 18, document.export),
-            ("OpenAfterExport", None, document.export),
+            ("ExportFormat", None, document.export),
             ("method", "SaveAs", document.save),
             ("SaveChanges", -1, document.close),
             ("SaveChanges", -1, session.quit),
@@ -993,8 +994,8 @@ class ApiTest(ServiceTest):
             with self.subTest("ExportAsFixedFormat", number=number), self.assertRefused("unknown-export-format"):
                 document.export(ExportFormat=number)
 
-    def test_accepts_the_other_arguments_of_a_save_at_their_default_value_only(self):
-        """Dans Word, donner ces valeurs par défaut à `SaveAs2` ne change pas le document."""
+    def test_accepts_the_other_arguments_of_a_save_only_omitted_or_at_their_default_value(self):
+        """Dans Word, omettre ces arguments ou donner leur valeur par défaut revient au même."""
         document = self.session().open()
         defaults = {
             "LockComments": False,
@@ -1023,6 +1024,11 @@ class ApiTest(ServiceTest):
             for argument, value in values.items():
                 with self.subTest(argument), self.assertRefused("not-compared", argument):
                     save(**{argument: value})
+        for omitted in OMITTED:
+            for argument in exports | flags:
+                with self.subTest(argument, omitted=omitted):
+                    self.assertEqual(count_pages(document.export(**{argument: omitted})), 1)
+            self.assertEqual(count_pages(document.export(**dict.fromkeys(exports | flags, omitted))), 1)
 
     def test_refuses_a_malformed_request(self):
         session = self.session()
