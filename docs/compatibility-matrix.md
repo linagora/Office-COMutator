@@ -27,6 +27,8 @@ Ce que l'application cliente demande à Word, ce que Word répond et ce que fait
 
 Dernière colonne vide : l'appel ne change pas le document et ne concerne pas le proxy. L'adaptateur COM y répondra seul.
 
+Dans un Word démarré par COM, `Visible` vaut déjà `False` et `DisplayAlerts` déjà `0`.
+
 L'application ne donne que deux arguments à `ExportAsFixedFormat` : pywin32 ajoute les valeurs par défaut lues dans la bibliothèque de types.
 
 pywin32 trouve ces numéros dans la bibliothèque de types de Word, sans jamais appeler `GetIDsOfNames`. L'adaptateur devra donc décrire ses types, ou il faudra vérifier que pywin32 s'en passe.
@@ -60,9 +62,10 @@ Dans l'ordre de Word, qui sert aux appels par position :
 | Classeur, archive tronquée, ou DOCX dont une partie est absente, illisible ou en double, ou dont les styles contiennent une DTD | `0x80020009` | `0x800A16A0` | `0x800A1401` |
 | Contenu d'un modèle DOTX ou d'un document DOCM dans un fichier `.docx` | `0x80020009` | `0x800A141F` | `0x800A1401` |
 | Remplacement dans un document protégé contre les modifications | `0x80020009` | `0x800A11FD` | modèle refusé dès l'ouverture |
-| Dossier de sortie absent | `0x80020009` | `0x800A1420` | |
-| Fichier de sortie verrouillé | `0x80020009` | `0x800A14E9` | |
-| Export PDF vers un dossier absent ou un fichier verrouillé | `0x80020009` | `0x80004005` | |
+| DOCX enregistré dans un dossier absent | `0x80020009` | `0x800A1420` | |
+| DOCX enregistré sur un fichier verrouillé | `0x80020009` | `0x800A14E9` | |
+| PDF vers un dossier absent ou un fichier verrouillé, avec `SaveAs2` | `0x80020009` | `0x800A1066` | |
+| PDF vers un dossier absent ou un fichier verrouillé, avec `ExportAsFixedFormat` | `0x80020009` | `0x80004005` | |
 | Format inconnu de `SaveAs2` : 27 à 32767, sauf 28 et 101 | `0x80020009` | `0x800A1200` | même code |
 | Format 28 ou 101 de `SaveAs2` | `0x80020009` | `0x800A1066` | refusé |
 | Format de `SaveAs2` inférieur à -1 ou supérieur à 32767 | `0x80020009` | `0x800A239E` | refusé |
@@ -70,10 +73,13 @@ Dans l'ordre de Word, qui sert aux appels par position :
 | Valeur de remplacement de 256 caractères | `0x80020009` | `0x800A16DE` | même code |
 | `^` en fin de valeur ou suivi d'une espace | `0x80020009` | `0x800A15F8` | refusé |
 | Document déjà fermé | `0x80010108` | | même code |
+| `Find` gardé après la fermeture de son document | `0x80020009` | `0x800A16C1` | |
 | Word déjà quitté | `0x800706BA` | | même code |
 | Membre inconnu | `AttributeError` levée par pywin32 | | |
 
-Dernière colonne vide : l'erreur vient du poste, l'adaptateur COM la rendra seul.
+Dernière colonne vide : l'adaptateur COM rendra l'erreur seul.
+
+Une erreur `0x80020009` porte aussi la source « Microsoft Word » et un message, comme `String parameter too long.` pour une valeur trop longue. Celle du format d'export inconnu n'a ni l'un ni l'autre. Ces messages viennent d'un Word en anglais : l'adaptateur COM peut donner ceux du proxy à la place.
 
 Ne sont pas des erreurs : un fichier de sortie existant est écrasé, et un repère absent donne `False`. Un enregistrement en PDF par `SaveAs2` ne change pas le nom du document ouvert. Un modèle vide, de 0 octet, s'ouvre dans Word comme un document vide ; le proxy le refuse, avec `0x800A1401`.
 
@@ -154,13 +160,23 @@ Relevé en omettant un argument de `Find.Execute` à la fois, puis plusieurs ens
 | `ReplaceWith` | texte vide | l'occurrence est supprimée | comme Word |
 | `Replace` | `1`, ou `0` si `ReplaceWith` est omis aussi | seule la première occurrence est remplacée, ou aucune | refusé |
 
-**Un argument omis prend en fait la valeur de la propriété du même objet `Find`.** Le tableau donne donc les valeurs d'un objet neuf. `MatchCase=True` compte encore s'il a été réglé avant l'appel, ou donné à l'appel précédent. `Format` vaut `True` si l'application cliente a réglé une mise en forme à chercher.
+**Un argument omis prend en fait la valeur de la propriété du même objet `Find`.** Le tableau donne donc les valeurs d'un objet neuf. `MatchCase=True` compte encore s'il a été réglé avant l'appel, ou donné à l'appel précédent. `Format` vaut `True` si l'application cliente a réglé une mise en forme à chercher. Un même `Range` rend toujours le même `Find`, mais `Document.Content` rend un nouveau `Range`, donc un `Find` neuf, à chaque lecture.
 
-Le proxy traite chaque demande comme venant d'un objet neuf. L'adaptateur COM devra donc suivre ces propriétés et envoyer la valeur de celles qui ont changé.
+Le proxy traite chaque demande comme venant d'un objet neuf. L'adaptateur COM devra donc suivre ces propriétés et envoyer la valeur de celles qui ont changé :
+
+| Propriété de `Find` | Argument | Valeur d'un objet neuf |
+|---|---|---|
+| `Text` | `FindText` | vide |
+| `Replacement.Text` | `ReplaceWith` | vide |
+| `MatchCase`, `MatchWholeWord`, `MatchWildcards`, `MatchSoundsLike`, `MatchAllWordForms`, `Format` | du même nom | `False` |
+| `Forward` | `Forward` | `True` |
+| `Wrap` | `Wrap` | `0` |
+
+`Replace` n'a pas de propriété.
 
 ## Enregistrement
 
-`FileName` et `OutputFileName` ne sont pas envoyés au proxy, qui les refuse : ils peuvent contenir un nom de patient.
+`FileName` et `OutputFileName` ne sont pas envoyés au proxy, qui les refuse : ils peuvent contenir un nom de patient. L'adaptateur COM écrit le fichier sous le nom donné. Comme Word, il ajoute `.docx` ou `.pdf`, selon le format, seulement si le nom n'a pas d'extension : `nom` devient `nom.pdf`, mais `nom.prenom` et `nom.docx` restent tels quels, même pour un PDF.
 
 Word accepte les formats -1 à 26 dans `SaveAs2`, 17 (PDF) et 18 (XPS) dans `ExportAsFixedFormat`. Le proxy refuse ceux qu'il ne produit pas.
 
