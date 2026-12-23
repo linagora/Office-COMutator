@@ -1,27 +1,31 @@
 # Matrice de compatibilité
 
-Ce que l'application cliente demande à Word, et ce que Word répond. Relevé le 22 décembre 2026 avec Word 16.0.20625 et pywin32 312, par `scripts/phase1.sh`. **Rien n'est encore pris en charge par un adaptateur** : cette liste est son cahier des charges.
+Ce que l'application cliente demande à Word, ce que Word répond et ce que fait le proxy. Relevé les 22 et 23 décembre 2026 avec Word 16.0.20625 et pywin32 312. **L'adaptateur COM n'existe pas encore** : cette liste est son cahier des charges.
+
+« Refusé » veut dire que le proxy rend l'erreur `0x80004001` sans toucher au document. C'est le sort de toute demande dont le résultat n'est pas garanti identique à celui de Word.
 
 ## Appels de l'application cliente
 
 72 appels pour trois patients, soit 23 par patient, plus 3 pour l'application.
 
-| Appel | DISPID | Nature | Arguments transmis | Retour |
-|---|---|---|---|---|
-| `Application.Visible` | 23 | écriture | `False` | |
-| `Application.DisplayAlerts` | 94 | écriture | `0` | |
-| `Application.Documents` | 6 | lecture | | `Documents` |
-| `Documents.Open` | 19 | méthode | `FileName`, `ConfirmConversions=False`, `ReadOnly=True` (3 sur 16) | `Document` |
-| `Document.Content` | 41 | lecture | | `Range` |
-| `Range.Find` | 262 | lecture | | `Find` |
-| `Find.ClearFormatting` | 31 | méthode | | |
-| `Find.Replacement` | 25 | lecture | | `Replacement` |
-| `Replacement.ClearFormatting` | 20 | méthode | | |
-| `Find.Execute` | 444 | méthode | de `FindText` à `Replace` (11 sur 15) | booléen |
-| `Document.SaveAs2` | 568 | méthode | `FileName`, `FileFormat=12` (2 sur 17) | |
-| `Document.ExportAsFixedFormat` | 552 | méthode | `OutputFileName`, `ExportFormat=17`, puis 12 valeurs par défaut (14 sur 15) | |
-| `Document.Close` | 1105 | méthode | `SaveChanges=0` (1 sur 3) | |
-| `Application.Quit` | 1105 | méthode | `SaveChanges=0` (1 sur 3) | |
+| Appel | DISPID | Nature | Arguments transmis | Retour | Proxy |
+|---|---|---|---|---|---|
+| `Application.Visible` | 23 | écriture | `False` | | |
+| `Application.DisplayAlerts` | 94 | écriture | `0` | | |
+| `Application.Documents` | 6 | lecture | | `Documents` | |
+| `Documents.Open` | 19 | méthode | `FileName`, `ConfirmConversions=False`, `ReadOnly=True` (3 sur 16) | `Document` | ouvre le contenu du fichier |
+| `Document.Content` | 41 | lecture | | `Range` | |
+| `Range.Find` | 262 | lecture | | `Find` | |
+| `Find.ClearFormatting` | 31 | méthode | | | |
+| `Find.Replacement` | 25 | lecture | | `Replacement` | |
+| `Replacement.ClearFormatting` | 20 | méthode | | | |
+| `Find.Execute` | 444 | méthode | de `FindText` à `Replace` (11 sur 15) | booléen | remplace, avec ces 11 arguments seulement, voir plus bas |
+| `Document.SaveAs2` | 568 | méthode | `FileName`, `FileFormat=12` (2 sur 17) | | rend un DOCX, `FileFormat=12` seulement |
+| `Document.ExportAsFixedFormat` | 552 | méthode | `OutputFileName`, `ExportFormat=17`, puis 12 valeurs par défaut (14 sur 15) | | refusé pour l'instant |
+| `Document.Close` | 1105 | méthode | `SaveChanges=0` (1 sur 3) | | ferme, `SaveChanges=0` seulement |
+| `Application.Quit` | 1105 | méthode | `SaveChanges=0` (1 sur 3) | | ferme la session, `SaveChanges=0` seulement |
+
+Dernière colonne vide : l'appel ne change pas le document et ne concerne pas le proxy. L'adaptateur COM y répondra seul.
 
 L'application ne donne que deux arguments à `ExportAsFixedFormat` : pywin32 ajoute les valeurs par défaut lues dans la bibliothèque de types.
 
@@ -39,43 +43,80 @@ pywin32 trouve ces numéros dans la bibliothèque de types de Word, sans jamais 
 
 ## Erreurs
 
-| Situation | HRESULT | Code de Word (`scode`) |
-|---|---|---|
-| Modèle absent | `0x80020009` | `0x800A1436` |
-| Modèle corrompu | `0x80020009` | `0x800A1401` |
-| Dossier de sortie absent | `0x80020009` | `0x800A1420` |
-| Fichier de sortie verrouillé | `0x80020009` | `0x800A14E9` |
-| Export PDF vers un dossier absent ou un fichier verrouillé | `0x80020009` | `0x80004005` |
-| Format inconnu de `SaveAs2` | `0x80020009` | `0x800A1200` |
-| Format inconnu de `ExportAsFixedFormat` | `0x80020009` | `0x80070057` |
-| Valeur de remplacement de 256 caractères | `0x80020009` | `0x800A16DE` |
-| Document déjà fermé | `0x80010108` | |
-| Word déjà quitté | `0x800706BA` | |
-| Membre inconnu | `AttributeError` levée par pywin32 | |
+| Situation | HRESULT | Code de Word (`scode`) | Proxy |
+|---|---|---|---|
+| Modèle absent | `0x80020009` | `0x800A1436` | |
+| Modèle corrompu | `0x80020009` | `0x800A1401` | même code |
+| Dossier de sortie absent | `0x80020009` | `0x800A1420` | |
+| Fichier de sortie verrouillé | `0x80020009` | `0x800A14E9` | |
+| Export PDF vers un dossier absent ou un fichier verrouillé | `0x80020009` | `0x80004005` | |
+| Format inconnu de `SaveAs2` | `0x80020009` | `0x800A1200` | refusé |
+| Format inconnu de `ExportAsFixedFormat` | `0x80020009` | `0x80070057` | refusé |
+| Valeur de remplacement de 256 caractères | `0x80020009` | `0x800A16DE` | même code |
+| `^` en fin de valeur ou suivi d'une espace | `0x80020009` | `0x800A15F8` | refusé |
+| Document déjà fermé | `0x80010108` | | même code |
+| Word déjà quitté | `0x800706BA` | | même code |
+| Membre inconnu | `AttributeError` levée par pywin32 | | |
+
+Dernière colonne vide : l'erreur vient du poste, l'adaptateur COM la rendra seul.
 
 Ne sont pas des erreurs : un fichier de sortie existant est écrasé, et un repère absent donne `False`. Un enregistrement en PDF par `SaveAs2` ne change pas le nom du document ouvert.
 
-## Remplacement : Word et les deux moteurs
+## Remplacement
 
-ONLYOFFICE et Euro-Office se comportent de la même façon avec `SearchAndReplace`.
+Les tests comparent le résultat du proxy à celui de Word pour six valeurs à 47 emplacements : texte, style, retrait, alignement, mise en forme, révisions, liens, champs et contrôles de contenu ([relevé](../tests/word_layout.jsonl)). Ils font de même pour les caractères que Word trouve quand il en cherche un autre ([relevé](../tests/word_lookalikes.json)).
 
-| Cas | Word, `Document.Content.Find` | Moteurs | Prévu en phase 2 |
-|---|---|---|---|
-| Corps, tableau imbriqué, contrôle de contenu, insertion suivie, repère à cheval sur plusieurs mises en forme | remplacé | remplacé | |
-| Repère supprimé en suivi des modifications | remplacé, et la suppression disparaît | **remplacé, mais reste supprimé** | comme Word |
-| Repère coupé par une suppression suivie | laissé tel quel | laissé tel quel | |
-| En-tête, pied de page, note, zone de texte | **laissé tel quel** | **remplacé** | se limiter au corps |
-| Casse différente, avec `MatchCase` | laissé tel quel | laissé tel quel | |
-| Sans `MatchCase`, repère comme `{{Nom}}` | remplacé, valeur exacte | remplacé, valeur exacte | |
-| Sans `MatchCase`, mot ordinaire | remplacé, casse de la valeur adaptée (`NOM` devient `DUPONT`) | non mesuré | erreur explicite |
-| Valeur vide | repère supprimé | repère supprimé | |
-| `^p` ou retour chariot (`\r`) dans la valeur | nouveau paragraphe | **perdu sans erreur** | comme Word |
-| `^&` dans la valeur | texte trouvé | texte `^&` | comme Word |
-| `^^` dans la valeur | `^` | `^` | |
-| Apostrophe et guillemets droits | deviennent typographiques (`D’Angelo`) | conservés | garder la valeur exacte |
-| Tabulation, saut de ligne de Word (`\v`) | tabulation, saut de ligne | comme Word | |
-| `\n` dans la valeur | caractère brut, sans nouvelle ligne | comme Word | |
-| Plus de 255 caractères | erreur | accepté | même erreur que Word |
+### Selon l'emplacement du repère
+
+| Emplacement | Word, `Document.Content.Find` | Proxy |
+|---|---|---|
+| Corps, tableau imbriqué, repère à cheval sur plusieurs mises en forme ou sur un signet | remplacé, avec la mise en forme du premier caractère | comme Word |
+| Lien | remplacé, et tous les paragraphes de la valeur restent dans le lien | comme Word ; refusé dans un contrôle de contenu placé dans le lien et, avec Euro-Office, si le lien contient un signet |
+| Champ | remplacé, et tous les paragraphes de la valeur restent dans le champ | comme Word, sauf plusieurs paragraphes dans un champ simple (`w:fldSimple`) : refusé |
+| Contrôle de contenu dans un paragraphe | remplacé ; une valeur vide laisse cinq espaces ; après le premier paragraphe, la suite de la valeur sort du contrôle | comme Word, sauf ces deux sortes de valeurs : refusé |
+| Contrôle de contenu autour d'un paragraphe ou plus | remplacé ; une valeur vide laisse cinq espaces | comme Word, sauf valeur vide : refusé |
+| Texte d'attente d'un contrôle de contenu | remplacé | refusé |
+| Liste déroulante, contrôle verrouillé | `True`, mais texte inchangé | refusé |
+| Insertion suivie | remplacé, et la valeur sort de la révision | comme Word, sauf repère surligné : refusé |
+| Suppression suivie | remplacé, et la valeur n'est plus supprimée | comme Word |
+| Repère coupé par une suppression suivie ou par un champ, code d'un champ | `False`, laissé tel quel | comme Word |
+| En-tête, pied de page, note, zone de texte | `False`, laissé tel quel | comme Word |
+| Formule | `False`, laissé tel quel | comme Word, sauf si le repère se trouve aussi ailleurs dans le corps : refusé |
+| Texte masqué, bord d'un lien ou d'un contrôle de contenu | `False`, laissé tel quel | refusé |
+
+### Selon la valeur
+
+| Valeur | Word | Proxy |
+|---|---|---|
+| Vide | repère supprimé | comme Word |
+| `^p` ou retour chariot (`\r`) | nouveau paragraphe, de même style, retrait et alignement | comme Word |
+| `^&` | texte trouvé, dont chaque caractère garde sa mise en forme et ses révisions | comme Word si le repère est d'un seul morceau, sans révision, espace, apostrophe ni trait d'union, et si la casse est respectée ; sinon refusé |
+| `^^` | `^` | comme Word |
+| `^t`, `^l`, `^s`, `^x`, `^13`, `^0233` | tabulation, saut de ligne, espace insécable, U+200C, nouveau paragraphe, `é` | refusé, comme tout autre code |
+| Apostrophe et guillemets droits | deviennent typographiques (`D’Angelo`) | **conservés** : la valeur reste exacte |
+| Tabulation, saut de ligne de Word (`\v`) | tabulation, saut de ligne | comme Word |
+| `\n` | caractère brut, sans nouvelle ligne | comme Word |
+| Plus de 255 caractères | erreur | comme Word |
+
+Word mesure la valeur avant de l'interpréter : `^p` compte pour deux caractères. Il la mesure en UTF-16 : un emoji compte aussi pour deux.
+
+### Selon le texte cherché
+
+| Texte cherché | Word | Proxy |
+|---|---|---|
+| Avec `MatchCase` | casse respectée | comme Word |
+| Sans `MatchCase`, texte qui commence par un symbole, comme `{{Nom}}` | toutes les casses, valeur exacte | comme Word |
+| Sans `MatchCase`, mot ordinaire | toutes les casses, et la valeur s'adapte (`NOM` devient `DUPONT`) | refusé |
+| Espace | trouve aussi l'espace insécable et U+2005 | comme Word |
+| Apostrophe droite | trouve aussi `‘` et `’` | comme Word |
+| `Ş`, `ş`, `Ţ`, `ţ`, avec une cédille | trouvent aussi `Ș`, `ș`, `Ț`, `ț`, avec une virgule | comme Word |
+| Trait d'union | trouve aussi le trait d'union insécable de Word (`w:noBreakHyphen`), mais pas U+2011 | comme Word |
+| Guillemet droit | trouve `«` et `»`, et parfois `“`, `”` et `„` | refusé |
+| Texte séparé dans le document par un caractère invisible | trouvé ou non, selon le caractère | refusé ; de même quand un tel caractère, ou un accent séparé de sa lettre, touche le repère |
+| Plus de 255 caractères | accepté | refusé |
+| Code `^`, tabulation, saut de ligne, trait d'union insécable U+2011, autre alphabet que le latin | non comparé | refusé |
+
+Une espace, une apostrophe et un trait d'union trouvent les mêmes caractères au bord du texte cherché qu'au milieu.
 
 ## Piège de pywin32
 

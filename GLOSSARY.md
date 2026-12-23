@@ -44,6 +44,9 @@ _Éviter_ : template, gabarit
 Un texte à remplacer dans un modèle, comme `{{nom}}`.
 _Éviter_ : champ, balise, placeholder
 
+**Emplacement** :
+L'endroit d'un modèle où se trouve un repère : corps, lien, champ, note… Ce que Word fait d'une valeur en dépend.
+
 **Champ** :
 Un élément que Word calcule lui-même : date, numéro de page, publipostage. Ce n'est jamais un repère.
 

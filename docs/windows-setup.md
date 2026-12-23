@@ -39,7 +39,11 @@ Le script refuse de démarrer si Word est ouvert : pywin32 se rattache à une in
 |---|---|
 | `serie-1/`, `serie-2/` | Deux générations des trois documents, en DOCX et en PDF ; les DOCX sont comparés entre eux |
 | `serie-tracee/`, `appels-com.jsonl` | Troisième génération et journal des appels COM, sans chemin ni valeur |
-| `comportements.jsonl`, `limites.docx` | Réponses de Word aux erreurs et aux cas particuliers |
+| `comportements.jsonl`, `limites.docx`, `suivi.docx` | Réponses de Word aux erreurs et aux cas particuliers |
+| `emplacements-N.docx`, `emplacements.jsonl` | Une valeur par document, à chaque emplacement possible d'un repère |
+| `ressemblances.json` | Caractères que Word trouve quand il en cherche un autre |
+
+Le script en tire deux fichiers suivis par Git, auxquels les tests comparent le service : `tests/word_layout.jsonl` et `tests/word_lookalikes.json`. S'ils changent, la réponse de Word a changé : relire la différence avant de la verser.
 
 ## Retour arrière
 

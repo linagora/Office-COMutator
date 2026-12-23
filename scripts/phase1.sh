@@ -13,4 +13,7 @@ for serie in serie-1 serie-2 serie-tracee; do
   python3 -B tests/check_documents.py "artifacts/reference/$serie" --pdf
 done
 python3 -B tests/check_same.py artifacts/reference/serie-1 artifacts/reference/serie-2
+# Référence versionnée, à laquelle les tests du service comparent les deux moteurs.
+python3 -B tests/word_layout.py artifacts/reference
+cp artifacts/reference/ressemblances.json tests/word_lookalikes.json
 shasum -a 256 client/generate.py

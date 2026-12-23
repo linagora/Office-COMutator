@@ -2,6 +2,7 @@
 
 import contextlib
 import csv
+import html
 import http.client
 import io
 import json
@@ -19,11 +20,31 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import check_documents
-from docx_text import texts
+from docx_text import W, paragraph_text, parse, texts
+from word_layout import LAYOUT, VALUES, describe
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
 TEMPLATE = (FIXTURES / "template.docx").read_bytes()
 HARD_CASES = (FIXTURES / "template-limites.docx").read_bytes()
+PLACES = (FIXTURES / "template-emplacements.docx").read_bytes()
+LOOKALIKES = Path(__file__).with_name("word_lookalikes.json")
+
+# Valeurs refusées à certains emplacements, faute d'obtenir le même document que Word.
+SEVERAL_PARAGRAPHS = {"un^pdeux", "^p", "un^p^pdeux"}
+REFUSED_VALUES = {
+    place: values
+    for places, values in {
+        "bord_de_lien, bord_de_controle, controle_verrouille, texte_masque": {*VALUES},
+        "liste_deroulante, texte_d_attente, insertion_surlignee": {*VALUES},
+        "controle, controle_partiel, controles_imbriques, texte_brut, date, liste_modifiable": SEVERAL_PARAGRAPHS
+        | {""},
+        "controle_bloc": {""},
+        "champ_simple": SEVERAL_PARAGRAPHS | {"a^&b"},
+        "mises_en_forme, correcteur, signet, insertion, suppression, insertion_partielle": {"a^&b"},
+        "l'apostrophe, une espace, trait-d-union": {"a^&b"},
+    }.items()
+    for place in places.split(", ")
+}
 # Nom que le moteur choisi inscrit dans les propriétés de chaque document.
 PRODUCER = {"onlyoffice": b">ONLYOFFICE/", "euro-office": b">Euro Office/"}[os.environ["COMUTATOR_ENGINE"]]
 TOKEN = os.environ["COMUTATOR_TOKEN"]
@@ -35,6 +56,7 @@ ERRORS = {
     "unknown-session": (404, "0x800706BA"),
     "unknown-document": (404, "0x80010108"),
     "corrupted-template": (422, "0x800A1401"),
+    "value-too-long": (422, "0x800A16DE"),
     "not-compared": (501, "0x80004001"),
     "engine-failure": (502, "0x80004005"),
 }
@@ -145,6 +167,13 @@ def workbook():
     return output.getvalue()
 
 
+def with_title(*texts):
+    """Met d'autres textes, un par paragraphe, à la place du titre de template.docx."""
+    title = "Compte rendu de consultation"
+    xml = html.escape(title.join(texts), quote=False).replace(title, "</w:t></w:r></w:p><w:p><w:r><w:t>")
+    return damaged(TEMPLATE, "word/document.xml", lambda part: part.replace(title.encode(), xml.encode()))
+
+
 class Session:
     """Une session, telle que l'ouvrira l'adaptateur COM."""
 
@@ -187,6 +216,11 @@ class Document:
     def text(self):
         """Texte du document enregistré, un paragraphe par ligne, en-têtes, pieds et notes compris."""
         return "\n".join(line for lines in texts(io.BytesIO(self.save())).values() for line in lines)
+
+    def body(self):
+        """Corps du document enregistré, avec « \\r » entre deux paragraphes, même vides, comme `Content.Text`."""
+        body = parse(io.BytesIO(self.save()))["word/document.xml"]
+        return "\r".join(map(paragraph_text, body.iter(W + "p")))
 
     def close(self, **arguments):
         return call("POST", f"{self.path}/close", {"SaveChanges": 0, **arguments})
@@ -258,6 +292,115 @@ class ApiTest(unittest.TestCase):
                 document = self.session().open()
                 self.assertEqual(document.replace("{{nom}}", value)["count"], 3)
                 self.assertEqual(document.text().count(value), 3)
+                self.assertEqual(document.replace("{{telephone}}", "06")["count"], 3)
+
+    def test_fills_every_place_like_word(self):
+        """Contenu relevé dans Word pour chaque valeur à chaque emplacement : tests/word_layout.jsonl."""
+        session, untouched = self.session(), describe(io.BytesIO(PLACES))
+        references = [json.loads(line) for line in LAYOUT.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(len(references), len(VALUES) * len(untouched))
+        for value in VALUES:
+            document, expected = session.open(PLACES), {}
+            for reference in references:
+                if reference["value"] != value:
+                    continue
+                place = reference["place"]
+                with self.subTest(place, value=value):
+                    if value in REFUSED_VALUES.get(place, ()):
+                        expected[place] = untouched[place]
+                        with self.assertRefused("not-compared"):
+                            document.replace("{{%s}}" % place, value)
+                    else:
+                        expected[place] = reference["content"]
+                        self.assertEqual(document.replace("{{%s}}" % place, value)["found"], reference["found"])
+            for place, content in describe(io.BytesIO(document.save())).items():
+                with self.subTest(place, value=value):
+                    self.assertEqual(content, expected[place])
+            document.close()
+
+    def test_gives_back_what_it_does_not_replace(self):
+        document = self.session().open(PLACES)
+        self.assertEqual(describe(io.BytesIO(document.save())), describe(io.BytesIO(PLACES)))
+
+    def test_fills_a_paragraph_whose_link_contains_a_bookmark(self):
+        """D'un tel lien, le moteur donne le texte, mais rien à la place du signet."""
+        bookmark = '<w:bookmarkStart w:id="7" w:name="a"/><w:r><w:t>lien</w:t></w:r><w:bookmarkEnd w:id="7"/>'
+        paragraph = f'<w:p><w:r><w:t>{{{{nom}}}}</w:t></w:r><w:hyperlink w:anchor="a">{bookmark}</w:hyperlink></w:p>'
+        end = b"<w:sectPr"
+        template = damaged(TEMPLATE, "word/document.xml", lambda part: part.replace(end, paragraph.encode() + end))
+        document = self.session().open(template)
+        self.assertEqual(document.replace("{{nom}}", "Dupont")["count"], 4)
+        self.assertTrue(document.body().endswith("Dupontlien"))
+
+    def test_reads_the_codes_of_a_value_like_word(self):
+        """Textes relevés dans Word : docs/compatibility-matrix.md."""
+        texts = {
+            "^pb": "\rb",
+            "a^p": "a\r",
+            "a\rb": "a\rb",
+            "a\r\nb": "a\r\nb",
+            "a^^b": "a^b",
+            "a\nb": "a\nb",
+            "a\tb": "a\tb",
+            "a\vb": "a\vb",
+        }
+        document = self.session().open(with_title(*(f"<{{{{{number}}}}}>" for number in range(len(texts)))))
+        for number, value in enumerate(texts):
+            self.assertEqual(document.replace(f"{{{{{number}}}}}", value)["count"], 1)
+        self.assertEqual(document.body().partition("\rClinique")[0], "\r".join(f"<{text}>" for text in texts.values()))
+
+    def test_ignores_the_case_of_a_placeholder_like_word(self):
+        document = self.session().open(with_title("{{Nom}} {{nom}} {{NOM}} {{Nom}}"))
+        self.assertEqual(document.replace("{{nOM}}", "d'Hondt Éa", MatchCase=False)["count"], 7)
+        self.assertEqual(document.body().partition("\r")[0], "d'Hondt Éa d'Hondt Éa d'Hondt Éa d'Hondt Éa")
+
+    def test_finds_the_same_characters_as_word(self):
+        """Autres caractères que Word trouve quand il en cherche un : tests/word_lookalikes.json."""
+        session = self.session()
+        for match_case, lookalikes in zip((True, False), json.loads(LOOKALIKES.read_text(encoding="utf-8")).values()):
+            # Le proxy refuse les guillemets droits dans les deux cas, et ces deux lettres quand la casse est ignorée.
+            found = {searched: found for searched, found in lookalikes.items() if searched not in '"İſ'}
+            paragraphs = ["".join(found[one][number % len(found[one])] for one in found) for number in range(3)]
+            document = session.open(with_title(*(f"{{{paragraph}}}" for paragraph in paragraphs)))
+            with self.subTest(match_case=match_case):
+                self.assertEqual(document.replace(f"{{{''.join(found)}}}", "", MatchCase=match_case)["count"], 3)
+
+    def test_tells_similar_characters_apart_like_word(self):
+        document = self.session().open(
+            with_title("{l’âge-été usuel}", "{l´âge-été usuel}", "{l'âge–été usuel}", "{l'âge-ete usuel}")
+        )
+        self.assertEqual(document.replace("{l'âge-été usuel}", "Dupont")["count"], 1)
+        self.assertEqual(document.replace("{l’âge–été usuel}", "Dupont")["count"], 0)
+
+    def test_refuses_a_placeholder_with_an_invisible_character(self):
+        """Word remplace certains de ces repères, mais pas tous."""
+        session = self.session()
+        for text in (
+            "{{n\u200bom}}",
+            "{{no\ufeffm}}",
+            "{{no\u200em}}",
+            "\u200b{{nom}}",
+            "{{nom}}\u200d",
+            "{{nom}}\u0301",
+        ):
+            with self.subTest(ascii(text)):
+                document = session.open(with_title(text))
+                with self.assertRefused("not-compared", "invisible"):
+                    document.replace("{{nom}}", "Dupont")
+                self.assertEqual(document.replace("{{prenom}}", "Marie")["count"], 3)
+
+    def test_refuses_a_value_of_more_than_255_characters_like_word(self):
+        """Word mesure la valeur avant de l'interpréter, et compte un emoji pour deux caractères."""
+        document = self.session().open()
+        for placeholder, text, longest in (
+            ("{{nom}}", "x", 255),
+            ("{{prenom}}", "\U0001f600", 127),
+            ("{{telephone}}", "^p", 127),
+        ):
+            with self.subTest(text):
+                with self.assertRefused("value-too-long"):
+                    document.replace(placeholder, text * (longest + 1))
+                self.assertEqual(document.replace(placeholder, text * longest)["count"], 3)
 
     def test_keeps_filling_the_document_after_saving_it(self):
         document = self.session().open()
@@ -294,6 +437,13 @@ class ApiTest(unittest.TestCase):
             document.replace("{{nom}}", f"{number} {{{{nom}}}}")
             self.assertLess(time.monotonic() - started, 0.2)
         self.assertIn("{{prenom}} 0 1 2 3 4 5 6 7 8 9 {{nom}}", document.text())
+
+    def test_a_value_of_many_paragraphs_does_not_slow_the_document_down(self):
+        document = self.session().open()
+        started = time.monotonic()
+        self.assertEqual(document.replace("{{nom}}", "\r" * 255)["count"], 3)
+        self.assertEqual(document.replace("{{prenom}}", "Marie")["count"], 3)
+        self.assertLess(time.monotonic() - started, 3)
 
     def test_refuses_a_damaged_template_instead_of_losing_text(self):
         """Les deux moteurs ouvrent sans erreur la plupart de ces modèles, avec un document vide ou incomplet."""
@@ -377,7 +527,7 @@ class ApiTest(unittest.TestCase):
         document = session.open()
         before = document.text()
         for argument, value in (
-            ("MatchCase", False),
+            ("MatchCase", None),
             ("MatchWholeWord", True),
             ("MatchWildcards", True),
             ("MatchSoundsLike", True),
@@ -392,15 +542,31 @@ class ApiTest(unittest.TestCase):
             ("FindText", "^p"),
             ("FindText", "deux\tmots"),
             ("FindText", "deux\vlignes"),
+            ("FindText", '"nom"'),
+            ("FindText", "nom\u2011usuel"),
+            ("FindText", "اسم"),
+            ("FindText", "x" * 256),
             ("FindText", None),
-            ("ReplaceWith", "^p"),
-            ("ReplaceWith", "deux\rparagraphes"),
             ("ReplaceWith", "caractère interdit \x01"),
-            ("ReplaceWith", "x" * 256),
             ("ReplaceWith", 12),
+            *(
+                ("ReplaceWith", code)
+                for code in ("^", "a^", "^t", "^l", "^s", "^x", "^c", "^13", "^0233", "^P", "^ b", "^\r", "^^^")
+            ),
         ):
             with self.subTest(argument, value=value), self.assertRefused("not-compared", argument):
                 document.replace(**{"find": "{{nom}}", "value": "Dupont", argument: value})
+        for find in ("nom", "É", " {{nom}}", "{{µ}}", "{{İ}}", "{{ſ}}"):
+            with self.subTest("casse ignorée", find=find), self.assertRefused("not-compared", "MatchCase"):
+                document.replace(find, "Dupont", MatchCase=False)
+        for find, match_case in (
+            ("{{nom}}", False),
+            ("{{1}}", False),
+            ("{{nom usuel}}", True),
+            ("{{nom-usuel}}", True),
+        ):
+            with self.subTest("^&", find=find), self.assertRefused("not-compared", "ReplaceWith"):
+                document.replace(find, "^&", MatchCase=match_case)
         for argument, value, operation in (
             ("FileFormat", 17, document.save),
             ("method", "ExportAsFixedFormat", document.save),

@@ -15,46 +15,196 @@
     return bytes && Array.from(bytes, (byte) => String.fromCharCode(byte)).join("");
   };
 
+  /* D'un lien, le moteur ne donne que les morceaux de texte : rien pour un signet ou un contrôle de contenu. */
+  const elements = (parent) => Array.from({length: parent.GetElementsCount()}, (_, i) => parent.GetElement(i))
+    .filter(Boolean);
+
   /* Paragraphes du corps, tableaux et contrôles de contenu compris, sans les zones de texte ni les notes. */
-  function* paragraphs(content) {
-    for (let i = 0; i < content.GetElementsCount(); i++) {
-      const element = content.GetElement(i);
+  function* bodyParagraphs(content) {
+    for (const element of elements(content)) {
       const type = element.GetClassType();
       if (type === "paragraph") {
         yield element.GetInternalId();
       } else if (type === "blockLvlSdt") {
-        yield* paragraphs(element.GetContent());
+        yield* bodyParagraphs(element.GetContent());
       } else if (type === "table") {
         for (let r = 0; r < element.GetRowsCount(); r++) {
           const row = element.GetRow(r);
           for (let c = 0; c < row.GetCellsCount(); c++) {
-            yield* paragraphs(row.GetCell(c).GetContent());
+            yield* bodyParagraphs(row.GetCell(c).GetContent());
           }
         }
       }
     }
   }
 
-  /* EnterText altère les apostrophes et les espaces : il ne saisit qu'un marqueur, remplacé ensuite par
-     la valeur exacte. */
-  const replace = (find, value, marker) => {
-    const body = new Set(paragraphs(doc));
-    const found = doc.Search(literal(find), true).filter((range) => {
+  /* Texte du corps, avec les mêmes caractères de fin de paragraphe, de cellule et de ligne que dans Word. */
+  const bodyText = () => doc.GetText({
+    Numbering: false, Math: false, ParaSeparator: "\r", TableCellSeparator: "\u0007", TableRowSeparator: "\u0007",
+    NewLineSeparator: "\v", TabSymbol: "\t"
+  });
+
+  /* Le GetText d'Euro-Office coupe à 16 bits le code d'un caractère qui en a plus, comme un emoji. */
+  const sixteenBits = (text) => text
+    .replace(/[\u{10000}-\u{10ffff}]/gu, (one) => String.fromCharCode(one.codePointAt(0)));
+
+  /* Texte d'un élément de paragraphe, avec « \n » aux deux bords d'un lien ou d'un contrôle de contenu. */
+  const textOf = (element) => {
+    switch (element.GetClassType()) {
+      case "run":
+        return element.GetText();
+      case "hyperlink":
+      case "inlineLvlSdt":
+        return `\n${elements(element).map(textOf).join("")}\n`;
+      case "unsupported": /* Un signet, ou un champ simple. */
+        return "";
+      default:
+        return element.GetText ? `\n${element.GetText()}\n` : "\n";
+    }
+  };
+
+  /* Contrôles de contenu en ligne qui contiennent un repère, y compris l'un dans l'autre. */
+  const controlsAround = (parent, count) => elements(parent)
+    .filter((element) => /Sdt|Form/.test(element.GetClassType()) && count(textOf(element)))
+    .flatMap((control) => [control, ...(control.GetElementsCount ? controlsAround(control, count) : [])]);
+
+  /* Une liste et une date n'ont pas de ToJSON. IsEditable distingue la liste où l'on peut aussi écrire. */
+  const isFilledFromList = (control) => {
+    if (!control.ToJSON) {
+      return control.IsEditable && !control.IsEditable();
+    }
+    const {dropDownList, showingPlcHdr} = JSON.parse(control.ToJSON()).sdtPr;
+    return dropDownList || showingPlcHdr;
+  };
+
+  /* Morceaux de texte d'une même mise en forme, y compris dans un lien ou un contrôle de contenu. */
+  const runsOf = (piece) => piece.type === "run" ? [piece] : (piece.content || []).flatMap(runsOf);
+
+  /* Dit si une partie du repère a été insérée ou supprimée en suivi des modifications. */
+  const isRevised = (runs) => runs.some((run) => run.reviewType !== "common");
+
+  /* Dit pourquoi Word donnerait un autre document que le moteur, ou rien si les deux font de même. */
+  const obstacle = (found, count, paragraphs, reusesText) => {
+    const several = paragraphs.length > 1;
+    const empty = !several && !paragraphs[0];
+    const places = new Map();
+    let readable = 0;
+    for (const range of found) {
+      const paragraph = range.GetParagraph(0);
+      places.set(paragraph.GetInternalId(), paragraph);
+      if (JSON.parse(range.GetTextPr().ToJSON()).vanish !== false) {
+        return "un repère est masqué";
+      }
+      const runs = runsOf(JSON.parse(range.ToJSON()));
+      if (!runs.length) {
+        /* Champ simple, dont le moteur ne donne pas le contenu. */
+        readable++;
+        if (several) {
+          return "un repère est dans un champ, et la valeur compte plusieurs paragraphes";
+        }
+      }
+      if (reusesText && (runs.length !== 1 || isRevised(runs))) {
+        return "la valeur reprend un repère qui a plusieurs mises en forme, ou qui porte une révision";
+      }
+      if (isRevised(runs) && runs[0].rPr.highlight) {
+        return "un repère surligné porte une révision";
+      }
+    }
+    for (const paragraph of places.values()) {
+      readable += count(elements(paragraph).map(textOf).join(""));
+      const inline = controlsAround(paragraph, count);
+      const block = paragraph.GetParentContentControl();
+      if ([...inline, ...(block ? [block] : [])].some(isFilledFromList)) {
+        return "un repère est le choix d'une liste déroulante, ou le texte d'attente d'un contrôle de contenu";
+      }
+      if (inline.length && (several || empty) || block && empty) {
+        return "un repère est dans un contrôle de contenu, et la valeur est vide ou compte plusieurs paragraphes";
+      }
+    }
+    return readable === found.length ? null : "un repère chevauche le bord d'un lien ou d'un contrôle de contenu";
+  };
+
+  /* Remplace, dans le corps, chaque texte dont les caractères sont, position par position, parmi ceux de `find`.
+     Renvoie le nombre d'occurrences, ou la raison de n'avoir rien remplacé. */
+  const replace = (find, paragraphs, reusesText, marker) => {
+    const escaped = (character) => character.replace(/[\\^$.*+?()[\]{}|\/]/, "\\$&");
+    const positions = find.map((characters) => `(?:${Array.from(characters, escaped).join("|")})`);
+    const pattern = new RegExp(positions.join(""), "g");
+    const before = bodyText();
+    const matches = before.match(pattern) || [];
+    /* Word passe par-dessus certains caractères sans largeur, mais pas tous. Euro-Office ne connaît pas \p{…}. */
+    const zeroWidth = "[\u00ad\u0300-\u036f\u061c\u180b-\u180e\u1ab0-\u1aff\u1dc0-\u1dff\u200b-\u200f\u202a-\u202e"
+      + "\u2060-\u206f\u20d0-\u20ff\ufe00-\ufe0f\ufe20-\ufe2f\ufeff]*";
+    const around = new RegExp(zeroWidth + positions.join(zeroWidth) + zeroWidth, "g");
+    if ((before.match(around) || []).join() !== matches.join()) {
+      return "un repère contient ou touche un caractère invisible, ou un accent séparé de sa lettre";
+    }
+    /* Search trouve U+2005 quand il cherche une espace, et seulement ainsi. */
+    const variants = [...new Set(matches.map((text) => text.replace(/\u2005/g, " ")))];
+    const body = new Set(bodyParagraphs(doc));
+    const search = (text) => doc.Search(literal(text), true).filter((range) => {
       const paragraph = range.GetParagraph(0);
       return paragraph && body.has(paragraph.GetInternalId());
     });
-    for (const range of found.reverse()) {
-      if (value === "") {
-        range.Delete();
-      } else {
-        range.Select();
-        doc.EnterText(marker);
+    let found;
+    try {
+      found = variants.flatMap(search);
+    } catch (error) { /* Euro-Office ne sait pas chercher un texte présent à ces endroits. */
+      return "le même texte se trouve dans une formule, ou dans un lien qui contient un signet";
+    }
+    if (found.length !== matches.length) {
+      return "un repère se trouve dans une formule ou dans un contrôle de contenu verrouillé";
+    }
+    const reason = obstacle(found, (text) => (text.match(pattern) || []).length, paragraphs, reusesText);
+    if (reason) {
+      return reason;
+    }
+
+    /* EnterText altère les apostrophes, les espaces et la mise en forme. Seul SearchAndReplace écrit donc la valeur,
+       à la place des repères du corps, qu'un marqueur distingue de ceux des en-têtes, des pieds et des notes. */
+    const end = marker + "E";
+    /* Un marqueur par paragraphe de la valeur, le même pour deux paragraphes égaux. */
+    const marks = paragraphs.map((text) => `${marker}${paragraphs.indexOf(text)}P`);
+    const draft = marks.join("");
+    const swap = (searched, value) => {
+      doc.SearchAndReplace({searchString: literal(searched), replaceString: literal(value), matchCase: true});
+    };
+    for (const variant of variants) {
+      /* Un ajout décale les occurrences suivantes : d'où une recherche par variante, et de la fin vers le début. */
+      for (const range of search(variant).reverse()) {
+        if (isRevised(runsOf(JSON.parse(range.ToJSON())))) {
+          /* Word sort la valeur de l'insertion ou de la suppression suivie, comme le fait la saisie. */
+          range.Select();
+          doc.EnterText(end);
+        } else {
+          range.AddText(end, "after");
+        }
+      }
+      swap(variant + end, draft);
+    }
+    swap(end, draft);
+    if (marks.length > 1) {
+      /* InsertParagraphBreak agit comme la touche Entrée : au bout d'un titre, le paragraphe suivant perdrait
+         son style. Il y a donc toujours un marqueur de chaque côté du curseur. Une seule plage par occurrence,
+         car chaque plage créée ralentit toutes les modifications qui suivent. */
+      for (const range of doc.Search(draft, true).reverse()) {
+        /* GetStartPos compte depuis le début du document, et MoveCursorToPos depuis celui du paragraphe. */
+        let position = range.GetEndPos() - range.GetParagraph(0).GetRange().GetStartPos();
+        for (const mark of marks.slice(1).reverse()) {
+          position -= mark.length;
+          range.MoveCursorToPos(position);
+          doc.InsertParagraphBreak();
+        }
       }
     }
-    if (found.length > 0 && value !== "") {
-      doc.SearchAndReplace({searchString: marker, replaceString: literal(value), matchCase: true});
+    for (const mark of new Set(marks)) {
+      swap(mark, paragraphs[marks.indexOf(mark)]);
     }
-    return found.length;
+    const expected = before.replace(pattern, () => paragraphs.join("\r"));
+    if (sixteenBits(bodyText()) !== sixteenBits(expected) || doc.Search(marker, true).length) {
+      throw new Error("Le moteur a écrit un autre texte que la valeur demandée.");
+    }
+    return matches.length;
   };
 
   const save = (path) => builderJS.SaveFile("docx", path);
