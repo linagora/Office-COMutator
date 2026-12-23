@@ -22,7 +22,7 @@ from pathlib import Path
 import check_documents
 from damaged_docx import damaged, damaged_templates
 from docx_text import W, paragraph_text, parse, texts
-from unsupported_docx import unsupported_templates, with_body, with_settings
+from unsupported_docx import control, field, simple_field, unsupported_templates, with_body, with_settings
 from word_layout import LAYOUT, VALUES, describe
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
@@ -449,15 +449,34 @@ class ApiTest(unittest.TestCase):
         self.assertNothingSensitiveInLogs()
 
     def test_refuses_a_template_that_the_engine_would_change(self):
-        """Word ouvre ces modèles. Seuls les deux derniers ne lui ont pas été soumis."""
+        """Word ouvre ces modèles. Seuls les trois derniers ne lui ont pas été soumis."""
         session = self.session()
+        rich_text = '<w15:dataBinding xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml"/>'
         for content, template in {
             **unsupported_templates(TEMPLATE),
             "un document importé": with_body(TEMPLATE, "<w:altChunk/>"),
             "un sous-document": with_body(TEMPLATE, "<w:subDoc/>"),
+            "un contrôle de contenu lié": with_body(TEMPLATE, control("<w:p/>", rich_text)),
         }.items():
             with self.subTest(content), self.assertRefused("not-compared", content):
                 session.open(template)
+
+    def test_refuses_only_the_fields_that_word_updates_when_opening_the_template(self):
+        """Relevé dans Word. Les moteurs garderaient l'ancien résultat."""
+        session = self.session()
+        for content in (
+            field(" DA", 'TE \\@ "d MMMM yyyy" '),
+            field('time\\@ "HH:mm"'),
+            simple_field("SAVEDATE \\* MERGEFORMAT"),
+            field(" IF ", field("DATE"), ' = "" "" "" '),
+            field(" AUTHOR ", attributes=' w:dirty="true"'),
+            simple_field("AUTHOR", ' w:dirty="1"'),
+        ):
+            with self.subTest(content), self.assertRefused("not-compared", "un champ que Word met à jour"):
+                session.open(with_body(TEMPLATE, f"<w:p>{content}</w:p>"))
+        accepted = field(" CREATEDATE ") + simple_field("MERGEFIELD DATE", ' w:dirty="0"')
+        template = with_settings(with_body(TEMPLATE, f"<w:p>{accepted}</w:p>"), '<w:updateFields w:val="false"/>')
+        self.assertEqual(session.open(template).replace("{{nom}}", "Dupont")["count"], 5)
 
     def test_refuses_a_protected_template_unless_its_protection_is_off(self):
         """Le moteur traduit la protection « trackedChanges », même inactive, par un suivi des modifications."""
