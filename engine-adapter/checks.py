@@ -216,6 +216,11 @@ def targets(parts, name):
     folder, file = os.path.split(name)
     found = {}
     for _, relation in parts.get(os.path.join(folder, "_rels", file + ".rels"), [])[1:]:
-        target = os.path.normpath(os.path.join("/", folder, relation["Target"])).lstrip("/")
+        target = full_name(folder, relation["Target"])
         found[relation["Id"]] = found[relation["Type"].rpartition("/")[2]] = target
     return found
+
+
+def full_name(*path):
+    """Renvoie le nom d'une partie dans l'archive, sans barre au début, ni « . », ni « .. »."""
+    return os.path.normpath(os.path.join("/", *path)).lstrip("/")
