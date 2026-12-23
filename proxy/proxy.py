@@ -143,6 +143,13 @@ def log(**entry):
     logging.info(json.dumps({"time": now, **{name: value for name, value in entry.items() if value is not None}}))
 
 
+def log_unexpected_error():
+    """Note le type et l'endroit d'une erreur imprévue, sans son message, qui peut citer une demande."""
+    error = sys.exception()
+    frames = traceback.extract_tb(error.__traceback__)
+    log(error=type(error).__name__, at=[f"{frame.filename}:{frame.lineno}" for frame in frames])
+
+
 class Refusal(Exception):
     """Une demande refusée, avec l'une des erreurs ci-dessus, et les polices qui manquent si elles en sont la cause."""
 
@@ -375,6 +382,12 @@ class Handler(BaseHTTPRequestHandler):
         # Docker demande sans cesse l'état du service : seuls les échecs sont notés.
         if (self.entry["operation"], result) != ("health", "ok"):
             log(**self.entry, result=result, seconds=round(time.monotonic() - started, 3))
+        self.send_answer(status, answer)
+
+    do_GET = do_PUT = do_POST = respond
+
+    def send_answer(self, status, answer):
+        """Envoie la réponse : un document, ou un objet JSON."""
         if isinstance(answer, SavedFile):
             body, content_type = answer.content, CONTENT_TYPES[answer.extension]
         else:
@@ -389,8 +402,6 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Connection", "close")
         self.end_headers()
         self.wfile.write(body)
-
-    do_GET = do_PUT = do_POST = respond
 
     def send_error(self, code, *details):
         """Répond à ce que la bibliothèque standard refuse elle-même, sans citer la demande comme elle le ferait."""
@@ -526,10 +537,7 @@ class Handler(BaseHTTPRequestHandler):
 
 class Server(ThreadingHTTPServer):
     def handle_error(self, *arguments):
-        """Note le type et l'endroit d'une erreur imprévue, sans son message, qui peut citer une demande."""
-        error = sys.exception()
-        frames = traceback.extract_tb(error.__traceback__)
-        log(error=type(error).__name__, at=[f"{frame.filename}:{frame.lineno}" for frame in frames])
+        log_unexpected_error()
 
 
 if __name__ == "__main__":
