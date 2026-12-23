@@ -5,6 +5,7 @@ Il se fait ici et non dans le proxy, car seul ce conteneur isolé lit le contenu
 
 import io
 import os
+import re
 import zipfile
 from xml.parsers import expat
 
@@ -13,7 +14,7 @@ NOTES = {"footnoteReference": "footnotes", "endnoteReference": "endnotes"}
 # Éléments qui relient les parties d'un DOCX entre elles, ou qui donnent leur type.
 LINKS = {"Relationship", "Default", "Override", "headerReference", "footerReference", *NOTES}
 
-# Contenus que les moteurs perdent ou changent, ou avec lesquels Word remplace autrement qu'eux.
+# Contenus que les moteurs perdent ou changent, que Word met à jour, ou avec lesquels il remplace autrement qu'eux.
 UNSUPPORTED = {
     "altChunk": "un document importé",
     "subDoc": "un sous-document",
@@ -32,6 +33,9 @@ UNSUPPORTED = {
     "monthLong": "une date d'un ancien format",
     "yearShort": "une date d'un ancien format",
     "yearLong": "une date d'un ancien format",
+    "dataBinding": "un contrôle de contenu lié à une propriété ou à des données XML",
+    "fldSimple": "un champ que Word met à jour à l'ouverture, comme DATE",
+    "updateFields": "le réglage qui met à jour tous les champs à l'ouverture",
     "group": "un groupe verrouillé",
     "sdt": "un contrôle de contenu inséré ou supprimé en suivi des modifications",
     "tr": "un contrôle de contenu autour d'une ligne de tableau",
@@ -42,9 +46,14 @@ UNSUPPORTED = {
     "trackRevisions": "le suivi des modifications activé",
     "documentProtection": "une protection contre les modifications",
 }
-WORDPROCESSING = {
+UPDATED_ON_OPENING = {"DATE", "TIME", "SAVEDATE"}
+NAMESPACES = {
+    "http://schemas.openxmlformats.org/package/2006/content-types",
+    "http://schemas.openxmlformats.org/package/2006/relationships",
     "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
     "http://purl.oclc.org/ooxml/wordprocessingml/main",
+    # Contrôle de texte enrichi lié à des données XML.
+    "http://schemas.microsoft.com/office/word/2012/wordml",
 }
 OFF = {"0", "false", "off"}
 
@@ -92,39 +101,68 @@ def read_links(part):
 
     Lève `Unsupported` si la partie contient un élément que le moteur changerait.
     """
-    links, parents = [], [""]
+    links = []
+    for name, parent, attributes in elements(part):
+        if name in UNSUPPORTED:
+            check_support(name, parent, attributes)
+        if not parent or name in LINKS:
+            links.append((name, attributes))
+    return links
+
+
+def elements(part):
+    """Lit tout le XML d'une partie et donne le nom, le parent et les attributs de chaque élément de NAMESPACES.
+
+    Un champ composé est donné à sa fin comme un champ simple, « fldSimple », avec son code dans l'attribut « instr ».
+    """
+    found, parents, fields = [], [""], []
 
     def start(name, attributes):
         space, _, name = name.rpartition(" ")
-        if name in UNSUPPORTED and space in WORDPROCESSING:
-            check_support(name, parents[-1], without_namespaces(attributes))
-        if len(parents) == 1 or name in LINKS:
-            links.append((name, without_namespaces(attributes)))
+        if space in NAMESPACES:
+            attributes = {key.rpartition(" ")[2]: value for key, value in attributes.items()}
+            found.append((name, parents[-1], attributes))
+            if name == "fldChar" and attributes.get("fldCharType") == "begin":
+                fields.append({**attributes, "instr": ""})
+            elif name == "fldChar" and attributes.get("fldCharType") == "end" and fields:
+                found.append(("fldSimple", parents[-1], fields.pop()))
         parents.append(name)
 
     def end(name):
         parents.pop()
 
+    def text(content):
+        if parents[-1] in ("instrText", "delInstrText") and fields:
+            fields[-1]["instr"] += content
+
     parser = expat.ParserCreate(namespace_separator=" ")
-    parser.StartElementHandler, parser.EndElementHandler = start, end
-    parser.ParseFile(part)
-    return links
+    parser.StartElementHandler, parser.EndElementHandler, parser.CharacterDataHandler = start, end, text
+    content = True
+    while content:
+        content = part.read(65536)
+        parser.Parse(content, not content)
+        yield from found
+        found.clear()
 
 
-def without_namespaces(attributes):
-    return {name.rpartition(" ")[2]: value for name, value in attributes.items()}
+def field_type(instruction):
+    """Renvoie le type d'un champ, comme « DATE » pour « date \\@ "d MMMM" »."""
+    return re.match(r'\s*(=|[^\s\\"]*)', instruction)[1].upper()
 
 
 def check_support(name, parent, attributes):
     """Refuse un élément de UNSUPPORTED, sauf si sa place ou ses attributs le rendent sans effet."""
     match name:
+        case "fldSimple":
+            updated = field_type(attributes["instr"]) in UPDATED_ON_OPENING
+            supported = not updated and attributes.get("dirty", "0") in OFF
         case "sdt":
             supported = parent not in ("ins", "del")
         case "tr" | "tc":
             supported = parent != "sdtContent"
         case "hidden":
             supported = parent != "trPr" or attributes.get("val") in OFF
-        case "trackRevisions":
+        case "trackRevisions" | "updateFields":
             supported = attributes.get("val") in OFF
         case "documentProtection":
             supported = attributes.get("edit") != "trackedChanges" and attributes.get("enforcement", "0") in OFF

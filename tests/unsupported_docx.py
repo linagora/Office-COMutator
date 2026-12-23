@@ -20,6 +20,22 @@ def control(content, properties=""):
     return f'<w:sdt><w:sdtPr><w:id w:val="9"/>{properties}</w:sdtPr><w:sdtContent>{content}</w:sdtContent></w:sdt>'
 
 
+def field(*code, attributes=""):
+    """Un champ composé, dont le résultat enregistré est RUN. Son code peut contenir un autre champ."""
+    pieces = (
+        piece if piece.startswith("<") else f'<w:r><w:instrText xml:space="preserve">{piece}</w:instrText></w:r>'
+        for piece in code
+    )
+    return (
+        f'<w:r><w:fldChar w:fldCharType="begin"{attributes}/></w:r>{"".join(pieces)}'
+        f'<w:r><w:fldChar w:fldCharType="separate"/></w:r>{RUN}<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+    )
+
+
+def simple_field(code, attributes=""):
+    return f'<w:fldSimple w:instr="{code}"{attributes}>{RUN}</w:fldSimple>'
+
+
 # Motif du refus, et contenu à ajouter au corps.
 BODIES = {
     "un balisage XML personnalisé": f'<w:p><w:customXml w:uri="urn:x" w:element="y">{RUN}</w:customXml></w:p>',
@@ -32,6 +48,10 @@ BODIES = {
     "un numéro de page d'un ancien format": f"<w:p><w:r><w:pgNum/></w:r>{RUN}</w:p>",
     "une date d'un ancien format": f"<w:p><w:r><w:dayLong/></w:r>{RUN}</w:p>",
     "un groupe verrouillé": control(f"<w:p>{RUN}</w:p>", "<w:group/>"),
+    "un contrôle de contenu lié à une propriété ou à des données XML": control(
+        f"<w:p>{RUN}</w:p>", '<w:dataBinding w:xpath="/nom" w:storeItemID="{00000000-0000-0000-0000-000000000009}"/>'
+    ),
+    "un champ que Word met à jour à l'ouverture": f"<w:p>{field(' DATE ')}</w:p>",
     "un contrôle de contenu inséré ou supprimé en suivi des modifications": f"<w:p><w:del {REVISION}>"
     + control("<w:r><w:delText>{{nom}}</w:delText></w:r>")
     + "</w:del></w:p>",
@@ -49,6 +69,7 @@ BODIES = {
 SETTINGS = {
     "le suivi des modifications activé": "<w:trackRevisions/>",
     "une protection contre les modifications": '<w:documentProtection w:edit="readOnly" w:enforcement="1"/>',
+    "le réglage qui met à jour tous les champs à l'ouverture": "<w:updateFields/>",
 }
 
 

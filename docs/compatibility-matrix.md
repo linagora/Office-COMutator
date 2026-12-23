@@ -123,10 +123,11 @@ Une espace, une apostrophe et un trait d'union trouvent les mêmes caractères a
 
 ## Modèles refusés à l'ouverture
 
-Les moteurs perdent ou changent le contenu de ces modèles, ou n'y remplacent pas le texte comme Word. Le message nomme le contenu en cause. Word, lui, les ouvre tous ; le document importé et le sous-document ne lui ont pas été soumis.
+Les moteurs perdent ou changent le contenu de ces modèles, ou n'y remplacent pas le texte et n'y mettent pas les champs à jour comme Word. Le message nomme le contenu en cause. Word, lui, les ouvre tous ; le document importé, le sous-document et le contrôle de texte enrichi lié à des données ne lui ont pas été soumis.
 
 - **Suivi des modifications** : suivi activé, déplacement, cellule de tableau insérée ou supprimée, contrôle de contenu inséré ou supprimé.
-- **Contrôles de contenu** : groupe verrouillé, contrôle autour d'une ligne ou d'une cellule de tableau.
+- **Contrôles de contenu** : groupe verrouillé, contrôle autour d'une ligne ou d'une cellule de tableau, contrôle lié à une propriété du document ou à des données XML. Word remplace aussi le repère dans la propriété ou dans les données ; les moteurs l'y laissent, et Word l'afficherait de nouveau à l'ouverture du document rendu.
+- **Champs** : `DATE`, `TIME`, `SAVEDATE`, champ marqué comme périmé (`w:dirty`), réglage qui met à jour tous les champs (`w:updateFields`). Word les recalcule à l'ouverture, les moteurs gardent l'ancien résultat.
 - **Texte** : guide phonétique, sens d'écriture imposé, trait d'union conditionnel, tabulation d'alignement, numéro de page ou date d'un ancien format.
 - **Autres** : balisage XML personnalisé, ligne de tableau masquée, document importé, sous-document, protection contre les modifications. Une protection inactive est acceptée, sauf celle qui impose le suivi des modifications : les moteurs activent alors ce suivi.
 
