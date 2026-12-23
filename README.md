@@ -110,6 +110,17 @@ scripts/phase1.sh
 
 Le script lance l'application cliente avec Word, produit les documents de référence dans `artifacts/reference/`, puis vérifie leur contenu et leur reproductibilité. Appels COM et erreurs relevés : [docs/compatibility-matrix.md](docs/compatibility-matrix.md).
 
+## Reproduire la phase 2
+
+Sur un Mac, car le texte des PDF se lit avec un outil de macOS :
+
+```bash
+scripts/phase2.sh onlyoffice
+scripts/phase2.sh euro-office
+```
+
+Le script démarre une installation séparée, produit trois DOCX et trois PDF avec l'[exemple de l'API](docs/example.py), les contrôle comme la référence, puis supprime l'installation. Les documents et le journal du proxy restent dans `artifacts/phase2/`.
+
 ## Contenu
 
 | Dossier | Rôle |
