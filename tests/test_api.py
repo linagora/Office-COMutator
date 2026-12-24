@@ -41,6 +41,7 @@ from unsupported_docx import (
     with_bullet,
     with_every_prefix,
     with_footer,
+    with_number,
     with_other_prefix,
     with_part,
     with_properties,
@@ -932,6 +933,16 @@ class ApiTest(ServiceTest):
             document.export()
         (refused,) = read_log("proxy", skipped, 1)
         self.assertEqual(refused["missing_fonts"], ["Aptos", "Webdings", "Wingdings"])
+
+    def test_finds_the_font_of_the_number_of_a_paragraph(self):
+        """Le moteur la prend dans la liste, sinon dans la marque de paragraphe, sinon dans le style."""
+        for fonts in ("Style", "Marque", "Liste"), ("Style", "Marque"), ("Style",):
+            with self.subTest(fonts[-1]):
+                document = self.session().open(with_number(TEMPLATE, *fonts))
+                skipped = len(read_log("proxy"))
+                self.assertEqual(count_pages(document.export()), 1)
+                (pdf,) = read_log("proxy", skipped, 1)
+                self.assertEqual(pdf["missing_fonts"], [fonts[-1]])
 
     def test_prints_six_fonts_of_word_with_others_of_the_same_width(self):
         """Le journal ne les dit donc pas manquantes."""
