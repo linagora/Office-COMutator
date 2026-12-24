@@ -1677,6 +1677,16 @@ with socket.socket(socket.AF_UNIX) as fake:
         self.assertEqual([operation["result"] for operation in operations], ["internal-error"] * 2)
         self.assertEqual(document.replace("{{nom}}", "Dupont")["count"], 3)
 
+    def test_a_hundred_callers_can_connect_at_the_same_time(self):
+        """Même si le proxy tarde à les recevoir. Au-delà de sa file d'attente, certains patientent ou sont coupés."""
+        connect = "import socket; print(len([socket.create_connection(('localhost', 8080), 1) for _ in range(100)]))"
+        compose("kill", "--signal", "STOP", "proxy")
+        try:
+            self.assertEqual(run_in("proxy", "timeout", "10", "python3", "-c", connect).strip(), "100")
+        finally:
+            compose("kill", "--signal", "CONT", "proxy")
+        self.session()
+
     def test_closing_leaves_no_file_and_no_process(self):
         self.assertEqual(leftovers(), [])
         session = Session()

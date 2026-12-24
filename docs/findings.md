@@ -251,6 +251,7 @@ La commande refuse les cinq. Elle voit même le dernier deux fois : une partie m
 
 - **Une application tuée ne gêne pas les autres** : son adaptateur COM s'arrête, et sa session disparaît du service.
 - **Les objets `Application` demandés en même temps sont créés l'un après l'autre.** La dernière des cinq applications attend le sien 2,7 s avec ONLYOFFICE, 4,3 s avec Euro-Office. Le proxy n'y met que 1 ms : ce temps passe dans Windows et dans l'adaptateur COM. L'essai attend donc que chacune ait le sien, puis les fait commencer à 0,2 s d'écart. Au même instant, elles fermeraient parfois leurs documents ensemble, et aucune ne quitterait à côté d'un document ouvert.
+- **Le proxy ne gardait que cinq connexions en attente**, le réglage par défaut de Python 3.12. Sur vingt connexions demandées au même instant, une était coupée par Docker Desktop, et neuf attendaient une à deux secondes. L'adaptateur COM renvoie une demande coupée : l'application cliente n'y voyait qu'un retard. Le proxy en garde maintenant 1024.
 - **Échec essayé dans la VM** : quand les patients de deux applications sont échangés, la commande refuse les documents de ces deux applications, et aucun autre, puis échoue.
 
 ## Pannes et erreurs rejouées
