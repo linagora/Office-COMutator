@@ -187,11 +187,20 @@ Comme Word, l'adaptateur COM rend `0x80010108` et `0x800706BA` directement, comm
 | `Document.Close` | fermer le document |
 | `Application.Quit` | quitter |
 
-Il envoie au proxy chaque argument donné par l'application cliente, sous son [nom dans Word](compatibility-matrix.md#arguments-de-chaque-méthode), sauf le nom du fichier. C'est le proxy qui refuse ceux qui n'ont pas été comparés à Word. Un argument omis n'arrive pas, ou arrive comme une erreur `DISP_E_PARAMNOTFOUND` (`0x80020004`) : ne pas l'envoyer.
+Il envoie au proxy chaque argument donné par l'application cliente, sous son [nom dans Word](compatibility-matrix.md#arguments-de-chaque-méthode), sauf le nom du fichier. C'est le proxy qui refuse ceux qui n'ont pas été comparés à Word.
+
+Un argument omis n'arrive pas, ou arrive comme une erreur `DISP_E_PARAMNOTFOUND` (`0x80020004`). L'adaptateur COM complète alors la demande :
+
+- `Find.Execute` : avec la [propriété](compatibility-matrix.md#arguments-omis) du même objet `Find` ;
+- `Document.SaveAs2` : avec `FileFormat=12` ;
+- `Document.Close` et `Application.Quit` : avec `SaveChanges=0`, si [rien ne serait perdu](compatibility-matrix.md#fermeture-sans-savechanges).
+
+Il n'envoie pas les autres arguments omis. Il n'envoie jamais `null` : pour le proxy, c'est un argument omis, alors que Word distingue les deux ([détail](compatibility-matrix.md#valeurs-inattendues)).
 
 L'adaptateur COM règle seul le reste :
 
 - les chemins, l'[extension ajoutée](compatibility-matrix.md#enregistrement) à un nom de fichier qui n'en a pas, et les erreurs du poste : fichier absent, dossier absent, fichier verrouillé ([codes de Word](compatibility-matrix.md#erreurs)) ;
+- les valeurs d'un [type jamais comparé à Word](compatibility-matrix.md#valeurs-inattendues), comme une date ou un objet : les refuser avec `0x80004001` ;
 - les arguments de `Documents.Open`, qui ne vont pas au proxy : refuser avec `0x80004001` les valeurs qui [n'ont pas été comparées à Word](compatibility-matrix.md#ouverture) ;
 - les appels sans effet sur le document, comme `Visible`, `DisplayAlerts` ou `ClearFormatting` ;
 - les propriétés de chaque objet `Find`, dont un argument omis [prend la valeur](compatibility-matrix.md#arguments-omis), et l'erreur d'un `Find` gardé après la fermeture de son document ;
