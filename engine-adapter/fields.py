@@ -69,20 +69,13 @@ def expand(part):
 
 
 def expand_simple_fields(docx):
-    """Renvoie le même DOCX, sans aucun champ simple."""
+    """Renvoie {partie: contenu sans champ simple} pour chaque partie qui en a un."""
+    contents = {}
     with zipfile.ZipFile(io.BytesIO(docx)) as archive:
-        parts = [part for part in archive.infolist() if part.filename.endswith(".xml")]
-        concerned = {part.filename for part in parts if SIMPLE_FIELD.search(archive.read(part))}
-        if not concerned:
-            return docx
-        output = io.BytesIO()
-        with zipfile.ZipFile(output, "w") as expanded:
-            for part in archive.infolist():
-                content = archive.read(part)
-                if part.filename in concerned:
-                    content = expand(content)
-                expanded.writestr(part.filename, content, part.compress_type)
-    return output.getvalue()
+        for name in archive.namelist():
+            if name.endswith(".xml") and SIMPLE_FIELD.search(part := archive.read(name)):
+                contents[name] = expand(part)
+    return contents
 
 
 def body_dates(docx):
