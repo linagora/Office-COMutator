@@ -4,11 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-vm="${1:-Windows 11}"
-share="\\\\Mac\\Home${PWD#"$HOME"}"
-prlctl exec "$vm" --current-user cmd /c \
-  "%LOCALAPPDATA%\\Office-COMutator\\venv\\Scripts\\python.exe -X utf8 ${share//\//\\}\\scripts\\phase1.py"
-
+scripts/run-in-vm.sh "${1:-Windows 11}" phase1.py
 for serie in serie-1 serie-2 serie-tracee; do
   python3 -B tests/check_documents.py "artifacts/reference/$serie" --pdf
 done
