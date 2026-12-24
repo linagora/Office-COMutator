@@ -343,7 +343,7 @@ Le proxy traite chaque demande comme venant d'un objet neuf. L'adaptateur COM re
 - sans nom, `SaveAs2` enregistre un DOCX dans le fichier ouvert, sauf si le document est en lecture seule ;
 - après un DOCX, c'est ce nouveau fichier qui est ouvert, et non plus le modèle : il n'est plus en lecture seule, et rouvrir le modèle donne un autre document. Après un PDF, rien ne change.
 
-Un nom peut avoir des barres obliques, comme `C:/sorties/a.pdf`. L'adaptateur COM l'accepte toujours. Word a refusé un tel nom pour un PDF dans deux relevés complets sur quatre, avec l'erreur d'un fichier impossible à écrire, et l'a accepté dans tous les essais plus courts. La cause n'est pas connue.
+Un nom peut avoir des barres obliques, comme `C:/sorties/a.pdf`. L'adaptateur COM l'accepte toujours. Word a refusé un tel nom pour un PDF dans trois relevés complets sur cinq, avec l'erreur d'un fichier impossible à écrire, et l'a accepté dans tous les essais plus courts. La cause n'est pas connue.
 
 Word accepte les formats -1 à 26 dans `SaveAs2`, 17 (PDF) et 18 (XPS) dans `ExportAsFixedFormat`. Sans `FileFormat`, il enregistre un DOCX. Le proxy refuse les formats qu'il ne produit pas.
 
