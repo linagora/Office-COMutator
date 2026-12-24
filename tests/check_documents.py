@@ -58,22 +58,35 @@ def pdf_problems(path, row, template):
         yield f"texte différent du modèle rempli : {' '.join(actual)}"
 
 
-def main(folder, with_pdf):
+def check(folder, with_pdf):
+    """Donne les défauts de chaque document, attendu ou trouvé : {nom du fichier: [défauts]}."""
     with open(FIXTURES / "patients.csv", encoding="utf-8", newline="") as file:
         rows = {f"{row['nom']}_{row['prenom']}": row for row in csv.DictReader(file)}
     template = texts(FIXTURES / "template.docx")
-    errors = []
+    defects = {}
     for suffix, problems in ((".docx", docx_problems), (".pdf", pdf_problems))[: 2 if with_pdf else 1]:
         found = {path.stem for path in Path(folder).glob("*" + suffix)}
-        if found != set(rows):
-            errors.append(f"fichiers {suffix} attendus {sorted(rows)}, trouvés {sorted(found)}")
-        for name in sorted(found & set(rows)):
-            errors += [
-                f"{name}{suffix} : {problem}" for problem in problems(Path(folder, name + suffix), rows[name], template)
-            ]
-    if errors:
+        for name in sorted(found | set(rows)):
+            path = Path(folder, name + suffix)
+            if name not in found:
+                defects[path.name] = ["absent"]
+            elif name not in rows:
+                defects[path.name] = ["jamais demandé"]
+            else:
+                try:
+                    defects[path.name] = list(problems(path, rows[name], template))
+                except Exception as error:
+                    # Un fichier abîmé peut échouer n'importe où. Il ne doit pas empêcher de contrôler les autres.
+                    defects[path.name] = [f"illisible : {type(error).__name__}"]
+    return defects
+
+
+def main(folder, with_pdf):
+    defects = check(folder, with_pdf)
+    if errors := [f"{name} : {defect}" for name, found in defects.items() for defect in found]:
         sys.exit("ÉCHEC\n" + "\n".join(errors))
-    print(f"{len(rows)}/{len(rows)} documents conformes{', PDF compris,' if with_pdf else ''} dans {folder}")
+    count = len({Path(name).stem for name in defects})
+    print(f"{count}/{count} documents conformes{', PDF compris,' if with_pdf else ''} dans {folder}")
 
 
 if __name__ == "__main__":
