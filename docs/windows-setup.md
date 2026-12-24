@@ -54,7 +54,7 @@ Le script en tire quatre fichiers suivis par Git. Les tests comparent le service
 - `tests/word_calls.jsonl`, les appels de l'application cliente ;
 - `tests/word_answers.jsonl`, les réponses de Word aux questions de `tests/word_answers.py`.
 
-S'ils changent, la réponse de Word a changé : relire la différence avant de la verser.
+S'ils changent, la réponse de Word a changé : relire la différence avant de la verser. Le compte Windows doit être en français, avec ses formats d'origine (`Set-Culture fr-FR`) : Word en tire le texte des dates et des nombres. Le dernier fichier commence par ces réglages.
 
 ## 4. Produire les documents avec l'adaptateur COM
 

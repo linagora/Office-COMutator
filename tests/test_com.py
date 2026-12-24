@@ -54,7 +54,7 @@ from installed_adapter import (
 from probe_objects import OPEN
 from probe_word import EXECUTE, OMITTED
 from win32com.shell import shell, shellcon
-from word_answers import EMPTY, network_drive, through_drive, through_network
+from word_answers import ACCOUNT, EMPTY, network_drive, through_drive, through_network
 
 WINDOWS_DOCUMENTS = Path(shell.SHGetFolderPath(0, shellcon.CSIDL_PERSONAL, None, 0))
 TOKEN = secrets.token_hex(32)
@@ -392,8 +392,7 @@ def read_answers(lines):
     """Relève les réponses qu'écrit word_answers.py, sans ce que Word est seul à montrer."""
     answers = {}
     for line in lines:
-        # Un nombre devient un texte selon les réglages de Windows : « 1,5 » en français, « 1.5 » en anglais.
-        answer = json.loads(re.sub(r"(?<=\d),(?=\d)", ".", line))
+        answer = json.loads(line)
         answer.pop("seen", None)
         answers[answer.pop("case")] = answer
     return answers
@@ -1398,6 +1397,8 @@ class AnswersTest(FolderTest):
         fixtures = shutil.copytree(ROOT / "fixtures", self.folder / "fixtures")
         ours = read_answers(run(sys.executable, "-X", "utf8", ROOT / "tests" / "word_answers.py", PROG_ID, fixtures))
         word = read_answers((ROOT / "tests" / "word_answers.jsonl").read_text(encoding="utf-8").splitlines())
+        # D'autres réglages changeraient le texte des dates et des nombres.
+        self.assertEqual(ours[ACCOUNT], word[ACCOUNT])
         self.assertEqual(ours.keys(), word.keys())
         unlike = {case: answer for case, answer in ours.items() if answer != word[case]}
         different = {case: answer for case, answer in unlike.items() if answer != self.REFUSED}
