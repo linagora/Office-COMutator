@@ -128,15 +128,24 @@ scripts/phase4.sh euro-office
 scripts/phase4.sh word
 ```
 
-Avec un moteur, la commande prépare et retire tout comme à la phase 3, mais lance l'application cliente dix fois de suite avec le même service. Une fois l'adaptateur COM retiré, Word ouvre chaque DOCX et en tire un PDF. Avec `word`, Word fait le travail de l'application cliente, sans que rien ne touche au registre : ses durées servent à comparer. Lancer les trois sur un Mac au calme, l'une après l'autre.
+Avec un moteur, la commande prépare et retire tout comme à la phase 3. Entre les deux, avec le même service, elle :
 
-La commande va au bout même si une série échoue. Elle échoue ensuite si, une seule fois :
+1. lance l'application cliente dix fois de suite ;
+2. en lance cinq à la fois, chacune avec ses patients. La cinquième n'en a qu'un, pour quitter avant les autres ;
+3. recommence avec une sixième, qu'elle tue en plein travail.
 
-- le texte d'un document n'est pas celui du modèle rempli, ou une partie manque dans un DOCX ;
-- Word n'ouvre pas un DOCX, ou n'y lit pas le même texte et le même nombre de pages que dans la référence ;
-- dans le PDF du moteur, ou dans celui que Word tire du DOCX, un mot n'est pas à la même page et à la même place que dans la référence, à 1 point près (0,35 mm) ;
-- une série échoue pour l'une des autres raisons de la phase 3 ;
-- après une série, le service garde une session ou un document ouvert, ou ne répond plus.
+Une fois l'adaptateur COM retiré, Word ouvre chaque DOCX des dix séries et en tire un PDF. Avec `word`, Word fait le travail de ces dix séries, sans que rien ne touche au registre : ses durées servent à comparer. Lancer les trois commandes sur un Mac au calme, l'une après l'autre.
+
+La commande va au bout même si un essai échoue. Elle échoue ensuite si, une seule fois :
+
+- le texte d'un document n'est pas celui du modèle rempli pour un patient de la même application, ou une partie manque dans un DOCX ;
+- Word n'ouvre pas un DOCX des séries, ou n'y lit pas le même texte et le même nombre de pages que dans la référence ;
+- dans le PDF d'une série, ou dans celui que Word tire du DOCX, un mot n'est pas à la même page et à la même place que dans la référence, à 1 point près (0,35 mm) ;
+- un essai échoue pour l'une des autres raisons de la phase 3 ;
+- les applications lancées à la fois n'ont jamais quatre appels en cours au même moment, ou aucun document n'est ouvert quand la première quitte ;
+- la sixième a déjà fini quand elle doit être tuée, ou n'a encore rien produit ;
+- un adaptateur COM tourne encore alors que toutes les applications sont arrêtées ;
+- après un essai, le service garde une session ou un document ouvert, ou ne répond plus.
 
 Seul un Word resté ouvert l'arrête aussitôt : l'application cliente suivante s'y rattacherait.
 
@@ -144,14 +153,17 @@ La référence est la première série de la phase 1, dans `artifacts/reference/
 
 | Fichier | Contenu |
 |---|---|
-| `releve.md` | Nombre de fichiers conformes, plus grand écart de place d'un mot, durée de chaque série et de ses étapes, mémoire du service, charge du Mac. Ni nom de document, ni texte |
+| `releve.md` | Nombre de fichiers conformes, plus grand écart de place d'un mot, durée de chaque application et de ses étapes, mémoire du service, charge du Mac. Ni nom de document, ni texte |
 | `serie-N/` | Les documents, les appels COM (`appels-com.jsonl`), leur durée (`durees.jsonl`), la mémoire et la charge (`mesures.json`) |
-| `word/` | Ce que Word lit dans chaque DOCX, ceux du moteur et ceux de la référence (`lectures.jsonl`), et le PDF qu'il en tire |
-| `adapter.log`, `journal.jsonl` | Journaux de l'adaptateur COM et du proxy, pour toutes les séries |
+| `ensemble/`, `une-tuee/` | De même, avec un dossier par application : `1` à `4`, `breve` et `tuee`. Ceux de la dernière, tuée, sont incomplets ou manquent |
+| `word/` | Ce que Word lit dans chaque DOCX des séries et de la référence (`lectures.jsonl`), et le PDF qu'il en tire |
+| `adapter.log`, `journal.jsonl` | Journaux de l'adaptateur COM et du proxy, pour tous les essais |
 
 À côté de ces dossiers, une image par patient montre côte à côte le PDF de Word et ceux des moteurs déjà essayés.
 
 Les durées sont prises dans l'application cliente, autour de chaque appel COM. Elles comprennent donc tout ce qu'elle attend, avec Word comme avec un moteur.
+
+Les objets `Application` demandés en même temps sont créés l'un après l'autre. Les applications lancées à la fois attendent donc que toutes aient le leur, puis commencent ensemble. Leur ralentissement est la durée du travail qui suit, divisée par la médiane des dix séries.
 
 ## Retour arrière
 

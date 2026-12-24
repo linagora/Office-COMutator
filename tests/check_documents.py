@@ -14,6 +14,12 @@ from docx_text import W, parse, texts
 from pdf_words import read_pdfs
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
+PATIENTS = FIXTURES / "patients.csv"
+# Quand plusieurs applications clientes travaillent à la fois, chacune a ses patients.
+APPLICATIONS = FIXTURES / "applications"
+FOUR = [APPLICATIONS / f"{number}.csv" for number in range(1, 5)]
+# « breve » n'en a qu'un, pour quitter avant les autres. « tuee » est tuée en plein travail.
+SHORT, KILLED = APPLICATIONS / "breve.csv", APPLICATIONS / "tuee.csv"
 
 
 def fill(text, row):
@@ -59,9 +65,14 @@ def pdf_problems(pdf, row, template):
         yield f"texte différent du modèle rempli : {' '.join(actual)}"
 
 
-def check(folder, with_pdf):
+def check_application(folder, with_pdf):
+    """Contrôle les documents d'une application cliente contre ses seuls patients. Son dossier porte leur nom."""
+    return check(folder, with_pdf, APPLICATIONS / f"{folder.name}.csv")
+
+
+def check(folder, with_pdf, patients=PATIENTS):
     """Donne les défauts de chaque document, attendu ou trouvé : {nom du fichier: [défauts]}."""
-    with open(FIXTURES / "patients.csv", encoding="utf-8", newline="") as file:
+    with open(patients, encoding="utf-8", newline="") as file:
         rows = {f"{row['nom']}_{row['prenom']}": row for row in csv.DictReader(file)}
     template = texts(FIXTURES / "template.docx")
     checks = {".docx": docx_problems}

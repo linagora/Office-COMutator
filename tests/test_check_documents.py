@@ -64,6 +64,17 @@ def moved(right=0, down=0):
     return (*WORDS[:-1], (text, left + right, base + down))
 
 
+def read_patients(path):
+    with open(path, encoding="utf-8", newline="") as file:
+        return list(csv.DictReader(file))
+
+
+def write_documents(folder, patients):
+    """Remplit le modèle pour chaque patient, comme le ferait une application cliente."""
+    for row in patients:
+        (folder / f"{row['nom']}_{row['prenom']}.docx").write_bytes(filled(row))
+
+
 class FolderTest(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -74,9 +85,7 @@ class FolderTest(unittest.TestCase):
 class DocxTest(FolderTest):
     def setUp(self):
         super().setUp()
-        with open(check_documents.FIXTURES / "patients.csv", encoding="utf-8", newline="") as file:
-            for row in csv.DictReader(file):
-                (self.folder / f"{row['nom']}_{row['prenom']}.docx").write_bytes(filled(row))
+        write_documents(self.folder, read_patients(check_documents.PATIENTS))
         self.path = self.folder / "Dupont_Marie.docx"
         self.docx = self.path.read_bytes()
 
@@ -116,6 +125,43 @@ class DocxTest(FolderTest):
     def test_refuses_the_use_of_an_absent_relation(self):
         self.path.write_bytes(damaged(self.docx, BODY, lambda part: part.replace(b"<w:r>", b'<w:r r:id="rId99">', 1)))
         self.assertEqual(self.defects(), ["word/document.xml : la relation rId99 n'existe pas"])
+
+
+class ApplicationTest(FolderTest):
+    """Contrôle les documents d'une application cliente contre ses seuls patients, alors que d'autres travaillaient."""
+
+    def setUp(self):
+        super().setUp()
+        own, others, *_ = check_documents.FOUR
+        self.output = self.folder / own.stem
+        self.output.mkdir()
+        self.own, self.others = read_patients(own), read_patients(others)
+
+    def defects(self):
+        return check_documents.check_application(self.output, with_pdf=False)
+
+    def test_accepts_the_documents_of_its_patients(self):
+        write_documents(self.output, self.own)
+        self.assertEqual(list(self.defects().values()), [[], [], []])
+
+    def test_refuses_the_documents_of_another_application(self):
+        write_documents(self.output, self.others)
+        self.assertEqual(sorted(self.defects().values()), [["absent"]] * 3 + [["jamais demandé"]] * 3)
+
+    def test_refuses_a_value_of_another_application(self):
+        phone = self.others[0]["telephone"]
+        write_documents(self.output, [self.own[0] | {"telephone": phone}, *self.own[1:]])
+        ((defect,),) = [found for found in self.defects().values() if found]
+        self.assertIn(phone, defect)
+
+    def test_no_value_belongs_to_two_applications(self):
+        """Sinon, un échange entre elles pourrait passer inaperçu."""
+        values = [
+            {value for row in read_patients(path) for value in row.values()}
+            for path in (check_documents.PATIENTS, *check_documents.APPLICATIONS.glob("*.csv"))
+        ]
+        self.assertEqual(len(values), 7)
+        self.assertEqual(len(set().union(*values)), sum(map(len, values)))
 
 
 @unittest.skipUnless(sys.platform == "darwin", "Les PDF se lisent avec un outil de macOS.")
