@@ -41,6 +41,7 @@ flowchart LR
 | `engine-adapter/document.js` | Travail dans le moteur : remplacer, relever les caractères à imprimer, enregistrer |
 | `engine-adapter/checks.py` | Contrôle du modèle à l'ouverture, et de chaque document avant de le rendre |
 | `engine-adapter/fields.py` | Champs simples récrits avant l'ouverture, pour que les moteurs gardent leur code ; dates du corps, que Word met à jour |
+| `engine-adapter/xml_data.py` | Données XML placées à côté du texte, comme celles de SharePoint : mises de côté à l'ouverture, puis rendues intactes dans le DOCX |
 | `engine-adapter/parts.py` | Récriture de quelques parties d'un DOCX |
 | `engine-adapter/printing.py`, `fonts.py` | Contrôles avant un PDF : champs, texte masqué, révisions, polices |
 | `engine-adapter/x2t.sh` | Relais devant `x2t`, qui arrête `docbuilder` si `x2t` est tué |

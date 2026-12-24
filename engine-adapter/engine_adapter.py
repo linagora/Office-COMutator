@@ -27,6 +27,7 @@ from fields import NOT_IN_DATES, body_dates, expand_simple_fields
 from fonts import check_characters, read_index
 from parts import with_parts
 from printing import check_template
+from xml_data import put_back, set_aside
 
 
 def read_number(name):
@@ -73,13 +74,15 @@ class Document:
     def __init__(self):
         self.folder = Path(tempfile.mkdtemp())
         self.template = self.folder / "template.docx"
+        self.xml_data = []
         self.process = None
         self.process_lock = threading.Lock()
         self.commands = 0
 
     def open(self, template):
         script = self.folder / "script"
-        self.template.write_bytes(with_parts(template, expand_simple_fields(template)))
+        stand_ins, self.xml_data = set_aside(template)
+        self.template.write_bytes(with_parts(template, expand_simple_fields(template) | stand_ins))
         parameters = ", ".join(map(json.dumps, (str(self.folder), body_dates(template), NOT_IN_DATES)))
         script.write_text(f'builder.OpenFile("{self.template}", "");\n{LOOP}({parameters});\n', encoding="utf-8")
         # Si le document est fermé avant ce lancement, son dossier n'existe plus, et le lancement échoue.
@@ -144,10 +147,11 @@ class Document:
         content = output.read_bytes()
         # Si le moteur n'écrit rien la prochaine fois, ce fichier ne doit pas passer pour le nouveau.
         output.unlink()
-        is_sound = is_sound_pdf if extension == "pdf" else is_sound_docx
-        if not is_sound(content):
-            raise EngineFailure
-        return content
+        if extension == "docx" and is_sound_docx(content):
+            return with_parts(content, put_back(content, self.xml_data))
+        if extension == "pdf" and is_sound_pdf(content):
+            return content
+        raise EngineFailure
 
     def close(self):
         """Arrête le moteur, même en plein travail, et efface le dossier."""
