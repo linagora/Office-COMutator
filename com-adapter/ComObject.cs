@@ -173,7 +173,9 @@ public abstract class ComObject : IDispatch, ICustomQueryInterface
             case MethodInfo when asRead:
                 throw new WordError(0x800A16E6, member.Name + " n'est pas une propriété.");
             case PropertyInfo when asRead:
-                return Run(property.GetGetMethod());
+                return values.Length == 0
+                    ? Run(property.GetGetMethod())
+                    : throw new WordError(0x80020011, member.Name + " se lit sans argument.");
             case PropertyInfo when asMethod:
                 throw new WordError(0x800A16E7, member.Name + " n'est pas une méthode.");
             case PropertyInfo when property.CanWrite:
