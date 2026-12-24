@@ -261,6 +261,13 @@ def with_footer(template, content):
     return with_part(template, "footer", "ftr", content)
 
 
+def with_style(template, kind, name, content):
+    """Ajoute un style : « paragraph », « character » ou « table »."""
+    end = b"</w:styles>"
+    style = f'<w:style w:type="{kind}" w:styleId="{name}"><w:name w:val="{name}"/>{content}</w:style>'.encode()
+    return damaged(template, "word/styles.xml", lambda part: part.replace(end, style + end))
+
+
 def with_list(template, level, content, style="", mark=""):
     """Ajoute à un DOCX sans liste un paragraphe précédé d'une puce ou d'un numéro."""
     definition = f'<w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0">{level}</w:lvl></w:abstractNum>'
@@ -280,9 +287,7 @@ def with_number(template, *fonts):
     Les polices sont celles du style, puis de la marque de paragraphe, puis de la liste. Les dernières peuvent manquer.
     """
     of_style, of_mark, of_list = [*map(in_font, fonts), "", ""][:3]
-    end = b"</w:styles>"
-    style = f'<w:style w:type="paragraph" w:styleId="N"><w:name w:val="N"/>{of_style}</w:style>'.encode()
-    template = damaged(template, "word/styles.xml", lambda part: part.replace(end, style + end))
+    template = with_style(template, "paragraph", "N", of_style)
     title = f'<w:bookmarkStart w:id="9" w:name="_Toc9"/>{text_in("Arial")}<w:bookmarkEnd w:id="9"/>'
     level = f'<w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/>{of_list}'
     return with_list(template, level, title, '<w:pStyle w:val="N"/>', of_mark)
@@ -302,9 +307,7 @@ def unprintable_templates(template):
             yield reason, with_body(template, body)
     for content in UNPRINTABLE_IN_FOOTER:
         yield RECALCULATED, with_footer(template, f"<w:p>{content}</w:p>")
-    end = b"</w:styles>"
-    style = b'<w:style w:type="character" w:styleId="M"><w:name w:val="M"/><w:rPr><w:vanish/></w:rPr></w:style>'
-    yield HIDDEN, damaged(template, "word/styles.xml", lambda part: part.replace(end, style + end))
+    yield HIDDEN, with_style(template, "character", "M", "<w:rPr><w:vanish/></w:rPr>")
 
 
 def printable_template(template):
