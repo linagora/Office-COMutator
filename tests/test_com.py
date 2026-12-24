@@ -11,6 +11,7 @@ import datetime
 import decimal
 import json
 import os
+import re
 import secrets
 import shutil
 import socket
@@ -308,6 +309,17 @@ def read_replacements(file):
     # Le document rendu commence par les ordres que le faux moteur a reçus pour lui.
     orders, _ = json.JSONDecoder().raw_decode(Path(file).read_text(encoding="latin-1"))
     return [(order["find"], *order["paragraphs"]) for action, order in orders if action == "replace"]
+
+
+def read_answers(lines):
+    """Relève les réponses qu'écrit word_answers.py, sans ce que Word est seul à montrer."""
+    answers = {}
+    for line in lines:
+        # Un nombre devient un texte selon les réglages de Windows : « 1,5 » en français, « 1.5 » en anglais.
+        answer = json.loads(re.sub(r"(?<=\d),(?=\d)", ".", line))
+        answer.pop("seen", None)
+        answers[answer.pop("case")] = answer
+    return answers
 
 
 def execute_only(find, **arguments):
@@ -1124,6 +1136,43 @@ class DocumentTest(FolderTest):
         document.ExportAsFixedFormat(str(folder / "confidentiel-2.pdf"), WD_EXPORT_FORMAT_PDF)
         self.assertIn(b"Dupont", relay.sent)
         self.assertNotIn(b"confidentiel", relay.sent)
+
+
+class AnswersTest(FolderTest):
+    """Pose à l'adaptateur COM les questions auxquelles Word a répondu dans tests/word_answers.jsonl."""
+
+    maxDiff = None
+    REFUSED = {"hresult": "0x80020009", "scode": "0x80004001"}
+    # Ses autres réponses qui ne sont pas celles de Word. docs/compatibility-matrix.md dit chacune.
+    DIFFERENT = {
+        "Documents lu avec un argument": {"hresult": "0x80020011", "scode": None},
+        "Open, nom omis": {"hresult": "0x8002000F", "scode": None},
+        "Open, tenu en écriture ailleurs, ReadOnly=False": {"result": "ouvert"},
+        "Open, tenu en écriture ailleurs, sur un partage, ReadOnly=False": {"result": "ouvert"},
+        "Open, tenu en écriture ailleurs, sur un lecteur réseau, ReadOnly=False": {"result": "ouvert"},
+        "Open, ouvert dans un autre Word, ReadOnly=False": {"result": "ouvert"},
+        "SaveAs2, format 12, nom d'un lecteur absent": {"hresult": "0x80020009", "scode": "0x800A1420"},
+        "SaveAs2, format 12, nom '.docx'": {"hresult": "0x80020009", "scode": "0x800A1420"},
+        "SaveAs2, format 12, nom 'a\"b.docx'": {"hresult": "0x80020009", "scode": "0x800A1420"},
+        "SaveAs2, format 12, nom 'a\\tb.docx'": {"hresult": "0x80020009", "scode": "0x800A1420"},
+        "SaveAs2, format 12, nom 'xxxxxxxxxx'": {"hresult": "0x80020009", "scode": "0x800A1420"},
+        "SaveAs2, format 17, nom avec des barres obliques": {"result": ["nom.docx"]},
+        "SaveAs2, format 17, nom 'xxxxxxxxxx'": {"hresult": "0x80020009", "scode": "0x800A1066"},
+        "ExportAsFixedFormat, format 17, nom avec des barres obliques": {"result": ["nom.docx"]},
+        "une fois Word arrêté, Documents.Open, Documents gardé": {"hresult": "0x800706BA", "scode": None},
+        "une fois Word arrêté, Find.Wrap, jamais lu jusque-là": {"hresult": "0x800706BA", "scode": None},
+    }
+
+    def test_answers_like_word_or_refuses(self):
+        fixtures = shutil.copytree(ROOT / "fixtures", self.folder / "fixtures")
+        ours = read_answers(run(sys.executable, "-X", "utf8", ROOT / "tests" / "word_answers.py", NAME, fixtures))
+        word = read_answers((ROOT / "tests" / "word_answers.jsonl").read_text(encoding="utf-8").splitlines())
+        self.assertEqual(ours.keys(), word.keys())
+        unlike = {case: answer for case, answer in ours.items() if answer != word[case]}
+        different = {case: answer for case, answer in unlike.items() if answer != self.REFUSED}
+        self.assertEqual(different, self.DIFFERENT)
+        # Un refus de trop se verrait aussi : docs/findings.md donne ce nombre.
+        self.assertEqual(len(unlike) - len(different), 302)
 
 
 class JournalTest(ComTest):
