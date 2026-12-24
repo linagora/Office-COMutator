@@ -2,7 +2,8 @@
 
 Usage : python phase1.py
 Écrit dans artifacts/reference/ trois séries de documents, le journal des appels COM de
-l'application cliente, les comportements de Word et la vie de ses objets. Voir docs/windows-setup.md.
+l'application cliente, les comportements de Word, la vie de ses objets et ses réponses aux questions
+posées aussi à l'adaptateur COM. Voir docs/windows-setup.md.
 """
 
 import shutil
@@ -60,6 +61,9 @@ def main():
             run("comportements", "-X", "utf8", REPO / "tests" / "probe_word.py", fixtures, output, stdout=file)
         with open(output / "objets.jsonl", "wb") as file:
             run("objets", "-X", "utf8", REPO / "tests" / "probe_objects.py", fixtures, stdout=file)
+        answers = [REPO / "tests" / "word_answers.py", "Word.Application", fixtures]
+        with open(output / "reponses.jsonl", "wb") as file:
+            run("réponses", "-X", "utf8", *answers, stdout=file)
         shutil.rmtree(REFERENCE, ignore_errors=True)
         shutil.copytree(output, REFERENCE)
 
