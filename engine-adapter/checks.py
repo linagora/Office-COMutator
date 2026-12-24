@@ -106,11 +106,7 @@ def is_sound_docx(docx, max_size=math.inf):
     try:
         with zipfile.ZipFile(io.BytesIO(docx)) as archive:
             check_parts(archive, max_size)
-            parts = {}
-            for name in archive.namelist():
-                if name.endswith((".xml", ".rels")):
-                    with archive.open(name) as part:
-                        parts[name] = read_links(part)
+            parts = read_parts(archive, ".xml", ".rels")
         body = targets(parts, "")["officeDocument"]
         types = {
             link.get("PartName") or link["Extension"]: link["ContentType"]
@@ -155,6 +151,16 @@ def check_parts(archive, max_size):
         if size != announced:
             raise zipfile.BadZipFile
         total += size
+
+
+def read_parts(archive, *endings):
+    """Renvoie {partie: sa racine et ses liens, donnés par `read_links`}."""
+    parts = {}
+    for name in archive.namelist():
+        if name.endswith(endings):
+            with archive.open(name) as part:
+                parts[name] = read_links(part)
+    return parts
 
 
 def read_links(part):
@@ -293,13 +299,21 @@ def check_support(name, parent, attributes):
         raise Unsupported(f"le modèle contient {UNSUPPORTED[name]}")
 
 
+def relations(parts, name):
+    """Donne (identifiant, type, cible) pour chaque relation d'une partie.
+
+    Le type est réduit à sa fin, comme « header » : son début change dans un DOCX « strict ».
+    """
+    folder, file = os.path.split(name)
+    for _, relation in parts.get(os.path.join(folder, "_rels", file + ".rels"), [])[1:]:
+        yield relation["Id"], relation["Type"].rpartition("/")[2], full_name(folder, relation["Target"])
+
+
 def targets(parts, name):
     """Renvoie les parties auxquelles une partie est reliée, par identifiant et par type de relation."""
-    folder, file = os.path.split(name)
     found = {}
-    for _, relation in parts.get(os.path.join(folder, "_rels", file + ".rels"), [])[1:]:
-        target = full_name(folder, relation["Target"])
-        found[relation["Id"]] = found[relation["Type"].rpartition("/")[2]] = target
+    for identifier, kind, target in relations(parts, name):
+        found[identifier] = found[kind] = target
     return found
 
 
