@@ -24,7 +24,7 @@ from socketserver import ThreadingMixIn, UnixStreamServer
 
 from checks import TooLarge, Unsupported, is_sound_docx, is_sound_pdf
 from fields import NOT_IN_DATES, body_dates, expand_simple_fields
-from fonts import check_characters, read_index
+from fonts import SYMBOL_FONTS, check_characters, read_index
 from parts import with_parts
 from printing import check_template
 from xml_data import put_back, set_aside
@@ -113,12 +113,18 @@ class Document:
         raise EngineFailure
 
     def ask(self, *command):
-        """Envoie une commande, écrite puis renommée pour que le moteur ne la lise jamais à moitié."""
+        """Envoie une commande, écrite puis renommée pour que le moteur ne la lise jamais à moitié.
+
+        Lève `Unsupported` s'il répond par un texte : c'est la raison de n'avoir rien fait.
+        """
         self.commands += 1
         draft = self.folder / "draft"
         draft.write_text(json.dumps(command), encoding="ascii")
         draft.rename(self.folder / f"{self.commands}.json")
-        return self.answer()
+        answer = self.answer()
+        if isinstance(answer, str):
+            raise Unsupported(answer)
+        return answer
 
     def replace(self, find, paragraphs, reuses_text):
         """Remplace dans le corps, et renvoie le nombre d'occurrences.
@@ -126,15 +132,12 @@ class Document:
         `find` donne, pour chaque position, les caractères acceptés. `reuses_text` dit que la valeur reprend le texte
         trouvé. Si le moteur ne sait pas donner le même document que Word, il ne touche à rien et dit pourquoi.
         """
-        answer = self.ask("replace", find, paragraphs, reuses_text, secrets.token_hex(16).upper())
-        if isinstance(answer, str):
-            raise Unsupported(answer)
-        return answer
+        return self.ask("replace", find, paragraphs, reuses_text, secrets.token_hex(16).upper())
 
     def check_printing(self):
         """Lève `Unsupported` si le PDF ne serait pas celui de Word. Renvoie les polices qui lui manqueront."""
         check_template(self.template)
-        return check_characters(self.ask("charactersByFont"), installed_fonts)
+        return check_characters(self.ask("charactersByFont", sorted(SYMBOL_FONTS)), installed_fonts)
 
     def save(self, extension, with_properties):
         """Enregistre en « docx » ou en « pdf », et renvoie le contenu du fichier.
