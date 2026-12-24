@@ -8,10 +8,16 @@ from checks import Unsupported
 SAME_WIDTHS = {"Arial", "Arial Narrow", "Calibri", "Cambria", "Courier New", "Times New Roman"}
 # Polices dont chaque code désigne un dessin, et non une lettre.
 SYMBOL_FONTS = {"marlett", "mt extra", "symbol", "webdings", "wingdings", "wingdings 2", "wingdings 3"}
-# Codes que le moteur sait dessiner sans elles.
-DRAWN_WITHOUT_FONT = {"Symbol": {168, 183}, "Wingdings": {108, 110, 111, 113, 118, 119, 161, 167, 216, 252}}
-# Dossier des polices ajoutées par le site. Les autres viennent du moteur.
-SITE_FOLDER = "/usr/share/fonts/site/"
+# Dossiers des polices ajoutées par le site et de celles du projet Wine. Les autres viennent du moteur.
+SITE_FOLDER, WINE_FOLDER = "/usr/share/fonts/site/", "/usr/share/fonts/wine/"
+# Codes où Wine donne le même symbole que Word, avec la même largeur. docs/findings.md dit ce qui écarte les autres.
+DRAWN_BY_WINE = {
+    "symbol": {*range(32, 127), *range(161, 230), 241, 242} - {110, 162},
+    "webdings": {*range(48, 55)},
+    "wingdings": {32, 108, 167, 168, 252, 254}.union(
+        range(110, 120), range(158, 166), range(183, 195), range(215, 219), range(223, 227), range(231, 235)
+    ),
+}
 # Caractères que Word imprime, et que les moteurs cachent même quand la police est installée.
 HIDDEN_BY_ENGINE = set("\u00ad\u2028\u2029")
 # De même pour deux symboles : celui de code 160, écrit comme une espace insécable, et ↑ dans la police Symbol.
@@ -41,13 +47,16 @@ def check_characters(printed, installed):
     """
     missing, undrawn = [], []
     for font, characters in printed.items():
-        if hidden := (HIDDEN_BY_ENGINE | HIDDEN_SYMBOLS.get(font.lower(), set())) & set(characters):
+        name = font.lower()
+        if hidden := (HIDDEN_BY_ENGINE | HIDDEN_SYMBOLS.get(name, set())) & set(characters):
             code = f"U+{ord(min(hidden)):04X}"
             raise Unsupported(f"PDF d'un texte en {font} qui contient {code}, que le moteur n'imprime pas")
-        file = installed.get(font.lower(), "")
-        if not all(is_drawn(font, file, character) for character in characters):
+        file = installed.get(name, "")
+        # Une tabulation ou une fin de ligne ne s'imprime pas.
+        lacking = [character for character in characters if character >= " " and not is_drawn(name, file, character)]
+        if any(is_symbol(name, character) for character in lacking):
             undrawn.append(font)
-        if not file and font not in SAME_WIDTHS:
+        if lacking and font not in SAME_WIDTHS:
             missing.append(font)
     # Le journal reste court, même pour un modèle hostile. Windows limite lui aussi un nom de police à 31 caractères.
     missing = sorted(font[:31] for font in missing)[:20]
@@ -56,14 +65,21 @@ def check_characters(printed, installed):
     return missing
 
 
-def is_drawn(font, file, character):
-    """Dit si le moteur dessine ce caractère comme Word. Le fichier de la police vaut "" si elle est absente."""
-    if file:
-        # Le site répond des polices qu'il ajoute. Celles du moteur ont rarement ces caractères : il en prend une autre.
-        return file.startswith(SITE_FOLDER) or not is_private(character)
-    # Word range les symboles à partir de U+F000, mais accepte aussi leur code seul, comme « ü » pour ✓ en Wingdings.
-    is_symbol = is_private(character) or font.lower() in SYMBOL_FONTS and character > " "
-    return not is_symbol or ord(character) % 0xF000 in DRAWN_WITHOUT_FONT.get(font, ())
+def is_drawn(name, file, character):
+    """Dit si cette police, dont le fichier vaut "" si elle manque, imprime ce caractère comme Word."""
+    if file.startswith(WINE_FOLDER):
+        return symbol_code(character) in DRAWN_BY_WINE[name]
+    # Le site répond des polices qu'il ajoute. Celles du moteur ont rarement ces caractères : il en prend une autre.
+    return file.startswith(SITE_FOLDER) or bool(file) and not is_private(character)
+
+
+def symbol_code(character):
+    """Word range les symboles à partir de U+F000, mais accepte aussi leur code seul, comme « ü » pour ✓."""
+    return ord(character) - 0xF000 if character >= "\uf000" else ord(character)
+
+
+def is_symbol(name, character):
+    return is_private(character) or name in SYMBOL_FONTS and character != " "
 
 
 def is_private(character):

@@ -26,6 +26,8 @@ Puis démarrer :
 docker compose up --build --wait
 ```
 
+La première fois, Docker télécharge le moteur choisi et Python (`docker.io`, et `ghcr.io` pour Euro-Office), puis trois polices (`raw.githubusercontent.com`).
+
 La commande rend la main quand le service est prêt, sur `http://127.0.0.1:9673`. Si elle échoue sans dire pourquoi, voir `docker compose logs`. Pour changer un réglage, modifier `.env` et relancer la même commande. `docker compose down --volumes` arrête tout.
 
 | Réglage | Valeur par défaut |
@@ -54,7 +56,11 @@ Les documents restent en mémoire vive et disparaissent à la fermeture. Si `doc
 
 ## Ajouter des polices
 
-Un PDF s'imprime avec les polices du moteur, toutes libres. Celles qui manquent sont [au journal](#lire-le-journal), sauf Arial, Arial Narrow, Calibri, Cambria, Courier New et Times New Roman, remplacées par des polices de mêmes largeurs. Certains symboles sans police font [refuser le PDF](docs/compatibility-matrix.md#pdf).
+Un PDF s'imprime avec les polices du moteur, toutes libres. Celles qui manquent sont [au journal](#lire-le-journal), sauf Arial, Arial Narrow, Calibri, Cambria, Courier New et Times New Roman, remplacées par des polices de mêmes largeurs.
+
+Les cases ☐ et ☑, le signe ✓, les flèches et les puces courantes de Symbol, Wingdings et Webdings s'impriment sans rien ajouter. Leurs [autres symboles](docs/compatibility-matrix.md#symboles), comme ☒ en Wingdings, font refuser le PDF tant que la police n'est pas ajoutée.
+
+Vérifier d'abord la licence d'une police. Microsoft [ne permet pas](https://learn.microsoft.com/en-us/typography/fonts/font-faq) de copier celles de Windows sur un serveur.
 
 Pour ajouter des polices, déposer leurs fichiers (`.ttf`, `.otf` ou `.ttc`), lisibles par tous les comptes, dans `fonts/`, que Git ignore. Un changement dans ce dossier ne compte qu'après un redémarrage du moteur, qui ferme les documents ouverts. La seconde commande attend qu'il soit prêt :
 
@@ -109,7 +115,7 @@ Une application lancée par « Exécuter en tant qu'administrateur » pourrait n
 | `session`, `document` | Numéros internes, donnés dans l'ordre depuis le démarrage du proxy et dans la session |
 | `bytes` | Taille du modèle reçu ou du document rendu |
 | `count` | Nombre d'occurrences remplacées |
-| `missing_fonts` | Pour un PDF rendu, ou refusé faute de police, [polices](#ajouter-des-polices) du texte latin et des puces qui manquent au moteur, vingt au plus |
+| `missing_fonts` | Pour un PDF rendu, ou refusé faute de police, [polices](#ajouter-des-polices) du texte latin et des puces que le moteur n'a pas, ou pas en entier, vingt au plus |
 | `repeated` | `true` quand l'appelant a renvoyé sa dernière demande : seul un enregistrement est alors refait |
 | `result` | `ok`, ou l'identifiant de l'erreur rendue |
 | `seconds` | Durée de l'opération |
