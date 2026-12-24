@@ -12,6 +12,7 @@ import os
 import secrets
 import shutil
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -46,11 +47,12 @@ WINDOWS_DOCUMENTS = Path(shell.SHGetFolderPath(0, shellcon.CSIDL_PERSONAL, None,
 TOKEN = secrets.token_hex(32)
 
 # Les numéros de Word : une application cliente peut les employer sans les demander.
-VISIBLE, DISPLAY_ALERTS, QUIT = 23, 94, 1105
+VISIBLE, DISPLAY_ALERTS, QUIT, EXPORT = 23, 94, 1105, 552
 METHOD, READ, WRITE = pythoncom.DISPATCH_METHOD, pythoncom.DISPATCH_PROPERTYGET, pythoncom.DISPATCH_PROPERTYPUT
 
 WD_EXPORT_FORMAT_PDF = 17
 WD_FIND_STOP = 0
+WD_FORMAT_PDF = 17
 WD_FORMAT_XML_DOCUMENT = 12
 WD_REPLACE_ALL = 2
 
@@ -78,9 +80,19 @@ $word.Quit([ref]0)
 try { $word.Quit([ref]0) } catch { "{0:X}" -f $_.Exception.GetBaseException().HResult }
 """
 # .NET est le seul de ces programmes à savoir donner un argument par son nom.
-QUIT_BY_NAME = """
+CALL_BY_NAME = """
+param([string]$template, [string]$output)
+function Call($target, $method, $arguments) {
+    $values, $names = [object[]]@($arguments.Values), [string[]]@($arguments.Keys)
+    [System.__ComObject].InvokeMember($method, "InvokeMethod", $null, $target, $values, $null, $null, $names)
+}
 $word = New-Object -ComObject PocWord.Application
-[void][System.__ComObject].InvokeMember("Quit", "InvokeMethod", $null, $word, @(0), $null, $null, @("savechanges"))
+$document = Call $word.Documents "Open" ([ordered]@{ readonly = $true; FileName = $template })
+Call $document.Content.Find "Execute" ([ordered]@{ Replace = 2; replacewith = "Dupont"; FindText = "{{nom}}" })
+Call $document "SaveAs2" ([ordered]@{ FileFormat = 12; FileName = "$output.docx" })
+Call $document "ExportAsFixedFormat" ([ordered]@{ ExportFormat = 17; OutputFileName = "$output.pdf" })
+Call $document "Close" @{ SaveChanges = 0 }
+Call $word "Quit" @{ SaveChanges = 0 }
 """
 
 # Les mêmes appels que client/generate.py, dans ces deux langages.
@@ -385,10 +397,11 @@ class ClientProgramTest(ComTest):
             with self.subTest(system=system, extension=extension):
                 self.assertEqual(answer, ["0 0", "1 -1", gone[extension]])
 
-    def test_names_an_argument(self):
-        quitted = len(SERVICE.sessions("quit"))
-        self.assertEqual(run_script("System32", "ps1", QUIT_BY_NAME), [])
-        self.assertTrue(wait_until(lambda: len(SERVICE.sessions("quit")) == quitted + 1))
+    def test_names_the_arguments(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(run_script("System32", "ps1", CALL_BY_NAME, TEMPLATE, Path(folder, "a")), ["True"])
+            for file in ("a.docx", "a.pdf"):
+                self.assertEqual(read_replacements(Path(folder, file)), [(ANY_CASE, "Dupont")])
 
     def test_works_without_the_description_of_the_types(self):
         word = win32com.client.dynamic.DumbDispatch(NAME)
@@ -718,6 +731,8 @@ class OpenTest(FolderTest):
         for name in (rf"{folder.name}\a.docx", rf".\{folder.name}\a.docx", f"{folder.name}/a.docx"):
             with self.subTest(name):
                 self.assertEqual(documents.Open(name, False, True)._oleobj_, expected._oleobj_)
+        expected.SaveAs2(rf"{folder.name}\b", WD_FORMAT_XML_DOCUMENT)
+        self.assertTrue((folder / "b.docx").exists())
 
     def test_opens_a_template_that_someone_edits(self):
         with self.template.open("r+b"):
@@ -761,6 +776,137 @@ class OpenTest(FolderTest):
         for arguments, code in (((), 0x8002000F), ((12,), 0x80020005), ((None,), 0x80020005)):
             with self.subTest(arguments), self.assertFails(code):
                 documents.Open(*arguments)
+
+
+class SaveTest(FolderTest):
+    """Les noms donnés à SaveAs2 et à ExportAsFixedFormat, et le fichier que le document garde ensuite."""
+
+    def setUp(self):
+        super().setUp()
+        self.template = Path(shutil.copy(TEMPLATE, self.folder / "modèle.docx"))
+        self.documents = self.start().Documents
+        self.document = self.documents.Open(str(self.template), False, True)
+
+    def test_adds_the_extension_only_to_a_name_without_a_point(self):
+        for save, file_format, extension in (
+            (self.document.SaveAs2, WD_FORMAT_XML_DOCUMENT, ".docx"),
+            (self.document.SaveAs2, WD_FORMAT_PDF, ".pdf"),
+            (self.document.ExportAsFixedFormat, WD_EXPORT_FORMAT_PDF, ".pdf"),
+        ):
+            for name, written in (
+                ("nom", f"nom{extension}"),
+                ("nom ", f"nom {extension}"),
+                ("nom.", "nom"),
+                ("nom.prenom", "nom.prenom"),
+                ("nom..docx", "nom..docx"),
+                ("nom.docx ", "nom.docx"),
+                (" nom.docx", " nom.docx"),
+            ):
+                with self.subTest(name, extension=extension), tempfile.TemporaryDirectory(dir=self.folder) as folder:
+                    save(f"{folder}/{name}", file_format)
+                    self.assertEqual(os.listdir(folder), [written])
+
+    def test_refuses_a_wrong_output_like_word(self):
+        """Aucun fichier ne change, et le document reste utilisable."""
+        read_only, locked, other = (self.folder / name for name in ("protégé.docx", "occupé.docx", "autre.docx"))
+        for file in (read_only, locked, other):
+            shutil.copy(TEMPLATE, file)
+        read_only.chmod(stat.S_IREAD)
+        self.documents.Open(str(other), False, True)
+        files = read_files(self.folder)
+        absent = self.folder / "absent" / "a.docx"
+        forbidden = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        # Création de fichiers interdite à tous les comptes.
+        run("icacls", forbidden, "/deny", "*S-1-1-0:(WD)")
+        with locked.open("rb"):
+            for file, code in (
+                (absent, 0x800A1420),
+                (self.folder / "a?.docx", 0x800A1420),
+                # Ce qu'écrirait une application cliente pour un patient sans nom.
+                (self.folder / ".docx", 0x800A1420),
+                (f"{self.folder}\\", 0x800A1420),
+                ("", 0x800A1420),
+                (other, 0x800A1421),
+                (self.template, 0x800A1423),
+                (read_only, 0x800A1423),
+                (forbidden / "a.docx", 0x800A1424),
+                (locked, 0x800A14E9),
+                (through_network(absent), 0x800A1420),
+                (through_network(other), 0x800A1551),
+                (through_network(self.template), 0x800A1551),
+                (through_network(read_only), 0x800A1771),
+                (through_network(forbidden / "a.docx"), 0x800A1771),
+                (through_network(locked), 0x800A1551),
+            ):
+                for save, file_format, expected in (
+                    (self.document.SaveAs2, WD_FORMAT_XML_DOCUMENT, code),
+                    (self.document.SaveAs2, WD_FORMAT_PDF, 0x800A1066),
+                    (self.document.ExportAsFixedFormat, WD_EXPORT_FORMAT_PDF, 0x80004005),
+                ):
+                    with self.subTest(file=file, code=f"0x{expected:X}"), self.assertFails(0x80020009, expected):
+                        save(str(file), file_format)
+        self.assertEqual(read_files(self.folder), files)
+        self.assertEqual(list(forbidden.iterdir()), [])
+        self.document.SaveAs2(str(locked), WD_FORMAT_XML_DOCUMENT)
+        self.assertNotEqual(locked.read_bytes(), files[locked.name])
+
+    def test_a_docx_becomes_the_open_file_but_a_pdf_does_not(self):
+        pdf, docx = str(self.folder / "a.pdf"), str(self.folder / "a.docx")
+        self.document.SaveAs2(pdf, WD_FORMAT_PDF)
+        self.document.ExportAsFixedFormat(pdf, WD_EXPORT_FORMAT_PDF)
+        self.assertEqual(self.documents.Open(str(self.template), False, True)._oleobj_, self.document._oleobj_)
+        self.document.SaveAs2(docx, WD_FORMAT_XML_DOCUMENT)
+        self.assertEqual(self.documents.Open(docx, False, True)._oleobj_, self.document._oleobj_)
+        self.assertNotEqual(self.documents.Open(str(self.template), False, True)._oleobj_, self.document._oleobj_)
+
+    def test_saves_in_the_open_file_without_a_name(self):
+        with self.assertFails(0x80020009, 0x800A1423):
+            self.document.SaveAs2()
+        # Le nouveau fichier n'est plus en lecture seule. Lui aussi garde un nom sans extension.
+        self.document.SaveAs2(str(self.folder / "a."), WD_FORMAT_XML_DOCUMENT)
+        replace(self.document, "{{nom}}", "Dupont")
+        self.document.SaveAs2()
+        self.assertEqual([value for _, value in read_replacements(self.folder / "a")], ["Dupont"])
+        with self.assertFails(0x80020009, 0x800A1066):
+            self.document.SaveAs2(OMITTED, WD_FORMAT_PDF)
+        self.assertEqual({file.name for file in self.folder.iterdir()}, {"modèle.docx", "a"})
+
+        editable = self.documents.Open(str(self.template), False, False)
+        replace(editable, "{{nom}}", "Martin")
+        editable.SaveAs2()
+        self.assertEqual([value for _, value in read_replacements(self.template)], ["Martin"])
+
+    def test_converts_the_arguments_of_export_like_word(self):
+        """Les deux premiers ont un type imposé, contrairement à ceux des autres méthodes."""
+        output, document = self.folder / "a.pdf", self.document._oleobj_
+        for arguments in (("17",), (17.4,), (17, OMITTED), (17, "False")):
+            with self.subTest(arguments):
+                document.Invoke(EXPORT, 0, METHOD, False, str(output), *arguments)
+                output.unlink()
+        for arguments, code in (
+            ((), 0x8002000E),
+            ((str(output),), 0x8002000E),
+            ((str(output), OMITTED), 0x8002000F),
+            ((str(output), "abc"), 0x80020005),
+            ((str(output), None), 0x80020005),
+            ((str(output), 2**40), 0x8002000A),
+            ((str(output), 17, "abc"), 0x80020005),
+        ):
+            with self.subTest(arguments), self.assertFails(code):
+                document.Invoke(EXPORT, 0, METHOD, False, *arguments)
+        self.assertFalse(output.exists())
+
+    def test_takes_a_number_as_a_name_only_to_export(self):
+        # Tiré au hasard, car le fichier est écrit dans « Documents ».
+        number = 10**9 + secrets.randbelow(10**9)
+        output = WINDOWS_DOCUMENTS / f"{number}.pdf"
+        self.addCleanup(output.unlink, missing_ok=True)
+        for file_format in (WD_FORMAT_XML_DOCUMENT, WD_FORMAT_PDF):
+            with self.subTest(file_format), self.assertFails(0x80020005):
+                self.document.SaveAs2(number, file_format)
+        self.assertFalse(output.exists())
+        self.document._oleobj_.Invoke(EXPORT, 0, METHOD, False, number, WD_EXPORT_FORMAT_PDF)
+        self.assertTrue(output.exists())
 
 
 class LeaveTest(FolderTest):
@@ -851,21 +997,6 @@ class DocumentTest(FolderTest):
         document.SaveAs2(str(file), WD_FORMAT_XML_DOCUMENT)
         self.assertNotIn(b"ancien", file.read_bytes())
         self.assertEqual(list(self.folder.iterdir()), [file])
-
-    def test_keeps_the_former_file_when_it_cannot_write(self):
-        document, file = self.open(), self.folder / "sortie.docx"
-        file.write_bytes(b"ancien")
-        # Tenu ouvert par un autre programme.
-        with file.open("rb"):
-            for save, file_format in (
-                (document.SaveAs2, WD_FORMAT_XML_DOCUMENT),
-                (document.ExportAsFixedFormat, WD_EXPORT_FORMAT_PDF),
-            ):
-                with self.subTest(file_format=file_format), self.assertRaises(pythoncom.com_error):
-                    save(str(file), file_format)
-        self.assertEqual(read_files(self.folder), {file.name: b"ancien"})
-        document.SaveAs2(str(file), WD_FORMAT_XML_DOCUMENT)
-        self.assertNotEqual(file.read_bytes(), b"ancien")
 
     def test_sends_no_file_name(self):
         relay = Relay()

@@ -8,17 +8,27 @@ namespace OfficeComutator;
 [ClassInterface(ClassInterfaceType.None)]
 public sealed class WordDocument : ComObject
 {
+    const int DocxFormat = 12;
+
+    // Pour un PDF, SaveAs2 donne la même erreur quelle que soit la cause. ExportAsFixedFormat aussi, mais une autre.
+    const uint PdfNotSaved = 0x800A1066;
+
+    readonly WordDocuments documents;
     readonly Session session;
     readonly string identifier;
+    bool isReadOnly;
 
-    internal WordDocument(Session session, string path, byte[] template) : base(typeof(_Document))
+    internal WordDocument(WordDocuments documents, Session session, string path, bool isReadOnly, byte[] template)
+        : base(typeof(_Document))
     {
+        this.documents = documents;
         this.session = session;
+        this.isReadOnly = isReadOnly;
         FilePath = path;
         identifier = session.Open(template);
     }
 
-    internal string FilePath { get; }
+    internal string FilePath { get; private set; }
 
     internal bool IsClosed { get; private set; }
 
@@ -27,12 +37,26 @@ public sealed class WordDocument : ComObject
 
     public void SaveAs2(Dictionary<string, object> arguments)
     {
-        WriteFile("SaveAs2", "FileName", arguments);
+        string name = Files.TakeName(arguments, "FileName");
+        if (!arguments.ContainsKey("FileFormat"))
+        {
+            arguments["FileFormat"] = DocxFormat;
+        }
+        byte[] content = Ask(() => session.Save(identifier, "SaveAs2", arguments));
+        if (Convert.ToInt32(arguments["FileFormat"]) == DocxFormat)
+        {
+            WriteDocx(name == null ? FilePath : Files.Resolve(name, 0x800A1420, ".docx"), content);
+        }
+        else
+        {
+            WritePdf(name ?? throw new WordError(PdfNotSaved, "Un PDF a besoin d'un nom."), content, PdfNotSaved);
+        }
     }
 
     public void ExportAsFixedFormat(Dictionary<string, object> arguments)
     {
-        WriteFile("ExportAsFixedFormat", "OutputFileName", arguments);
+        string name = Files.TakeName(arguments, "OutputFileName");
+        WritePdf(name, Ask(() => session.Save(identifier, "ExportAsFixedFormat", arguments)), WordError.Failure);
     }
 
     public void Close(Dictionary<string, object> arguments)
@@ -63,12 +87,42 @@ public sealed class WordDocument : ComObject
         }
     }
 
-    /// <summary>Demande le document au proxy, sans le nom du fichier, puis l'écrit.</summary>
-    void WriteFile(string method, string nameArgument, Dictionary<string, object> arguments)
+    /// <summary>Écrit un DOCX. Comme dans Word, c'est ensuite lui qui est ouvert, et non plus le modèle.</summary>
+    void WriteDocx(string path, byte[] content)
     {
-        var name = (string)arguments[nameArgument];
-        arguments.Remove(nameArgument);
-        Files.Write(name, Ask(() => session.Save(identifier, method, arguments)));
+        WordDocument owner = documents.Find(path);
+        if (owner != null && owner != this)
+        {
+            throw new WordError(0x800A1421, "Ce fichier est celui d'un autre document ouvert.");
+        }
+        if (owner == this && isReadOnly)
+        {
+            throw new WordError(0x800A1423, "Le document est ouvert en lecture seule : lui donner un autre nom.");
+        }
+        if (owner == null && documents.Hold(path))
+        {
+            throw Files.Busy(path);
+        }
+        Files.Write(path, content);
+        FilePath = path;
+        isReadOnly = false;
+    }
+
+    void WritePdf(string name, byte[] content, uint error)
+    {
+        string path = Files.Resolve(name, error, ".pdf");
+        if (documents.Hold(path))
+        {
+            throw new WordError(error, "Ce fichier est celui d'un document ouvert.");
+        }
+        try
+        {
+            Files.Write(path, content);
+        }
+        catch (WordError failure)
+        {
+            throw new WordError(error, failure.Message);
+        }
     }
 
     /// <summary>
