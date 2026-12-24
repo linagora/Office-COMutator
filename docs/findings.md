@@ -189,6 +189,28 @@ Avec lui, l'application cliente de démonstration, changée d'une seule ligne, f
 - **Quand l'application cliente est tuée, l'adaptateur COM s'arrête en une seconde environ.** Il surveille lui-même le processus qui l'appelle, car Windows ne le prévient qu'au bout de six à sept minutes. Un réglage de Windows, `COMGLB_FAST_RUNDOWN`, ne suffisait pas : quand l'application était tuée pendant un appel, l'arrêt venait jusqu'à quatre minutes plus tard. Chaque fois, 28 applications ont été tuées sur chaque machine.
 - **Quand le service est arrêté, l'appel en cours échoue au bout de 30 secondes**, comme si Word s'était arrêté. Si le réseau devient muet, sans couper la connexion, il faut d'abord attendre la réponse 70 secondes, donc 100 en tout. Une réponse trop lente est redemandée une fois. D'après le code, un appel dure 200 secondes au pire.
 
+## Dix séries de suite
+
+`scripts/phase4.sh` lance dix fois de suite l'application cliente dans la VM, avec le même service, puis fait faire le même travail à Word. Essai du 24 décembre 2026, avec trois patients par série. Les durées sont en secondes : la médiane, puis la plus courte et la plus longue.
+
+| | ONLYOFFICE Docs Community | Euro-Office | Word |
+|---|---|---|---|
+| Fichiers conformes, DOCX et PDF | 60/60 | 60/60 | 60/60 |
+| Une série, de la création de l'objet `Application` à `Quit` | 3,2 (2,7 à 6,4) | 3,9 (3,4 à 6,1) | 3,5 (2,2 à 7,4) |
+| Création de cet objet | 0,86 (0,74 à 2,17) | 0,65 (0,52 à 1,42) | 1,48 (0,96 à 3,45) |
+| Ouverture des trois modèles | 1,03 (0,70 à 1,67) | 1,93 (1,63 à 2,35) | 0,38 (0,24 à 1,69) |
+| Les neuf remplacements | 0,20 (0,17 à 0,47) | 0,19 (0,16 à 0,40) | 0,05 (0,03 à 0,22) |
+| Les trois DOCX | 0,49 (0,33 à 0,70) | 0,38 (0,33 à 0,59) | 0,20 (0,11 à 0,36) |
+| Les trois PDF | 0,36 (0,29 à 0,61) | 0,53 (0,44 à 1,21) | 0,61 (0,44 à 1,87) |
+| Mémoire du moteur, première et dixième série | 19 et 19 Mio | 60 et 60 Mio | |
+| Charge du Mac, qui a 14 cœurs | 13 à 16 | 10 à 12 | 10 à 14 |
+
+- **Une série prend à peu près le même temps qu'avec Word** : ouvrir un modèle est plus long, obtenir l'objet `Application` est plus court. Avec chaque moteur, la première série est la plus longue.
+- **Le service ne garde rien** : après chaque série, ni session, ni document ouvert. Sa mémoire n'augmente pas. Le proxy en prend 19 Mio.
+- **Word ne démarre jamais** pendant les séries d'un moteur, ni entre elles.
+- **Échec essayé dans la VM** : avec un chiffre faux dans le téléphone d'un patient de la deuxième série, les séries suivantes ont lieu, la commande nomme le DOCX et le PDF de ce patient, puis échoue.
+- **Programme** : celui que GitHub a compilé et essayé, comme à la porte G3.
+
 ## Modèles publics
 
 Essai du 24 décembre 2026, avec [`scripts/try-templates.sh`](../README.md#essayer-ses-modèles), sur quarante modèles publiés par des administrations, des universités et d'autres organismes, dont trente-deux en français. Aucun n'est dans ce dépôt. Les deux moteurs donnent le même relevé, au mot près.
