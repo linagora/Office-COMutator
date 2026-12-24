@@ -6,7 +6,6 @@ Le proxy est le vrai, devant un faux moteur.
 """
 
 import contextlib
-import csv
 import datetime
 import decimal
 import itertools
@@ -23,7 +22,6 @@ import tempfile
 import threading
 import time
 import unittest
-import winreg
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -33,20 +31,30 @@ import win32con
 import win32file
 import win32gui
 import win32process
+from installed_adapter import (
+    COMPILED_ADAPTER,
+    FOLDER,
+    JOURNAL,
+    PATIENTS,
+    PREVIOUS_JOURNAL,
+    PROG_ID,
+    ROOT,
+    SETTINGS,
+    TEMPLATE,
+    prepare_client_application,
+    read_registry,
+    refuse_if_installed,
+    registered_keys,
+    running_adapters,
+    stop_adapters,
+    wait_until,
+    word_calls,
+)
 from probe_objects import OPEN
 from probe_word import EXECUTE, OMITTED
 from win32com.shell import shell, shellcon
 from word_answers import EMPTY, network_drive, through_drive, through_network
 
-ROOT = Path(__file__).resolve().parent.parent
-ADAPTER = ROOT / "artifacts" / "com-adapter"
-TEMPLATE, PATIENTS = ROOT / "fixtures" / "template.docx", ROOT / "fixtures" / "patients.csv"
-NAME = "PocWord.Application"
-CLASS = "{1762140F-8029-4FD8-AB7F-DADEFFE8C068}"
-FOLDER = Path(os.environ["LOCALAPPDATA"], "Office-COMutator")
-SETTINGS = FOLDER / "adapter.env"
-JOURNAL = FOLDER / "adapter.log"
-PREVIOUS_JOURNAL = FOLDER / "adapter.log.1"
 WINDOWS_DOCUMENTS = Path(shell.SHGetFolderPath(0, shellcon.CSIDL_PERSONAL, None, 0))
 TOKEN = secrets.token_hex(32)
 MAX_SIZE_MB = 50
@@ -349,12 +357,6 @@ def read_journal():
     return [json.loads(line) for line in JOURNAL.read_text(encoding="utf-8").splitlines()]
 
 
-def adapters():
-    """Numéros des processus de l'adaptateur COM."""
-    rows = csv.reader(run("tasklist", "/fi", "imagename eq PocWord.exe", "/fo", "csv", "/nh"))
-    return {int(row[1]) for row in rows if len(row) > 1}
-
-
 def visible_windows():
     """Numéros des processus qui ont une fenêtre visible."""
     found = set()
@@ -364,27 +366,6 @@ def visible_windows():
             found.add(win32process.GetWindowThreadProcessId(window)[1])
 
     win32gui.EnumWindows(look, None)
-    return found
-
-
-def wait_until(condition, seconds=10):
-    """Attend une condition, et dit si elle a été remplie à temps."""
-    deadline = time.monotonic() + seconds
-    while not condition() and time.monotonic() < deadline:
-        time.sleep(0.05)
-    return condition()
-
-
-def read_registry(path=r"Software\Classes"):
-    """Relève les clés du compte courant où COM cherche ses objets, avec leurs valeurs."""
-    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as key:
-        subkeys, values, _ = winreg.QueryInfoKey(key)
-        found = {path: [winreg.EnumValue(key, i) for i in range(values)]}
-        names = [winreg.EnumKey(key, i) for i in range(subkeys)]
-    for name in names:
-        # Windows y note sans cesse des dates, et COM n'y cherche rien.
-        if name != "Local Settings":
-            found |= read_registry(rf"{path}\{name}")
     return found
 
 
@@ -428,17 +409,14 @@ def replace(document, text, value):
 
 def setUpModule():
     global SERVICE
-    installed = [str(file) for file in (SETTINGS, JOURNAL) if file.exists()]
-    installed += [key for key in read_registry() if CLASS in key or NAME in key]
-    if installed:
-        sys.exit(f"L'adaptateur COM est déjà installé pour ce compte. À retirer avant les tests : {installed}")
+    refuse_if_installed()
     SERVICE = Service()
     unittest.addModuleCleanup(SERVICE.process.kill)
     FOLDER.mkdir(exist_ok=True)
     unittest.addModuleCleanup(remove_files)
     write_settings()
-    unittest.addModuleCleanup(run, ADAPTER / "unregister.cmd")
-    run(ADAPTER / "register.cmd")
+    unittest.addModuleCleanup(run, COMPILED_ADAPTER / "unregister.cmd")
+    run(COMPILED_ADAPTER / "register.cmd")
 
 
 class ComTest(unittest.TestCase):
@@ -448,7 +426,7 @@ class ComTest(unittest.TestCase):
 
     def start(self):
         """Demande l'objet Application, qui sera quitté à la fin du test."""
-        word = win32com.client.DispatchEx(NAME)
+        word = win32com.client.DispatchEx(PROG_ID)
         self.addCleanup(self.quit, word)
         return word
 
@@ -478,36 +456,24 @@ class ComTest(unittest.TestCase):
             self.assertEqual(details[1], "Microsoft Word")
 
     def assertAdapterStops(self, seconds=10):
-        stopped = wait_until(lambda: not adapters(), seconds)
-        if not stopped:
-            # Sinon, tous les tests suivants échoueraient aussi.
-            run("taskkill", "/f", "/im", "PocWord.exe")
-        self.assertTrue(stopped, "un adaptateur COM reste ouvert")
+        # Arrêté de force, sinon : tous les tests suivants échoueraient aussi.
+        self.assertTrue(stop_adapters(seconds), "un adaptateur COM reste ouvert")
 
 
 class RegistrationTest(unittest.TestCase):
     def test_adds_two_keys_and_removes_them(self):
-        run(ADAPTER / "unregister.cmd")
+        run(COMPILED_ADAPTER / "unregister.cmd")
         before = read_registry()
-        run(ADAPTER / "register.cmd")
+        run(COMPILED_ADAPTER / "register.cmd")
         during = read_registry()
-        run(ADAPTER / "unregister.cmd")
+        run(COMPILED_ADAPTER / "unregister.cmd")
         after = read_registry()
-        run(ADAPTER / "register.cmd")
+        run(COMPILED_ADAPTER / "register.cmd")
 
         self.assertEqual(after, before)
-        program = f'"{ADAPTER / "PocWord.exe"}"'
-        added = {key: values for key, values in during.items() if key not in before}
         self.assertEqual({key: during[key] for key in before}, before)
-        self.assertEqual(
-            added,
-            {
-                rf"Software\Classes\{NAME}": [],
-                rf"Software\Classes\{NAME}\CLSID": [("", CLASS, winreg.REG_SZ)],
-                rf"Software\Classes\CLSID\{CLASS}": [],
-                rf"Software\Classes\CLSID\{CLASS}\LocalServer32": [("", program, winreg.REG_SZ)],
-            },
-        )
+        added = {key: during[key] for key in during if key not in before}
+        self.assertEqual(added, registered_keys(COMPILED_ADAPTER))
 
 
 class ClientProgramTest(ComTest):
@@ -528,7 +494,7 @@ class ClientProgramTest(ComTest):
                 self.assertEqual(read_replacements(Path(folder, file)), [(ANY_CASE, "Dupont")])
 
     def test_works_without_the_description_of_the_types(self):
-        word = win32com.client.dynamic.DumbDispatch(NAME)
+        word = win32com.client.dynamic.DumbDispatch(PROG_ID)
         # pywin32 ne sait alors pas appeler Quit, même celui de Word.
         self.addCleanup(word._oleobj_.Invoke, QUIT, 0, METHOD, True, 0)
         word.Visible = True
@@ -560,7 +526,7 @@ class ApplicationTest(ComTest):
 
     def test_shows_no_window(self):
         self.start().Visible = True
-        self.assertEqual(visible_windows() & adapters(), set())
+        self.assertEqual(visible_windows() & running_adapters(), set())
 
     def test_reading_quit_does_not_quit(self):
         word = self.start()
@@ -616,9 +582,9 @@ class ApplicationTest(ComTest):
     def test_each_application_has_its_process_and_its_session(self):
         (first, one), (second, other) = self.start_and_find_session(), self.start_and_find_session()
         self.assertNotEqual(one, other)
-        self.assertEqual(len(adapters()), 2)
+        self.assertEqual(len(running_adapters()), 2)
         first.Quit(0)
-        self.assertTrue(wait_until(lambda: len(adapters()) == 1))
+        self.assertTrue(wait_until(lambda: len(running_adapters()) == 1))
         self.assertIs(second.Visible, False)
         self.assertNotIn(other, SERVICE.sessions("quit"))
 
@@ -637,7 +603,7 @@ class ApplicationTest(ComTest):
                 else:
                     SETTINGS.unlink()
                 with self.assertFails(code):
-                    win32com.client.DispatchEx(NAME)
+                    win32com.client.DispatchEx(PROG_ID)
                 line = read_journal()[-1]
                 self.assertEqual((line["member"], line["result"]), ("CreateInstance", f"0x{code:08X}"))
                 self.assertIn(reason, line["message"])
@@ -1137,7 +1103,7 @@ class AbandonTest(FolderTest):
 
     def test_quits_when_the_client_application_drops_its_objects(self):
         with SERVICE.operations() as operations:
-            find = win32com.client.DispatchEx(NAME).Documents.Open(str(TEMPLATE), False, True).Content.Find
+            find = win32com.client.DispatchEx(PROG_ID).Documents.Open(str(TEMPLATE), False, True).Content.Find
             # Plus long que le temps mis pour quitter : garder un seul objet suffit.
             time.sleep(2)
             self.assertIs(execute_only(find, FindText="{{nom}}", ReplaceWith="Dupont", Replace=WD_REPLACE_ALL), True)
@@ -1228,18 +1194,10 @@ class DocumentTest(FolderTest):
 
         Elle doit faire les mêmes appels qu'à Word, et recevoir les documents que rend le proxy.
         """
-        original = (ROOT / "client" / "generate.py").read_bytes()
-        client, calls, output = (self.folder / name for name in ("generate.py", "calls.jsonl", "documents"))
-        client.write_bytes(original.replace(b'"Word.Application"', f'"{NAME}"'.encode()))
-        lines = zip(original.splitlines(), client.read_bytes().splitlines(), strict=True)
-        self.assertEqual(sum(before != after for before, after in lines), 1)
-
+        calls, output = self.folder / "calls.jsonl", self.folder / "documents"
         with SERVICE.operations() as operations:
-            trace = ROOT / "tests" / "trace_com.py"
-            run(sys.executable, "-X", "utf8", trace, calls, client, TEMPLATE, PATIENTS, output)
-        word_calls = (ROOT / "tests" / "word_calls.jsonl").read_text(encoding="utf-8")
-        # Seul écart : Word décrit le document ouvert comme un objet COM quelconque, sans dire qu'il se pilote.
-        self.assertEqual(calls.read_text(encoding="utf-8"), word_calls.replace('"VT_13"', '"DISPATCH"'))
+            run(*prepare_client_application(self.folder, calls, output))
+        self.assertEqual(calls.read_text(encoding="utf-8"), word_calls())
         self.assertEqual(len(self.expected), 6)
         self.assertEqual(read_files(output), self.expected)
         return operations
@@ -1331,7 +1289,7 @@ class OutageTest(FolderTest):
         document = self.open()
         relay.stop()
         with ThreadPoolExecutor(1, initializer=pythoncom.CoInitialize) as pool:
-            other = pool.submit(win32com.client.DispatchEx, NAME)
+            other = pool.submit(win32com.client.DispatchEx, PROG_ID)
             started = time.monotonic()
             with self.assertFails(0x800706BA):
                 replace(document, "{{nom}}", "Dupont")
@@ -1407,7 +1365,7 @@ class AnswersTest(FolderTest):
 
     def test_answers_like_word_or_refuses(self):
         fixtures = shutil.copytree(ROOT / "fixtures", self.folder / "fixtures")
-        ours = read_answers(run(sys.executable, "-X", "utf8", ROOT / "tests" / "word_answers.py", NAME, fixtures))
+        ours = read_answers(run(sys.executable, "-X", "utf8", ROOT / "tests" / "word_answers.py", PROG_ID, fixtures))
         word = read_answers((ROOT / "tests" / "word_answers.jsonl").read_text(encoding="utf-8").splitlines())
         self.assertEqual(ours.keys(), word.keys())
         unlike = {case: answer for case, answer in ours.items() if answer != word[case]}
@@ -1464,7 +1422,7 @@ class JournalTest(ComTest):
     def test_keeps_the_lines_of_all_adapters(self):
         def read_often(_):
             pythoncom.CoInitialize()
-            word = win32com.client.DispatchEx(NAME)
+            word = win32com.client.DispatchEx(PROG_ID)
             for _ in range(100):
                 word.Visible  # noqa: B018
             word.Quit(0)
