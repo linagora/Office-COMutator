@@ -79,7 +79,7 @@ Il lui faut Windows 10 ou 11 à jour, dont .NET Framework 4.8 fait partie. Le co
 powershell -ExecutionPolicy Bypass -File com-adapter\build.ps1
 ```
 
-Puis, sur chaque poste, sans droits d'administration :
+GitHub le compile aussi, pour chaque PR et à chaque changement de `main` ([où le prendre](docs/windows-setup.md#4-produire-les-documents-avec-ladaptateur-com)). Puis, sur chaque poste, sans droits d'administration :
 
 1. Copier le dossier `artifacts\com-adapter` à un endroit où il restera.
 2. Écrire l'adresse et le jeton du service dans `%LOCALAPPDATA%\Office-COMutator\adapter.env` :
@@ -201,6 +201,17 @@ scripts/phase2.sh euro-office
 ```
 
 Le script démarre une installation séparée, produit trois DOCX et trois PDF avec l'[exemple de l'API](docs/example.py), les contrôle comme la référence, puis supprime l'installation. Les documents et le journal du proxy restent dans `artifacts/phase2/`.
+
+## Reproduire la phase 3
+
+Dans la même VM que la phase 1, avec Word fermé. Ce script y touche au registre : prendre d'abord un snapshot, puis mettre l'adaptateur COM compilé dans `artifacts/com-adapter/` ([préparation](docs/windows-setup.md#4-produire-les-documents-avec-ladaptateur-com)).
+
+```bash
+scripts/phase3.sh onlyoffice
+scripts/phase3.sh euro-office
+```
+
+Il démarre une installation séparée, qui n'écoute que dans le réseau de Parallels. Dans la VM, il ajoute les clés de registre de l'adaptateur COM, lance l'application cliente de la phase 1, changée d'une ligne, puis retire tout. Il contrôle enfin les documents comme la référence. Les documents et les journaux restent dans `artifacts/phase3/`.
 
 ## Contenu
 
