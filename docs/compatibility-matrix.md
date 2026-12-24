@@ -320,14 +320,18 @@ Les autres modèles qui affichent la date du jour sont acceptés, mais ne sont r
 
 ## Mise en forme perdue par les moteurs
 
-Relevé en ouvrant puis en enregistrant une propriété à la fois. Le proxy accepte ces modèles, car leur texte est intact.
+Relevé en ouvrant puis en enregistrant une propriété à la fois, avec chacune de ses valeurs. Le proxy accepte ces modèles, car leur texte est intact.
 
-- **Caractères** : bordure, contour, ombre, relief, gravure, animation, point d'accentuation, largeur imposée, couleur du soulignement.
-- **Paragraphes** : coupure de mots interdite, retraits en miroir, justification répartie, réglages propres aux langues d'Asie.
-- **Tableaux** : diagonales des cellules.
+- **Traits** : une bordure pointillée, double ou ondulée devient une ligne simple, de même épaisseur et de même couleur, sans ombre. Un soulignement devient simple aussi, et perd sa couleur.
+- **Caractères** : bordure, contour, ombre, relief, gravure, animation, halo, reflet, effet 3D, point d'accentuation, largeur imposée ou étirée, crénage, variantes des lettres et des chiffres.
+- **Paragraphes** : coupure de mots interdite, retraits en miroir, justification répartie ou arabe, alignement vertical dans la ligne, sens du texte, barre verticale, réglages propres aux langues d'Asie.
+- **Listes** : une puce en image devient la puce ordinaire du même niveau.
+- **Cellules** : diagonales, texte ajusté à la largeur ou réparti sur la hauteur.
+- **Tableaux** : bordures intérieures d'une mise en forme conditionnelle, hauteur réduite d'une ligne vide, distinction entre plusieurs lignes de titre, colonnes de droite à gauche.
 - **Champs** : verrou (`w:fldLock`), qui empêche Word de les mettre à jour.
-- **Pages** : alignement vertical, bac de l'imprimante.
-- **Document** : variables, affichage du fond de page, impression en livret ou à deux pages par feuille, polices incorporées, lien entre deux zones de texte, réglages fins de la ponctuation et des bordures de page.
+- **Pages** : alignement vertical, bac de l'imprimante, sens d'écriture vertical ou de droite à gauche, report des notes de fin à la section suivante.
+- **Document** : variables, affichage du fond de page, polices incorporées, lien entre deux zones de texte.
+- **Réglages** : impression en livret ou à deux pages par feuille, réglages fins de la ponctuation et des bordures de page, plupart des réglages de compatibilité avec d'anciennes versions de Word.
 - **Images** : BMP et TIFF deviennent des JPEG, un peu moins nets, et la copie en PNG d'une image SVG est refaite. Euro-Office change aussi EMF et WMF en SVG, avec une copie en PNG. PNG, JPEG et GIF restent identiques.
 - **Écrits autrement** : un caractère spécial devient une lettre dans sa police, et un dessin VML, comme un filigrane, une forme plus récente.
 
