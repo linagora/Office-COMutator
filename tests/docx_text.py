@@ -1,11 +1,14 @@
-"""Lecture de DOCX pour les tests, avec la seule bibliothèque standard."""
+"""Lecture de DOCX pour les tests et pour scripts/try-templates.sh, avec la seule bibliothèque standard."""
 
 import posixpath
 import re
 import zipfile
 from xml.etree import ElementTree
 
-W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+# Espace de noms du texte dans un DOCX ordinaire, et dans un « Document Word Open XML strict ».
+TRANSITIONAL = b"http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+STRICT = b"http://purl.oclc.org/ooxml/wordprocessingml/main"
+W = f"{{{TRANSITIONAL.decode()}}}"
 MARKS = {W + "tab": "\t", W + "br": "\v"}
 
 
@@ -15,7 +18,7 @@ def parse(path):
         if package.testzip() is not None:
             raise ValueError(f"archive abîmée : {path}")
         return {
-            name: ElementTree.fromstring(package.read(name))
+            name: ElementTree.fromstring(package.read(name).replace(STRICT, TRANSITIONAL))
             for name in package.namelist()
             if name.endswith((".xml", ".rels"))
         }

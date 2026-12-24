@@ -24,7 +24,7 @@ flowchart LR
 
 - **Adaptateur COM** : répond à l'application cliente comme Word, traduit les appels COM en demandes, lit et écrit les fichiers du poste. Les noms de fichiers ne quittent pas le poste.
 - **Proxy** : vérifie le jeton, tient les sessions, applique les règles de Word aux arguments, limite la durée des opérations et écrit le journal. Il ne lit jamais un document.
-- **Adaptateur moteur** : lance un moteur par document et lui donne des ordres littéraux. Seul à lire les documents, il refuse ceux que le moteur ne rendrait pas comme Word. Il ne connaît ni session, ni jeton.
+- **Adaptateur moteur** : lance un moteur par document et lui donne des ordres littéraux. Seul du service à lire les documents, il refuse ceux que le moteur ne rendrait pas comme Word. Il ne connaît ni session, ni jeton.
 - **Moteur** : `docbuilder`, tel que le livrent ONLYOFFICE et Euro-Office. Il lance `x2t` pour ouvrir et enregistrer.
 
 | Fichier | Contenu |
@@ -68,7 +68,7 @@ Ce que l'appelant reçoit dans chaque cas : [api.md](api.md#coupures-et-pannes).
 ## Sécurité
 
 - Seul le proxy ouvre un port, joignable par défaut depuis la machine elle-même seulement, et protégé par un jeton.
-- Les documents ne sont lus que dans un conteneur sans réseau.
+- Le service ne lit les documents que dans un conteneur sans réseau. Seul `scripts/try-templates.sh`, que l'administrateur lance lui-même, lit des modèles sur la machine.
 - Les deux conteneurs tournent en lecture seule, sans privilège et avec une mémoire limitée.
 - Les documents restent en mémoire vive. Le journal ne contient ni valeur, ni repère, ni identifiant, ni jeton.
 - L'adaptateur COM s'installe sous un seul compte, sans droits d'administration, et n'ouvre aucun port. Le jeton est dans un fichier du profil, pas dans le registre.
