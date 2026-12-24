@@ -250,7 +250,7 @@ La commande refuse les cinq. Elle voit même le dernier deux fois : une partie m
 | Mémoire du moteur après l'essai | 21 Mio | 61 Mio |
 
 - **Une application tuée ne gêne pas les autres** : son adaptateur COM s'arrête, et sa session disparaît du service.
-- **Les objets `Application` demandés en même temps sont créés l'un après l'autre.** La dernière des cinq applications attend le sien 2,7 s avec ONLYOFFICE, 4,3 s avec Euro-Office. Le proxy n'y met que 1 ms : ce temps passe dans Windows et dans l'adaptateur COM. L'essai attend donc que chacune ait le sien pour les faire travailler ensemble.
+- **Les objets `Application` demandés en même temps sont créés l'un après l'autre.** La dernière des cinq applications attend le sien 2,7 s avec ONLYOFFICE, 4,3 s avec Euro-Office. Le proxy n'y met que 1 ms : ce temps passe dans Windows et dans l'adaptateur COM. L'essai attend donc que chacune ait le sien, puis les fait commencer à 0,2 s d'écart. Au même instant, elles fermeraient parfois leurs documents ensemble, et aucune ne quitterait à côté d'un document ouvert.
 - **Échec essayé dans la VM** : quand les patients de deux applications sont échangés, la commande refuse les documents de ces deux applications, et aucun autre, puis échoue.
 
 ## Pannes et erreurs rejouées

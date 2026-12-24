@@ -103,18 +103,18 @@ def produce_together(folder, output, killed=None):
     `killed` donne les patients d'une sixième, qui est tuée en plein travail.
     """
     started = time.monotonic()
-    signal = folder / "depart"
     with contextlib.ExitStack() as stack:
 
         def start(patients):
             places = folder / patients.stem, output / patients.stem
             for place in places:
                 place.mkdir()
-            return stack.enter_context(ClientApplication(*places, patients, signal))
+            return stack.enter_context(ClientApplication(*places, patients, folder / f"{patients.stem}.depart"))
 
-        applications = [start(patients) for patients in (*FOUR, SHORT)]
+        # Celle qui n'a qu'un patient part la première : quand elle quitte, les autres sont au milieu d'un document.
+        applications = [start(patients) for patients in (SHORT, *FOUR)]
         sixth = start(killed) if killed else None
-        start_together(signal, [*applications, sixth] if sixth else applications)
+        start_together([*applications, sixth] if sixth else applications)
         if sixth:
             kill_at_work(sixth)
             if all(application.has_finished() for application in applications):
@@ -127,18 +127,21 @@ def produce_together(folder, output, killed=None):
     return seconds
 
 
-def start_together(signal, applications):
-    """Fait commencer ces applications clientes ensemble, une fois que chacune a son objet `Application`.
+def start_together(applications):
+    """Fait commencer ces applications clientes à la suite, une fois que chacune a son objet `Application`.
 
     Ces objets sont créés l'un après l'autre : sans cela, les premières auraient fini quand les dernières commencent.
     """
 
     def all_ready():
-        return len(list(signal.parent.glob("*.pret"))) == len(applications)
+        return len(list(applications[0].signal.parent.glob("*.pret"))) == len(applications)
 
     # Une application qui a échoué ne fait pas attendre les autres.
     wait_without_word(lambda: all_ready() or any(application.has_finished() for application in applications))
-    signal.touch()
+    for application in applications:
+        application.signal.touch()
+        # Au même pas, elles fermeraient leurs documents ensemble : aucune ne quitterait à côté d'un document ouvert.
+        time.sleep(0.2)
 
 
 def produce_after_a_kill(folder, output):

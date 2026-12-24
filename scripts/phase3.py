@@ -114,6 +114,7 @@ class ClientApplication:
 
     def __init__(self, folder, output, patients=PATIENTS, signal=None):
         self.output, self.calls, self.documents = output, output / "appels-com.jsonl", folder / "documents"
+        self.signal = signal
         # Comme à la phase 1, elle ne lit et n'écrit que sur le disque de la VM.
         template, patients = shutil.copy(TEMPLATE, folder), shutil.copy(patients, folder)
         command = prepare_client_application(folder, self.calls, self.documents, template, patients)
