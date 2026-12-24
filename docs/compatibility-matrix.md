@@ -29,6 +29,8 @@ Dans un Word démarré par COM, `Visible` vaut déjà `False` et `DisplayAlerts`
 
 Une application cliente peut aussi lire et écrire les propriétés d'un `Find` : `Text` (22), `MatchCase` (14), `MatchWholeWord` (17), `MatchWildcards` (15), `MatchSoundsLike` (16), `MatchAllWordForms` (13), `Forward` (10), `Wrap` (27), `Format` (28), et `Replacement.Text` (15). L'adaptateur COM les garde comme Word.
 
+Elle peut enregistrer avec `Document.SaveAs` (376), l'ancien nom de `SaveAs2`. Word a donné les [mêmes documents et les mêmes réponses](findings.md#une-application-écrite-pour-word) avec les deux, quels que soient le nom, le format et le troisième argument essayés. L'adaptateur COM traite donc `SaveAs` comme `SaveAs2`, et ce que cette page dit de l'un vaut pour l'autre, sauf `CompatibilityMode`, que `SaveAs` n'a pas. Les autres arguments, comme `Password`, n'ont été essayés dans Word qu'avec `SaveAs2`.
+
 L'application ne donne que deux arguments à `ExportAsFixedFormat` : pywin32 ajoute les valeurs par défaut lues dans la bibliothèque de types.
 
 pywin32 trouve ces numéros dans la bibliothèque de types de Word, sans jamais appeler `GetIDsOfNames`. L'adaptateur COM décrit donc ses types lui aussi : sans cela, pywin32 lirait une méthode avant de l'appeler, recevrait l'erreur `0x800A16E6` et s'arrêterait là.
@@ -52,9 +54,9 @@ Dans l'ordre de Word, qui sert aux appels par position :
 - `Documents.Open` : `FileName`, `ConfirmConversions`, `ReadOnly`, `AddToRecentFiles`, `PasswordDocument`, `PasswordTemplate`, `Revert`, `WritePasswordDocument`, `WritePasswordTemplate`, `Format`, `Encoding`, `Visible`, `OpenAndRepair`, `DocumentDirection`, `NoEncodingDialog`, `XMLTransform`.
 - `Find.Execute` : `FindText`, `MatchCase`, `MatchWholeWord`, `MatchWildcards`, `MatchSoundsLike`, `MatchAllWordForms`, `Forward`, `Wrap`, `Format`, `ReplaceWith`, `Replace`, `MatchKashida`, `MatchDiacritics`, `MatchAlefHamza`, `MatchControl`.
 - `Document.SaveAs2` : `FileName`, `FileFormat`, `LockComments`, `Password`, `AddToRecentFiles`, `WritePassword`, `ReadOnlyRecommended`, `EmbedTrueTypeFonts`, `SaveNativePictureFormat`, `SaveFormsData`, `SaveAsAOCELetter`, `Encoding`, `InsertLineBreaks`, `AllowSubstitutions`, `LineEnding`, `AddBiDiMarks`, `CompatibilityMode`.
+- `Document.SaveAs` : les mêmes, sauf `CompatibilityMode`, qui n'existe pas.
 - `Document.ExportAsFixedFormat` : `OutputFileName`, `ExportFormat`, `OpenAfterExport`, `OptimizeFor`, `Range`, `From`, `To`, `Item`, `IncludeDocProps`, `KeepIRM`, `CreateBookmarks`, `DocStructureTags`, `BitmapMissingFonts`, `UseISO19005_1`, `FixedFormatExtClassPtr`.
 - `Document.Close` et `Application.Quit` : `SaveChanges`, `OriginalFormat`, `RouteDocument`.
-- `Document.SaveAs` : les mêmes, sauf `CompatibilityMode`, qui n'existe pas.
 
 ### Demande de `Word.Application`
 
@@ -408,11 +410,14 @@ Les champs acceptés dans le corps, les notes et les zones de texte sont ceux do
 
 Dans un en-tête ou un pied de page, où Word recalcule presque tout, seuls sont acceptés `HYPERLINK`, `PAGE` et `NUMPAGES`, sans option ou avec `\* MERGEFORMAT`, `\* Arabic` ou `\* ROMAN`. Dans le corps, `PAGE` et `NUMPAGES` sont refusés.
 
-Le texte du PDF est celui de Word, mais pas toujours sa présentation :
+Le texte du PDF est celui de Word, à une exception près : les **majuscules accentuées**. Quand la mise en forme met un texte français en majuscules, Word enlève les accents, mais pas la cédille : « Rôle » devient « ROLE ». Les moteurs les gardent. Cela dépend d'une option de Word, `Options.AllowAccentedUppercase`, désactivée pendant les essais.
+
+Sa présentation, elle, peut changer :
 
 - Une police absente et sans [équivalent de mêmes largeurs](findings.md#licences) est remplacée par une autre : les lignes ne finissent pas au même endroit. Le journal la nomme.
 - La coupure automatique des mots n'est pas faite : les lignes ne finissent pas au même endroit.
 - Un emoji est imprimé en noir et blanc.
+- Entre deux colonnes de largeurs différentes, suivies d'un autre texte sur la même page, les lignes ne sont pas réparties de même : Word en a mis 11 sur 12 dans la plus large, les moteurs 6 ou 8.
 - La mise en forme que les moteurs [perdent](#mise-en-forme-perdue-par-les-moteurs) manque aussi dans le PDF.
 - Word ne tire des titres un plan de navigation qu'avec `SaveAs2` et `SaveAs`. ONLYOFFICE en met un dans tous les PDF, Euro-Office dans aucun.
 - Euro-Office n'y met pas les balises d'accessibilité, que Word et ONLYOFFICE écrivent toujours.
