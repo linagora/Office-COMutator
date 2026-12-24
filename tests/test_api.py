@@ -1610,7 +1610,13 @@ with socket.socket(socket.AF_UNIX) as fake:
             faking.result()
         with self.assertRefused("internal-error"):
             session.repeat()
-        error, *operations = read_log("proxy", skipped, 3)
+
+        def read_lines():
+            # Le contrôle de santé de Docker échoue s'il passe entre la fin du faux moteur et le retour du vrai.
+            return [line for line in read_log("proxy", skipped) if line.get("operation") != "health"]
+
+        wait_until(lambda: len(read_lines()) == 3)
+        error, *operations = read_lines()
         self.assertEqual(error["error"], "JSONDecodeError")
         self.assertEqual([operation["result"] for operation in operations], ["internal-error"] * 2)
         self.assertEqual(document.replace("{{nom}}", "Dupont")["count"], 3)
