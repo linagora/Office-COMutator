@@ -1,7 +1,7 @@
 """Compare les documents générés au modèle rempli : python3 tests/check_documents.py DOSSIER [--pdf]
 
-Le texte doit être exactement celui du modèle, repères remplacés, dans le corps, les
-en-têtes et les pieds. Une mention ajoutée par le moteur fait donc échouer le contrôle.
+Le DOCX doit être entier. Le texte doit être exactement celui du modèle, repères remplacés, dans
+le corps, les en-têtes et les pieds. Une mention ajoutée par le moteur fait donc échouer le contrôle.
 Avec --pdf, chaque document doit aussi exister en PDF, avec le même texte (macOS).
 """
 
@@ -11,6 +11,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from docx_package import package_problems
 from docx_text import W, parse, texts
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
@@ -24,6 +25,10 @@ def fill(text, row):
 
 
 def docx_problems(path, row, template):
+    if incomplete := list(package_problems(path)):
+        yield from incomplete
+        return
+
     expected = {part: [fill(line, row) for line in lines] for part, lines in template.items()}
     actual = texts(path)
     if actual != expected:
