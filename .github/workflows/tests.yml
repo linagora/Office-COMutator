@@ -45,3 +45,10 @@ jobs:
       - run: com-adapter\build.ps1
         shell: powershell
       - run: python -X utf8 tests/test_com.py
+      # Le même programme sert sur les deux architectures.
+      - if: matrix.windows == 'windows-2025'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: com-adapter
+          path: artifacts/com-adapter
+          if-no-files-found: error
