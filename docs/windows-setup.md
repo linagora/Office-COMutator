@@ -1,6 +1,6 @@
 # Préparer la VM Windows
 
-Pour produire la référence avec Word (phase 1), puis les mêmes documents avec l'adaptateur COM (phase 3). Office n'est pas modifié. Seule la phase 3 ajoute des clés de registre, et elle les retire à la fin.
+Pour produire la référence avec Word (phase 1), puis les mêmes documents avec l'adaptateur COM (phases 3 et 4). Office n'est pas modifié. Seules les phases 3 et 4 ajoutent des clés de registre, et elles les retirent à la fin.
 
 Il faut une VM Parallels avec Windows 11 et Word pour Windows, et le dossier personnel du Mac partagé avec la VM (`\\Mac\Home`). Le nom de la VM est ici `Windows 11`.
 
@@ -118,10 +118,40 @@ scripts/phase1.sh
 git diff --stat tests/
 ```
 
+## 5. Qualifier les deux moteurs
+
+Avec le même snapshot et le même programme compilé que pour la phase 3, et Word fermé dans la VM :
+
+```bash
+scripts/phase4.sh onlyoffice
+scripts/phase4.sh euro-office
+scripts/phase4.sh word
+```
+
+Avec un moteur, la commande prépare et retire tout comme à la phase 3, mais lance l'application cliente dix fois de suite avec le même service. Avec `word`, Word fait le même travail, sans que rien ne touche au registre : ses durées servent à comparer. Lancer les trois sur un Mac au calme, l'une après l'autre.
+
+La commande va au bout même si une série échoue. Elle échoue ensuite si, une seule fois :
+
+- un document n'est pas conforme à la référence ;
+- une série échoue pour l'une des autres raisons de la phase 3 ;
+- après une série, le service garde une session ou un document ouvert, ou ne répond plus.
+
+Seul un Word resté ouvert l'arrête aussitôt : l'application cliente suivante s'y rattacherait.
+
+Résultat dans `artifacts/phase4/`, un dossier par moteur et un pour Word :
+
+| Fichier | Contenu |
+|---|---|
+| `releve.md` | Nombre de fichiers conformes, durée de chaque série et de ses étapes, mémoire du service, charge du Mac. Ni nom de document, ni texte |
+| `serie-N/` | Les documents, les appels COM (`appels-com.jsonl`), leur durée (`durees.jsonl`), la mémoire et la charge (`mesures.json`) |
+| `adapter.log`, `journal.jsonl` | Journaux de l'adaptateur COM et du proxy, pour toutes les séries |
+
+Les durées sont prises dans l'application cliente, autour de chaque appel COM. Elles comprennent donc tout ce qu'elle attend, avec Word comme avec un moteur.
+
 ## Retour arrière
 
 - **Complet** : `prlctl snapshot-list "Windows 11"` donne l'identifiant, puis `prlctl snapshot-switch "Windows 11" --id <identifiant>`. Attention, tout ce qui a changé dans la VM depuis le snapshot est perdu.
-- **Limité à l'adaptateur COM** : `scripts/phase3.sh` le retire lui-même. Après une interruption nette, il refuse de repartir et dit ce qui reste. Le retirer alors dans la VM :
+- **Limité à l'adaptateur COM** : `scripts/phase3.sh` et `scripts/phase4.sh` le retirent eux-mêmes. Après une interruption nette, ils refusent de repartir et disent ce qui reste. Le retirer alors dans la VM :
 
   ```bat
   reg delete "HKCU\Software\Classes\PocWord.Application" /f

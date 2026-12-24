@@ -7,8 +7,8 @@ address="$(prlsrvctl net info Shared | awk '/IPv4 address/ { print $3; exit }')"
 source scripts/start-service.sh "$1" "$2" "${address:?Réseau partagé de Parallels introuvable}"
 
 output="artifacts/$1/$COMUTATOR_ENGINE"
+rm -rf "$output"
 mkdir -p "$output"
-rm -f "$output"/*
 # Par un fichier : dans une commande, tous les programmes du poste verraient le jeton.
 (
   umask 077
