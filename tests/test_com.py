@@ -912,6 +912,47 @@ class SaveTest(FolderTest):
 class LeaveTest(FolderTest):
     """Fermer un document, et quitter."""
 
+    def test_omits_save_changes_only_when_nothing_would_be_lost(self):
+        """Sinon, Word ouvre une fenêtre, ou enregistre sans question dans le fichier ouvert."""
+        steps = {
+            "absent": lambda document: replace(document, "{{absent}}", "Dupont"),
+            "remplacé": lambda document: replace(document, "{{nom}}", "Dupont"),
+            "DOCX": lambda document: document.SaveAs2(str(self.folder / "a.docx"), WD_FORMAT_XML_DOCUMENT),
+            "PDF": lambda document: document.ExportAsFixedFormat(str(self.folder / "a.pdf"), WD_EXPORT_FORMAT_PDF),
+        }
+        for done, safe in (
+            ("", True),
+            ("absent", True),
+            ("remplacé DOCX PDF", True),
+            ("remplacé DOCX absent", True),
+            ("remplacé", False),
+            ("remplacé PDF", False),
+            ("remplacé DOCX remplacé", False),
+        ):
+            for method, gone in (("Close", 0x80010108), ("Quit", 0x800706BA)):
+                word = self.start()
+                document = word.Documents.Open(str(TEMPLATE), False, True)
+                for step in done.split():
+                    steps[step](document)
+                leave = getattr(document if method == "Close" else word, method)
+                with self.subTest(done, method=method):
+                    if not safe:
+                        with self.assertFails(0x80020009, 0x80004001):
+                            leave()
+                        leave(0)
+                    else:
+                        leave()
+                    with self.assertFails(gone):
+                        document.Close(0)
+
+    def test_quits_when_the_modified_document_is_closed(self):
+        word = self.start()
+        document = word.Documents.Open(str(TEMPLATE), False, True)
+        replace(document, "{{nom}}", "Dupont")
+        document.Close(0)
+        word.Quit()
+        self.assertAdapterStops()
+
     def test_the_parts_of_a_closed_document_are_dead(self):
         document = self.open()
         area = document.Content

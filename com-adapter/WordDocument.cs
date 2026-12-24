@@ -32,6 +32,9 @@ public sealed class WordDocument : ComObject
 
     internal bool IsClosed { get; private set; }
 
+    /// <summary>Un remplacement n'est encore dans aucun DOCX.</summary>
+    internal bool IsModified { get; private set; }
+
     // Comme dans Word, chaque lecture donne un nouvel objet, donc une recherche neuve.
     public WordRange Content => new WordRange(this);
 
@@ -61,12 +64,30 @@ public sealed class WordDocument : ComObject
 
     public void Close(Dictionary<string, object> arguments)
     {
+        CompleteSaveChanges(arguments, IsModified);
         Ask<object>(() =>
         {
             session.Close(identifier, arguments);
             return null;
         });
         IsClosed = true;
+    }
+
+    /// <summary>
+    /// Donne à SaveChanges, s'il est omis, la valeur qui n'enregistre rien. Refuse si un remplacement serait perdu :
+    /// Word ouvrirait une fenêtre, ou enregistrerait sans question dans le fichier ouvert.
+    /// </summary>
+    internal static void CompleteSaveChanges(Dictionary<string, object> arguments, bool isModified)
+    {
+        if (arguments.ContainsKey("SaveChanges"))
+        {
+            return;
+        }
+        if (isModified)
+        {
+            throw new WordError(WordError.Refused, "Un remplacement n'est pas enregistré : donner SaveChanges=0.");
+        }
+        arguments["SaveChanges"] = 0;
     }
 
     internal void CloseWithoutSaving()
@@ -76,7 +97,9 @@ public sealed class WordDocument : ComObject
 
     internal bool Replace(Dictionary<string, object> arguments)
     {
-        return Ask(() => session.Replace(identifier, arguments));
+        bool found = Ask(() => session.Replace(identifier, arguments));
+        IsModified |= found;
+        return found;
     }
 
     protected override void CheckAlive()
@@ -106,6 +129,7 @@ public sealed class WordDocument : ComObject
         Files.Write(path, content);
         FilePath = path;
         isReadOnly = false;
+        IsModified = false;
     }
 
     void WritePdf(string name, byte[] content, uint error)

@@ -44,6 +44,9 @@ public sealed class WordDocuments : ComObject
         return document;
     }
 
+    /// <summary>Un remplacement n'est encore dans aucun DOCX.</summary>
+    internal bool IsModified => opened.Any(document => document.IsModified && !document.IsClosed);
+
     /// <summary>Renvoie le document ouvert depuis ce fichier, ou enregistré dedans. Null s'il n'y en a pas.</summary>
     internal WordDocument Find(string path)
     {
