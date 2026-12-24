@@ -43,7 +43,7 @@ documents produits en 10.0 s
 
 **Recommandation : Go pour la phase 4.** Risques qui restent :
 
-- Une seule application a été essayée avec les vrais moteurs, celle de démonstration, écrite avec pywin32. Une application compilée avec la bibliothèque de types de Word, en VB6 ou en .NET, peut l'appeler autrement. VBScript et PowerShell n'ont été essayés qu'avec un faux moteur.
+- Une seule application a été essayée avec les vrais moteurs, celle de démonstration, écrite avec pywin32. Depuis, [docx2pdf](#une-application-écrite-pour-word) l'a été aussi, avec la même bibliothèque. Une application compilée avec la bibliothèque de types de Word, en VB6 ou en .NET, peut l'appeler autrement. VBScript et PowerShell n'ont été essayés qu'avec un faux moteur.
 - L'application doit pouvoir changer le nom qu'elle demande. Le PRD veut « zéro changement au client » à la phase 4. Avec un [nom propre à l'adaptateur COM](adr/0004-nom-propre-a-l-adaptateur-com.md), une ligne change : cet écart est accepté.
 - Aucun vrai modèle n'a été essayé, seulement des [modèles publics](#modèles-publics).
 - La VM est en ARM64. Sur un Windows x64, l'adaptateur COM n'a été essayé qu'avec un faux moteur.
@@ -308,6 +308,39 @@ Le service s'arrête à la première cause qu'il trouve. Un même modèle peut d
 - Il faudrait écrire une seconde façon de remplacer, et la comparer à Word à son tour.
 - En sa faveur : le DOCX garderait toute sa mise en forme.
 - De vrais modèles peuvent changer cet avis, s'ils sont souvent refusés à l'ouverture.
+
+## Une application écrite pour Word
+
+**[docx2pdf](https://github.com/AlJohri/docx2pdf), une application publique écrite pour Word, marche avec chacun des deux moteurs quand une seule de ses lignes change.** Elle convertit des DOCX en PDF, par `Documents.Open`, `SaveAs`, `Close` et `Quit`. 34 des 44 documents essayés sont convertis, et dix refusés pour des causes connues.
+
+Essai du 24 décembre 2026 dans la VM : dix documents de ce projet en un seul lancement, puis un par un trente-quatre des quarante [modèles publics](#modèles-publics). Les autres sont un DOTX et cinq modèles qui renvoient à un fichier extérieur, que Word aurait pu chercher sur le réseau. Pour le refaire, une fois l'adaptateur COM [installé](../README.md#installer-ladaptateur-com) :
+
+1. `pip install docx2pdf==0.1.8` ;
+2. à la ligne 19 de `docx2pdf\__init__.py`, écrire `PocWord.Application` au lieu de `Word.Application` ;
+3. `docx2pdf dossier-des-docx dossier-des-pdf`, où les deux dossiers existent. Au premier refus, il s'arrête.
+
+| | Word | ONLYOFFICE Docs Community | Euro-Office |
+|---|---|---|---|
+| Documents convertis | 44/44 | 34/44 | 34/44 |
+| Les dix documents de ce projet | 8,6 s | 10,6 s | 9,5 s |
+| Un modèle public, durée médiane des 24 convertis partout | 5,5 s | 2,2 s | 3,0 s |
+
+- **Dix modèles sont refusés, et le [journal](../README.md#lire-le-journal) dit pourquoi.** Les causes sont les mêmes avec les deux moteurs, et déjà connues : celles des [modèles publics](#modèles-publics). docx2pdf s'arrête alors sans appeler `Quit`, et l'adaptateur COM ferme la session à sa place.
+- **Durées** : relevées pendant le même essai, sur un Mac que d'autres travaux chargeaient. Un second essai, avec le programme que GitHub a compilé et sans Word, a pris 5,5 et 9,7 s pour les dix documents, 1,7 et 2,3 s pour un modèle public. Il a donné les mêmes PDF, mot pour mot et place pour place, et les mêmes refus.
+- **Les PDF des dix documents de ce projet sont ceux de Word** : chaque mot est à moins de 1 pt de sa place.
+- **Le texte des modèles publics est celui de Word** : aucune lettre ni aucun chiffre ne manque dans les 24 PDF. Seuls changent le code de certaines puces, le nombre de points de quelques lignes pointillées, ce qui se répète sur les pages en plus, et deux [majuscules accentuées](compatibility-matrix.md#pdf).
+- **Dans deux modèles, 45 cases à cocher vides étaient imprimées « $ » ou « ' »**, avec les deux moteurs. Le texte du PDF, lui, contenait bien ☐ : seul un contrôle des dessins l'a montré. Ce défaut est corrigé ([#60](https://github.com/linagora/Office-COMutator/issues/60)) : réimprimés, ces modèles n'en ont plus. Tous les autres signes des 48 PDF ont le dessin que leur donne leur police.
+- **La place des mots dépend surtout des polices du moteur.** Quand il en manque une, il la remplace, et les lignes se coupent ailleurs. Les deux moteurs donnent les mêmes chiffres :
+
+  | Modèles publics convertis | Aucune police manquante au journal | Au moins une |
+  |---|---|---|
+  | Modèles | 13 | 11 |
+  | Mots à la même page et à la même place que dans Word, à 10 pt près | 99 % | 45 % |
+  | Autre nombre de pages que dans Word | aucun | 3 : 22 au lieu de 14, 20 au lieu de 18, 9 au lieu de 8 |
+
+  Il manque le plus souvent Calibri Light et Verdana. Un site qui tient à la mise en page doit donc [ajouter ses polices](../README.md#ajouter-des-polices).
+- Aucun DOCX d'origine n'a changé, et aucune fenêtre ne s'est ouverte.
+- **`SaveAs` est l'ancien nom de `SaveAs2`, et Word fait la même chose avec les deux.** Il donne les mêmes réponses aux mêmes 194 questions. Il a enregistré avec chacun les 44 documents de l'essai et trois modèles de test : les 47 PDF et les 47 DOCX sont identiques, aux dates et aux identifiants tirés au hasard près.
 
 ## Moteur retenu
 
