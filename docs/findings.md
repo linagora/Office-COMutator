@@ -52,7 +52,7 @@ La suite de tests dure environ 3 minutes avec ONLYOFFICE et 4 min 30 avec Euro-O
 - Une application compilée avec cette bibliothèque, en VB6 ou en .NET, peut appeler Word par un autre chemin que pywin32. Rien n'a été essayé.
 - La VM est en ARM64, alors que les postes réels sont sans doute en x64. Risque levé depuis : l'adaptateur COM [démarre sur les deux](#adaptateur-com), depuis des applications de 32 et de 64 bits.
 - La connexion de la VM au service n'est pas testée.
-- Le modèle d'essai est simple. Sur quarante [modèles publics](#modèles-publics), sept sont refusés et dix ne sont rendus qu'en DOCX. Il reste à passer de vrais modèles, vidés de toute donnée. [Une commande](../README.md#essayer-ses-modèles) le fait, sans attendre l'adaptateur COM.
+- Le modèle d'essai est simple. Sur quarante [modèles publics](#modèles-publics), sept sont refusés et sept ne sont rendus qu'en DOCX. Il reste à passer de vrais modèles, vidés de toute donnée. [Une commande](../README.md#essayer-ses-modèles) le fait, sans attendre l'adaptateur COM.
 
 ## Résultat de la porte G1
 
@@ -143,15 +143,15 @@ Essai du 24 décembre 2026, avec [`scripts/try-templates.sh`](../README.md#essay
 
 | Ce que rend le service | Modèles |
 |---|---|
-| DOCX et PDF | 23 |
-| DOCX seulement | 10 |
+| DOCX et PDF | 26 |
+| DOCX seulement | 7 |
 | Aucun document | 7 |
 
 Le service s'arrête à la première cause qu'il trouve. Un même modèle peut donc en avoir d'autres, que ce tableau ne compte pas :
 
 | Cause du refus | Ce qui est refusé | Modèles |
 |---|---|---|
-| Symbole de Wingdings (3), Wingdings 2 (2), Symbol (1) ou Webdings (1) | PDF | 7 |
+| Symbole de Wingdings 2 (2), Symbol (1) ou Webdings (1) | PDF | 4 |
 | Champ que Word recalcule à l'impression, comme `REF` | PDF | 2 |
 | Commentaire | PDF | 1 |
 | Ligne de tableau masquée, toujours chez le même éditeur | tout | 3 |
@@ -170,7 +170,7 @@ Le service s'arrête à la première cause qu'il trouve. Un même modèle peut d
 
 **Avis sur le remplacement direct dans le DOCX, sans le moteur : pas pour l'instant.**
 
-- Il rendrait au plus 7 DOCX de plus, et aucun PDF. Or les PDF sont la première limite, avec 10 modèles, dont 7 pour une police de symboles.
+- Il rendrait au plus 7 DOCX de plus, et aucun des 14 PDF qui manquent.
 - Il faudrait écrire une seconde façon de remplacer, et la comparer à Word à son tour.
 - En sa faveur : le DOCX garderait toute sa mise en forme.
 - De vrais modèles peuvent changer cet avis, s'ils sont souvent refusés à l'ouverture.
