@@ -22,6 +22,7 @@ import tempfile
 import threading
 import time
 import unittest
+import winreg
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -527,6 +528,15 @@ class ApplicationTest(ComTest):
     def test_shows_no_window(self):
         self.start().Visible = True
         self.assertEqual(visible_windows() & running_adapters(), set())
+
+    def test_leaves_no_key_when_it_has_run(self):
+        """Windows garde deux clés au nom de tout programme qui cherche un proxy web, hors du compte courant."""
+        self.start().Quit(0)
+        names = []
+        tracing = r"SOFTWARE\WOW6432Node\Microsoft\Tracing"
+        with contextlib.suppress(FileNotFoundError), winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, tracing) as key:
+            names = [winreg.EnumKey(key, i) for i in range(winreg.QueryInfoKey(key)[0])]
+        self.assertEqual([name for name in names if name.startswith("PocWord")], [])
 
     def test_reading_quit_does_not_quit(self):
         word = self.start()
