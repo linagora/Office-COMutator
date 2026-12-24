@@ -253,6 +253,24 @@ La commande refuse les cinq. Elle voit même le dernier deux fois : une partie m
 - **Les objets `Application` demandés en même temps sont créés l'un après l'autre.** La dernière des cinq applications attend le sien 2,7 s avec ONLYOFFICE, 4,3 s avec Euro-Office. Le proxy n'y met que 1 ms : ce temps passe dans Windows et dans l'adaptateur COM. L'essai attend donc que chacune ait le sien pour les faire travailler ensemble.
 - **Échec essayé dans la VM** : quand les patients de deux applications sont échangés, la commande refuse les documents de ces deux applications, et aucun autre, puis échoue.
 
+## Pannes et erreurs rejouées
+
+`scripts/phase4.sh` rejoue enfin dans la VM, avec les vrais moteurs, des pannes et des erreurs. Les réponses de Word viennent de `tests/word_answers.jsonl`. Essai du 24 décembre 2026 : les deux moteurs donnent les mêmes réponses.
+
+| Panne ou erreur | Réponse de Word | Avec l'adaptateur COM |
+|---|---|---|
+| Modèle absent | `0x800A1436` | La même, et le document suivant s'ouvre |
+| Texte introuvable dans le modèle | `False`, sans erreur | La même, et le document enregistré ensuite est conforme |
+| Fichier de sortie verrouillé, en DOCX | `0x800A14E9` | La même. Le fichier verrouillé ne change pas, et le document s'enregistre sous un autre nom |
+| Fichier de sortie verrouillé, en PDF par `SaveAs2` | `0x800A1066` | De même |
+| Fichier de sortie verrouillé, en PDF par `ExportAsFixedFormat` | `0x80004005` | De même |
+| Service arrêté pendant un enregistrement | `0x800706BA`, si Word s'arrête | La même, au bout de 30 s, sans fichier incomplet |
+| Service arrêté avant la demande de l'objet `Application` | sans objet | `0x800706BA`, au bout de 31 s |
+
+- **Après le retour du service**, une nouvelle application travaille normalement : ses six fichiers sont conformes, avec chaque moteur.
+- **Relancée aussitôt après avoir été tuée**, l'application cliente travaille normalement, à côté de l'adaptateur COM de la première, qui s'arrête : ses six fichiers sont conformes aussi.
+- **Aucun processus ne reste** après ces essais.
+
 ## Modèles publics
 
 Essai du 24 décembre 2026, avec [`scripts/try-templates.sh`](../README.md#essayer-ses-modèles), sur quarante modèles publiés par des administrations, des universités et d'autres organismes, dont trente-deux en français. Aucun n'est dans ce dépôt. Les deux moteurs donnent le même relevé, au mot près.
