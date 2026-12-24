@@ -190,8 +190,8 @@ def in_each_program(function):
 class Service:
     """Le proxy, dans un autre processus, et les lignes de son journal."""
 
-    def __init__(self):
-        limits = {"MAX_SIZE_MB": MAX_SIZE_MB, "MAX_OPERATION_SECONDS": 60, "MAX_SILENCE_SECONDS": 600}
+    def __init__(self, max_silence_seconds=600):
+        limits = {"MAX_SIZE_MB": MAX_SIZE_MB, "MAX_OPERATION_SECONDS": 60, "MAX_SILENCE_SECONDS": max_silence_seconds}
         settings = {"COMUTATOR_TOKEN": TOKEN} | {f"COMUTATOR_{name}": str(value) for name, value in limits.items()}
         command = [sys.executable, "-X", "utf8", str(ROOT / "tests" / "fake_service.py")]
         self.process = subprocess.Popen(
@@ -1249,15 +1249,28 @@ class OutageTest(FolderTest):
         relay.start()
         self.assertIs(replace(self.open(), "{{nom}}", "Dupont"), True)
 
-    def test_asks_again_when_the_answer_is_too_slow(self):
-        relay = self.add_relay()
-        document = self.open()
+    def test_outlives_a_long_pause_and_a_slow_answer(self):
+        """Trois attentes de plus d'une minute, menées en même temps. Le proxy de la première est remplacé."""
+        start, relay = len(read_journal()), self.add_relay()
+        forgotten = self.open()
+        service = Service(max_silence_seconds=65)
+        self.addCleanup(service.process.kill)
+        relay.stop()
+        relay.service = service
+        relay.start()
+        paused, waiting = self.open(), self.open()
         relay.faults = iter(["réponse lente"])
         started = time.monotonic()
-        self.assertIs(replace(document, "{{nom}}", "Dupont"), True)
+        self.assertIs(replace(waiting, "{{nom}}", "Dupont"), True)
         seconds = time.monotonic() - started
         self.assertTrue(70 <= seconds < 80, seconds)
-        self.assertEqual(len(self.replacements(document)), 1)
+        self.assertIs(replace(paused, "{{nom}}", "Dupont"), True)
+        self.assertEqual(len(self.replacements(waiting)), 1)
+        # Un signe de vie refusé n'arrête pas le programme. Le journal le dit, puis l'appel suivant.
+        failed = [(line["member"], line["result"]) for line in read_journal()[start:] if line["result"] != "ok"]
+        self.assertEqual(failed, [("StayAlive", "0x800706BA")])
+        with self.assertFails(0x800706BA):
+            replace(forgotten, "{{nom}}", "Dupont")
 
     def test_takes_a_template_as_large_as_the_proxy_allows(self):
         template, documents = self.folder / "gros.docx", self.start().Documents

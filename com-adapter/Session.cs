@@ -22,6 +22,12 @@ sealed class Session
         transport.Send("PUT", "", Json.Write(new { application = "word" }));
     }
 
+    /// <summary>Dit au proxy que l'application cliente est toujours là, même si elle ne demande rien.</summary>
+    public void StayAlive()
+    {
+        transport.Send("POST", "/alive", new byte[0]);
+    }
+
     /// <summary>Ouvre un document avec le contenu d'un modèle, et renvoie son identifiant.</summary>
     public string Open(byte[] template)
     {

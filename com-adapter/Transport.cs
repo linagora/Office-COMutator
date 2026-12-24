@@ -82,8 +82,9 @@ sealed class Transport
         {
             request.Headers["Operation-Number"] = number.ToString();
         }
-        // Encore ouverte à l'arrêt du programme, la connexion serait coupée net, ce que le proxy note comme une erreur.
-        request.KeepAlive = path != "/quit";
+        // Le proxy noterait comme une erreur une connexion encore ouverte à l'arrêt du programme. /quit ferme celle des
+        // appels. /alive peut en ouvrir une autre, que rien ne fermerait ensuite.
+        request.KeepAlive = path is not ("/quit" or "/alive");
         // Ni le jeton ni les documents ne partent vers une autre adresse que celle du réglage.
         request.Proxy = null;
         request.AllowAutoRedirect = false;

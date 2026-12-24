@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using System.Threading;
 
 namespace OfficeComutator;
 
@@ -24,6 +26,7 @@ public sealed class WordApplication : ComObject
             Program.Ended.Set();
             throw;
         }
+        new Thread(StayUntilEnded) { IsBackground = true }.Start();
     }
 
     public bool Visible
@@ -53,5 +56,27 @@ public sealed class WordApplication : ComObject
         WordDocument.CompleteSaveChanges(arguments, Documents.IsModified);
         session.Quit(arguments);
         Program.Ended.Set();
+    }
+
+    /// <summary>Garde la session tant que l'application cliente n'a pas quitté, même si elle ne demande rien.</summary>
+    void StayUntilEnded()
+    {
+        while (!Program.Ended.WaitOne(TimeSpan.FromMinutes(1)))
+        {
+            StayAlive();
+        }
+    }
+
+    void StayAlive()
+    {
+        try
+        {
+            session.StayAlive();
+        }
+        catch (Exception exception)
+        {
+            // Le programme continue. Si la panne dure, le prochain appel la dira à l'application cliente.
+            Journal.Write(Name, "StayAlive", WordError.From(exception));
+        }
     }
 }
