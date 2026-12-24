@@ -9,6 +9,7 @@ import contextlib
 import csv
 import datetime
 import decimal
+import itertools
 import json
 import os
 import re
@@ -48,6 +49,7 @@ JOURNAL = FOLDER / "adapter.log"
 PREVIOUS_JOURNAL = FOLDER / "adapter.log.1"
 WINDOWS_DOCUMENTS = Path(shell.SHGetFolderPath(0, shellcon.CSIDL_PERSONAL, None, 0))
 TOKEN = secrets.token_hex(32)
+MAX_SIZE_MB = 50
 
 # Les numéros de Word : une application cliente peut les employer sans les demander.
 VISIBLE, DISPLAY_ALERTS, QUIT, EXPORT = 23, 94, 1105, 552
@@ -189,8 +191,8 @@ class Service:
     """Le proxy, dans un autre processus, et les lignes de son journal."""
 
     def __init__(self):
-        limits = {"MAX_SIZE_MB": "50", "MAX_OPERATION_SECONDS": "60", "MAX_SILENCE_SECONDS": "600"}
-        settings = {"COMUTATOR_TOKEN": TOKEN} | {f"COMUTATOR_{name}": value for name, value in limits.items()}
+        limits = {"MAX_SIZE_MB": MAX_SIZE_MB, "MAX_OPERATION_SECONDS": 60, "MAX_SILENCE_SECONDS": 600}
+        settings = {"COMUTATOR_TOKEN": TOKEN} | {f"COMUTATOR_{name}": str(value) for name, value in limits.items()}
         command = [sys.executable, "-X", "utf8", str(ROOT / "tests" / "fake_service.py")]
         self.process = subprocess.Popen(
             command, stdout=subprocess.PIPE, text=True, encoding="utf-8", env=os.environ | settings
@@ -210,36 +212,93 @@ class Service:
 
     @contextlib.contextmanager
     def operations(self):
-        """Relève ce que le proxy fait pour une seule application, jusqu'à ce qu'elle soit quittée."""
+        """Relève ce que le proxy fait pour une seule application, jusqu'à ce qu'elle soit quittée.
+
+        Les connexions coupées et les demandes répétées n'y figurent pas.
+        """
         start, done = len(self.log), []
         yield done
-        wait_until(lambda: any(entry["operation"] == "quit" for entry in self.log[start:]))
+        wait_until(lambda: any(entry.get("operation") == "quit" for entry in self.log[start:]))
         kept = ("operation", "document", "bytes", "count", "result")
-        done += [{key: entry.get(key) for key in kept} for entry in self.log[start:]]
+        applied = [entry for entry in self.log[start:] if "operation" in entry and "repeated" not in entry]
+        done += [{key: entry.get(key) for key in kept} for entry in applied]
 
 
 class Relay:
-    """Passe entre l'adaptateur COM et le proxy, et garde tout ce qu'ils s'envoient."""
+    """Passe entre l'adaptateur COM et le proxy. Garde les demandes, et peut gâcher un échange ou tout couper.
 
-    def __init__(self):
-        self.sent, self.received = bytearray(), bytearray()
-        self.server = socket.create_server(("127.0.0.1", 0))
+    `faults` dit ce qui arrive à chaque échange : None, « réponse perdue », ou l'un des accidents que nomme `exchange`.
+    """
+
+    def __init__(self, service, faults=()):
+        self.service, self.faults = service, iter(faults)
+        self.requests, self.callers = [], []
+        self.port = 0
+        self.start()
+
+    def start(self):
+        """Attend des connexions, sur le même port après un arrêt."""
+        self.server = socket.create_server(("127.0.0.1", self.port))
         self.port = self.server.getsockname()[1]
-        threading.Thread(target=self.accept, daemon=True).start()
+        threading.Thread(target=self.accept, args=(self.server,), daemon=True).start()
 
-    def accept(self):
-        while True:
-            caller, _ = self.server.accept()
-            service = socket.create_connection(("127.0.0.1", SERVICE.port))
-            threading.Thread(target=self.copy, args=(caller, service, self.sent), daemon=True).start()
-            threading.Thread(target=self.copy, args=(service, caller, self.received), daemon=True).start()
+    def stop(self):
+        """Rend le proxy injoignable, comme s'il était arrêté."""
+        self.server.close()
+        for caller in self.callers:
+            with contextlib.suppress(OSError):
+                caller.shutdown(socket.SHUT_RDWR)
 
-    def copy(self, source, target, kept):
+    def accept(self, server):
         with contextlib.suppress(OSError):
-            while data := source.recv(65536):
-                kept += data
-                target.sendall(data)
-            target.shutdown(socket.SHUT_WR)
+            while True:
+                caller, _ = server.accept()
+                self.callers.append(caller)
+                threading.Thread(target=self.serve, args=(caller,), daemon=True).start()
+
+    def serve(self, caller):
+        """Passe les demandes d'une connexion, jusqu'au premier accident."""
+        proxy = socket.create_connection(("127.0.0.1", self.service.port))
+        with contextlib.suppress(OSError), caller, proxy, caller.makefile("rb") as requests:
+            while request := self.read_message(requests):
+                self.requests.append(request)
+                fault = next(self.faults, None)
+                self.exchange(request, caller, proxy, fault)
+                if fault:
+                    break
+
+    @staticmethod
+    def read_message(source):
+        """Lit une demande ou une réponse entière. Ne renvoie rien si la connexion est fermée."""
+        head = b""
+        while not head.endswith(b"\r\n\r\n"):
+            line = source.readline()
+            if not line:
+                return b""
+            head += line
+        return head + source.read(int(re.search(rb"(?i)\r\nContent-Length: *([0-9]+)", head)[1]))
+
+    def exchange(self, request, caller, proxy, fault):
+        if fault == "demande perdue":
+            return
+        if fault == "demande coupée":
+            proxy.sendall(request[:-1])
+            return
+        proxy.sendall(request)
+        with proxy.makefile("rb") as answers:
+            answer = self.read_message(answers)
+        match fault:
+            case None:
+                caller.sendall(answer)
+            case "réponse coupée":
+                caller.sendall(answer[:-1])
+            case "réponse lente":
+                # Les en-têtes d'un coup, puis un octet toutes les 5 secondes.
+                start = answer.index(b"\r\n\r\n") + 4
+                caller.sendall(answer[:start])
+                for i in range(start, len(answer)):
+                    time.sleep(5)
+                    caller.sendall(answer[i : i + 1])
 
 
 def write_settings(**changes):
@@ -368,7 +427,8 @@ class ComTest(unittest.TestCase):
 
     def quit(self, word):
         """Quitte, sauf si c'est déjà fait."""
-        with contextlib.suppress(pythoncom.com_error):
+        # Une AttributeError vient de pywin32, quand il ne peut plus demander le numéro de Quit.
+        with contextlib.suppress(pythoncom.com_error, AttributeError):
             word.Quit(0)
 
     @contextlib.contextmanager
@@ -531,8 +591,6 @@ class ApplicationTest(ComTest):
             ({"COMUTATOR_TOKEN": "x" * 32}, 0x80070005, "Jeton absent ou faux."),
             ({"COMUTATOR_TOKEN": None}, 0x80070057, "COMUTATOR_TOKEN"),
             ({"COMUTATOR_URL": "localhost:9673"}, 0x80070057, "COMUTATOR_URL"),
-            # Le port 9 n'est pas ouvert.
-            ({"COMUTATOR_URL": "http://127.0.0.1:9"}, 0x800706BA, "ne répond pas"),
             (None, 0x80070002, "adapter.env"),
         ):
             with self.subTest(changes):
@@ -557,6 +615,13 @@ class FolderTest(ComTest):
     def open(self, template=TEMPLATE):
         """Ouvre un document dans une nouvelle application."""
         return self.start().Documents.Open(str(template), False, True)
+
+    def add_relay(self, faults=()):
+        """Place un relais devant le proxy, pour les applications qui seront demandées ensuite."""
+        relay = Relay(SERVICE, faults)
+        self.addCleanup(write_settings)
+        write_settings(COMUTATOR_URL=f"http://127.0.0.1:{relay.port}")
+        return relay
 
     def replacements(self, document):
         """Enregistre un document, et relève les remplacements que le moteur a reçus pour lui."""
@@ -1063,8 +1128,11 @@ class DocumentTest(FolderTest):
             run(*example, TEMPLATE, PATIENTS, folder, env=environment)
             cls.expected = read_files(folder)
 
-    def test_client_application_changed_by_one_line(self):
-        """Elle fait les mêmes appels qu'à Word, et reçoit les documents que rend le proxy."""
+    def run_client_application(self):
+        """Lance l'application cliente, changée d'une seule ligne, et relève ce que fait le proxy.
+
+        Elle doit faire les mêmes appels qu'à Word, et recevoir les documents que rend le proxy.
+        """
         original = (ROOT / "client" / "generate.py").read_bytes()
         client, calls, output = (self.folder / name for name in ("generate.py", "calls.jsonl", "documents"))
         client.write_bytes(original.replace(b'"Word.Application"', f'"{NAME}"'.encode()))
@@ -1079,7 +1147,20 @@ class DocumentTest(FolderTest):
         self.assertEqual(calls.read_text(encoding="utf-8"), word_calls.replace('"VT_13"', '"DISPATCH"'))
         self.assertEqual(len(self.expected), 6)
         self.assertEqual(read_files(output), self.expected)
-        self.assertEqual(operations, self.expected_operations)
+        return operations
+
+    def test_client_application_changed_by_one_line(self):
+        self.assertEqual(self.run_client_application(), self.expected_operations)
+
+    def test_a_cut_changes_neither_the_answers_nor_the_documents(self):
+        """Chaque demande est coupée avant, puis après son exécution. La troisième fois, elle passe."""
+        faults = "demande perdue", "réponse perdue", None, "demande coupée", "réponse coupée", None
+        relay = self.add_relay(faults=itertools.cycle(faults))
+        operations = self.run_client_application()
+        self.assertEqual(len(relay.requests), 3 * len(self.expected_operations))
+        # Le proxy note deux fois la création de la session. La seconde est sans effet.
+        done = [one for one in operations if one["operation"] != "create"]
+        self.assertEqual(done, self.expected_operations[1:])
 
     def test_vbscript_and_powershell_produce_the_same_documents(self):
         scripts = {"vbs": FILL_WITH_VBSCRIPT, "ps1": FILL_WITH_POWERSHELL}
@@ -1125,17 +1206,70 @@ class DocumentTest(FolderTest):
         self.assertEqual(list(self.folder.iterdir()), [file])
 
     def test_sends_no_file_name(self):
-        relay = Relay()
-        self.addCleanup(write_settings)
-        write_settings(COMUTATOR_URL=f"http://127.0.0.1:{relay.port}")
+        relay = self.add_relay()
         folder = self.folder / "confidentiel"
         folder.mkdir()
         document = self.open(shutil.copy(TEMPLATE, folder / "confidentiel.docx"))
         replace(document, "{{nom}}", "Dupont")
         document.SaveAs2(str(folder / "confidentiel-1.docx"), WD_FORMAT_XML_DOCUMENT)
         document.ExportAsFixedFormat(str(folder / "confidentiel-2.pdf"), WD_EXPORT_FORMAT_PDF)
-        self.assertIn(b"Dupont", relay.sent)
-        self.assertNotIn(b"confidentiel", relay.sent)
+        sent = b"".join(relay.requests)
+        self.assertIn(b"Dupont", sent)
+        self.assertNotIn(b"confidentiel", sent)
+
+
+class OutageTest(FolderTest):
+    """Le proxy disparaît, ou ne répond pas à temps."""
+
+    def test_waits_for_a_proxy_absent_for_a_moment(self):
+        relay = self.add_relay()
+        document = self.open()
+        relay.stop()
+        # Windows renonce à joindre un port fermé au bout de 2 à 4 secondes.
+        threading.Timer(6, relay.start).start()
+        started = time.monotonic()
+        self.assertIs(replace(document, "{{nom}}", "Dupont"), True)
+        self.assertGreater(time.monotonic() - started, 5.9)
+
+    def test_gives_up_after_30_seconds(self):
+        relay = self.add_relay()
+        document = self.open()
+        relay.stop()
+        with ThreadPoolExecutor(1, initializer=pythoncom.CoInitialize) as pool:
+            other = pool.submit(win32com.client.DispatchEx, NAME)
+            started = time.monotonic()
+            with self.assertFails(0x800706BA):
+                replace(document, "{{nom}}", "Dupont")
+            seconds = time.monotonic() - started
+        self.assertTrue(30 <= seconds < 35, seconds)
+        with self.assertFails(0x800706BA):
+            other.result()
+        self.assertIn("ne répond pas", read_journal()[-1]["message"])
+        self.assertAdapterStops()
+        relay.start()
+        self.assertIs(replace(self.open(), "{{nom}}", "Dupont"), True)
+
+    def test_asks_again_when_the_answer_is_too_slow(self):
+        relay = self.add_relay()
+        document = self.open()
+        relay.faults = iter(["réponse lente"])
+        started = time.monotonic()
+        self.assertIs(replace(document, "{{nom}}", "Dupont"), True)
+        seconds = time.monotonic() - started
+        self.assertTrue(70 <= seconds < 80, seconds)
+        self.assertEqual(len(self.replacements(document)), 1)
+
+    def test_takes_a_template_as_large_as_the_proxy_allows(self):
+        template, documents = self.folder / "gros.docx", self.start().Documents
+        template.write_bytes(TEMPLATE.read_bytes().ljust(MAX_SIZE_MB * 2**20, b"\0"))
+        started = time.monotonic()
+        documents.Open(str(template), False, True).Close(0)
+        with template.open("ab") as file:
+            file.write(b"\0")
+        # Le proxy répond alors avant de tout lire. L'adaptateur COM n'y voit pas une coupure.
+        with self.assertFails(0x80020009, 0x8007000E):
+            documents.Open(str(template), False, True)
+        self.assertLess(time.monotonic() - started, 20)
 
 
 class AnswersTest(FolderTest):

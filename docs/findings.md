@@ -113,7 +113,7 @@ Mesures sur le M4 Pro, un document et un moteur à la fois, avec les limites par
 - Les valeurs par défaut sont confirmées. Un modèle de 450 Mo une fois décompressé, plein d'images BMP, s'ouvre en 7 s avec 0,9 Go. Vingt documents ordinaires, de [90 à 150 Mo chacun](adr/0002-un-moteur-allume-par-document.md), tiennent dans 4 Go.
 - Vingt documents de 50 Mo n'y tiendraient pas, d'après la mémoire mesurée pour un seul. Un site qui en traite de tels doit donner plus de mémoire au moteur, ou limiter davantage les documents ouverts.
 - Le texte compte bien plus que la taille du fichier. S'il épuise la mémoire, le moteur de ce document s'arrête et l'appelant reçoit une erreur de panne ; les autres documents restent ouverts.
-- Le PDF de 2,5 millions de mots approche des 60 s que permet `COMUTATOR_MAX_OPERATION_SECONDS`. Augmenter ce réglage pour de tels documents. Aucune machine plus lente n'a été essayée.
+- Le PDF de 2,5 millions de mots approche des 60 s que permet `COMUTATOR_MAX_OPERATION_SECONDS`. Augmenter ce réglage pour de tels documents. Par COM, cela ne suffit pas : l'adaptateur COM n'attend jamais un enregistrement plus de 70 secondes. Aucune machine plus lente n'a été essayée.
 - Le proxy n'a pas dépassé 0,1 Go.
 
 ## Adaptateur COM
@@ -136,6 +136,8 @@ Avec lui, l'application cliente de démonstration, changée d'une seule ligne, f
 - **Compilé pour toutes les architectures (« AnyCPU »), il ne répond pas** : l'application cliente attendait encore au bout de 25 s, quand l'essai s'est arrêté. Ce programme s'annonce en 32 bits, s'exécute en 64, et Windows ne reconnaît pas celui qu'il a lancé. Compilé pour x86, il marche sur les deux machines ; compilé pour ARM64, il ne démarre pas sur x64.
 - Les SDK de .NET 8, 9, 10 et 11 le compilent. Le programme fait moins de 50 Ko.
 - Sans la description des types, pywin32 ne sait pas appeler `Quit`, ni celui de Word ni celui de l'adaptateur COM.
+- **Une coupure ne change ni les réponses, ni les documents.** Chaque demande de l'application cliente de démonstration a été coupée avant, puis après son exécution. Les six fichiers sont les mêmes, et aucun remplacement n'est fait deux fois.
+- **Quand le service est arrêté, l'appel en cours échoue au bout de 30 secondes**, comme si Word s'était arrêté. Si le réseau devient muet, sans couper la connexion, il faut d'abord attendre la réponse 70 secondes, donc 100 en tout. Une réponse trop lente est redemandée une fois. D'après le code, un appel dure 200 secondes au pire.
 - **À faire** : une application cliente qui plante, ou qui oublie `Quit`, laisse l'adaptateur COM ouvert.
 
 ## Modèles publics

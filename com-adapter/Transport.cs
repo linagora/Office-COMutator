@@ -1,15 +1,18 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Net;
+using System.Threading;
 
 namespace OfficeComutator;
 
-/// <summary>Porte les demandes d'une session jusqu'au proxy.</summary>
+/// <summary>Porte les demandes d'une session jusqu'au proxy, et renvoie celles qu'une coupure a interrompues.</summary>
 sealed class Transport
 {
     // Plus long que COMUTATOR_MAX_OPERATION_SECONDS : le proxy a le temps de dire qu'une opération a trop duré.
     const int MaxExchangeMilliseconds = 70000;
+    const int MaxOutageMilliseconds = 30000;
 
     readonly string address;
     readonly string token = Settings.Read("COMUTATOR_TOKEN");
@@ -26,13 +29,48 @@ sealed class Transport
         address = new Uri(Settings.ReadAddress("COMUTATOR_URL"), path).AbsoluteUri;
     }
 
+    /// <summary>
+    /// Envoie une demande et renvoie la réponse. Interrompue, la demande est renvoyée telle quelle pendant 30
+    /// secondes : grâce à son numéro, le proxy ne l'exécute pas deux fois.
+    /// </summary>
     public byte[] Send(string method, string path, byte[] content, int? number = null)
     {
-        using HttpWebResponse response = SendContent(Prepare(method, path, number), content);
-        var answer = new MemoryStream();
-        response.GetResponseStream().CopyTo(answer);
-        return response.StatusCode == HttpStatusCode.OK
-            ? answer.ToArray() : throw ReadError(response, answer.ToArray());
+        var outage = Stopwatch.StartNew();
+        bool wasConnected = false;
+        string cause = null;
+        while (true)
+        {
+            HttpWebRequest request = Prepare(method, path, number);
+            Stream stream = null;
+            // Un délai pour tout l'échange : ceux de .NET recommencent à chaque lecture.
+            using var limit = new Timer(_ => request.Abort());
+            limit.Change(Math.Max(0, MaxOutageMilliseconds - outage.ElapsedMilliseconds), Timeout.Infinite);
+            try
+            {
+                stream = request.GetRequestStream();
+                limit.Change(MaxExchangeMilliseconds, Timeout.Infinite);
+                return Exchange(request, stream, content);
+            }
+            catch (Exception exception) when (exception is WebException or IOException or ObjectDisposedException)
+            {
+                if (stream != null && !wasConnected)
+                {
+                    // Le proxy était là jusqu'à cette première coupure.
+                    wasConnected = true;
+                    outage.Restart();
+                }
+                WebExceptionStatus? status = (exception as WebException)?.Status;
+                // Un essai arrêté faute de temps n'apprend rien de plus que les précédents.
+                cause = status == WebExceptionStatus.RequestCanceled && cause != null
+                    ? cause : status?.ToString() ?? exception.GetType().Name;
+            }
+            if (outage.ElapsedMilliseconds >= MaxOutageMilliseconds)
+            {
+                int seconds = MaxOutageMilliseconds / 1000;
+                throw new WordError(WordError.Gone, $"Le proxy ne répond pas depuis {seconds} secondes : {cause}.");
+            }
+            Thread.Sleep(250);
+        }
     }
 
     HttpWebRequest Prepare(string method, string path, int? number)
@@ -44,7 +82,6 @@ sealed class Transport
         {
             request.Headers["Operation-Number"] = number.ToString();
         }
-        request.Timeout = request.ReadWriteTimeout = MaxExchangeMilliseconds;
         // Encore ouverte à l'arrêt du programme, la connexion serait coupée net, ce que le proxy note comme une erreur.
         request.KeepAlive = path != "/quit";
         // Ni le jeton ni les documents ne partent vers une autre adresse que celle du réglage.
@@ -53,20 +90,33 @@ sealed class Transport
         return request;
     }
 
-    static HttpWebResponse SendContent(HttpWebRequest request, byte[] content)
+    static byte[] Exchange(HttpWebRequest request, Stream stream, byte[] content)
+    {
+        using HttpWebResponse response = SendContent(request, stream, content);
+        var answer = new MemoryStream();
+        response.GetResponseStream().CopyTo(answer);
+        if (answer.Length < response.ContentLength)
+        {
+            // .NET ne dit pas qu'il manque la fin d'une réponse d'erreur.
+            throw new EndOfStreamException();
+        }
+        return response.StatusCode == HttpStatusCode.OK
+            ? answer.ToArray() : throw ReadError(response, answer.ToArray());
+    }
+
+    static HttpWebResponse SendContent(HttpWebRequest request, Stream stream, byte[] content)
     {
         try
         {
-            using (Stream stream = request.GetRequestStream())
+            using (stream)
             {
                 stream.Write(content, 0, content.Length);
             }
             return (HttpWebResponse)request.GetResponse();
         }
-        catch (WebException exception)
+        catch (WebException exception) when (exception.Response is HttpWebResponse)
         {
-            return exception.Response as HttpWebResponse
-                ?? throw new WordError(WordError.Gone, "Le proxy ne répond pas : " + exception.Status + ".");
+            return (HttpWebResponse)exception.Response;
         }
     }
 
