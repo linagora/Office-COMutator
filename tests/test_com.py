@@ -158,6 +158,40 @@ foreach ($patient in Import-Csv $patients) {
 $word.Quit(0)
 """
 
+# Des applications clientes qui n'appellent pas Quit. La première attend d'être arrêtée.
+WAIT_TO_BE_KILLED = """
+import sys, time, win32com.client
+word = win32com.client.DispatchEx("PocWord.Application")
+document = word.Documents.Open(sys.argv[1], False, True)
+print("prêt", flush=True)
+while sys.argv[2] == "occupée":
+    document.Content.Find.Execute("{{nom}}", True, False, False, False, False, True, 0, False, "Dupont", 2)
+time.sleep(600)
+"""
+GIVE_THE_APPLICATION_AND_WAIT = """
+import time, pythoncom, win32com.client
+word = win32com.client.DispatchEx("PocWord.Application")._oleobj_
+stream = pythoncom.CreateStreamOnHGlobal()
+pythoncom.CoMarshalInterface(
+    stream, pythoncom.IID_IDispatch, word, pythoncom.MSHCTX_LOCAL, pythoncom.MSHLFLAGS_NORMAL
+)
+size = stream.Seek(0, 1)
+stream.Seek(0, 0)
+print(stream.Read(size).hex(), flush=True)
+time.sleep(600)
+"""
+FORGET_TO_QUIT = {
+    "vbs": """
+Set word = CreateObject("PocWord.Application")
+Set document = word.Documents.Open(WScript.Arguments(0), False, True)
+""",
+    "ps1": """
+param($template)
+$word = New-Object -ComObject PocWord.Application
+$document = $word.Documents.Open($template, $false, $true)
+""",
+}
+
 
 def run(*command, **options):
     command = list(map(str, command))
@@ -443,8 +477,12 @@ class ComTest(unittest.TestCase):
         if inner_code:
             self.assertEqual(details[1], "Microsoft Word")
 
-    def assertAdapterStops(self):
-        self.assertTrue(wait_until(lambda: not adapters()), "un adaptateur COM reste ouvert")
+    def assertAdapterStops(self, seconds=10):
+        stopped = wait_until(lambda: not adapters(), seconds)
+        if not stopped:
+            # Sinon, tous les tests suivants échoueraient aussi.
+            run("taskkill", "/f", "/im", "PocWord.exe")
+        self.assertTrue(stopped, "un adaptateur COM reste ouvert")
 
 
 class RegistrationTest(unittest.TestCase):
@@ -1055,6 +1093,63 @@ class LeaveTest(FolderTest):
                 getattr(part, member)
         with self.assertFails(0x80020009, 0x800A16C1):
             execute_only(find, FindText="{{nom}}", ReplaceWith="Dupont", Replace=WD_REPLACE_ALL)
+
+
+class AbandonTest(FolderTest):
+    """L'application cliente disparaît, ou lâche ses objets, sans appeler Quit."""
+
+    def test_quits_when_the_client_application_is_killed(self):
+        start, before = len(SERVICE.log), len(SERVICE.sessions("quit"))
+        # Trois occupées, car toutes ne sont pas tuées pendant un appel.
+        clients = [
+            self.start_program(WAIT_TO_BE_KILLED, TEMPLATE, state)
+            for state in ("au repos", "occupée", "occupée", "occupée")
+        ]
+        for client in clients:
+            client.stdout.readline()
+        time.sleep(0.2)
+        for client in clients:
+            client.kill()
+        self.assertAdapterStops(5)
+        self.assertEqual(len(SERVICE.sessions("quit")) - before, len(clients))
+        self.assertEqual({one["result"] for one in SERVICE.log[start:]}, {"ok"})
+
+    def test_still_serves_the_program_that_was_given_the_application(self):
+        first = self.start_program(GIVE_THE_APPLICATION_AND_WAIT)
+        stream = pythoncom.CreateStreamOnHGlobal()
+        stream.Write(bytes.fromhex(first.stdout.readline().decode()))
+        stream.Seek(0, 0)
+        word = win32com.client.Dispatch(pythoncom.CoUnmarshalInterface(stream, pythoncom.IID_IDispatch))
+        documents = word.Documents
+        first.kill()
+        # Plus long que le temps mis pour quitter.
+        time.sleep(2)
+        documents.Open(str(TEMPLATE), False, True).Close(0)
+        word.Quit(0)
+        self.assertAdapterStops()
+
+    def start_program(self, script, *arguments):
+        """Lance un script Python dans un autre processus, tué au plus tard à la fin du test."""
+        command = [sys.executable, "-X", "utf8", "-c", script, *map(str, arguments)]
+        program = self.enterContext(subprocess.Popen(command, stdout=subprocess.PIPE))
+        self.addCleanup(program.kill)
+        return program
+
+    def test_quits_when_the_client_application_drops_its_objects(self):
+        with SERVICE.operations() as operations:
+            find = win32com.client.DispatchEx(NAME).Documents.Open(str(TEMPLATE), False, True).Content.Find
+            # Plus long que le temps mis pour quitter : garder un seul objet suffit.
+            time.sleep(2)
+            self.assertIs(execute_only(find, FindText="{{nom}}", ReplaceWith="Dupont", Replace=WD_REPLACE_ALL), True)
+            del find
+            self.assertAdapterStops()
+        self.assertEqual([one["operation"] for one in operations], ["create", "open", "replace", "quit"])
+
+    def test_quits_when_a_script_forgets_to(self):
+        before = len(SERVICE.sessions("quit"))
+        in_each_program(lambda system, extension: run_script(system, extension, FORGET_TO_QUIT[extension], TEMPLATE))
+        self.assertAdapterStops()
+        self.assertEqual(len(SERVICE.sessions("quit")) - before, 4)
 
 
 class StrangeValueTest(FolderTest):

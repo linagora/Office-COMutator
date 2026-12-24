@@ -132,7 +132,7 @@ L'adaptateur COM a le sien sur le poste, `%LOCALAPPDATA%\Office-COMutator\adapte
 |---|---|
 | `object`, `member` | Objet de Word et membre appelé. `CreateInstance` est la demande de l'objet `Application`. `StayAlive`, le signe de vie de l'adaptateur COM, n'est noté qu'en cas d'échec |
 | `result` | `ok`, ou le code de l'erreur rendue |
-| `message` | Cause de l'erreur, ou remarque sur un appel sans effet |
+| `message` | Cause de l'erreur, ou remarque : appel sans effet, `Quit` fait à la place d'une application cliente disparue |
 | `seconds` | Durée de l'appel |
 | `time` | Heure de la réponse, en temps universel |
 | `process` | Numéro du processus de l'adaptateur COM, un par objet `Application` |

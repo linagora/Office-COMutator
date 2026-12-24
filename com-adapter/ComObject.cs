@@ -37,7 +37,7 @@ interface IDispatch
 /// Il reçoit lui-même les appels, car .NET exécuterait une méthode à sa simple lecture, ne dirait pas quels membres
 /// manquent et mettrait toutes les erreurs dans une exception.
 /// </remarks>
-public abstract class ComObject : IDispatch, ICustomQueryInterface
+public abstract class ComObject : IDispatch, IExternalConnection, ICustomQueryInterface
 {
     const int Ok = 0;
     const int BadIndex = unchecked((int)0x8002000B);
@@ -46,7 +46,8 @@ public abstract class ComObject : IDispatch, ICustomQueryInterface
     const int ValueOffset = 8;
     static readonly int variantSize = ValueOffset + 2 * IntPtr.Size;
 
-    static readonly object turn = new object();
+    /// <summary>À verrouiller pour chaque appel : l'application cliente peut avoir plusieurs fils.</summary>
+    protected static readonly object Turn = new object();
 
     // Les types de valeurs que Word a reçus pendant les essais.
     static readonly VarEnum[] comparedTypes =
@@ -77,7 +78,7 @@ public abstract class ComObject : IDispatch, ICustomQueryInterface
     /// <summary>Attend la fin de l'appel en cours, avec sa ligne au journal.</summary>
     public static void WaitForCurrentCall()
     {
-        lock (turn)
+        lock (Turn)
         {
         }
     }
@@ -101,6 +102,16 @@ public abstract class ComObject : IDispatch, ICustomQueryInterface
         return asked ? CustomQueryInterfaceResult.Handled : CustomQueryInterfaceResult.NotHandled;
     }
 
+    int IExternalConnection.AddConnection(int kind, int reserved)
+    {
+        return ClientLinks.Add();
+    }
+
+    int IExternalConnection.ReleaseConnection(int kind, int reserved, bool closesLast)
+    {
+        return ClientLinks.Release();
+    }
+
     int IDispatch.GetTypeInfoCount(out int count)
     {
         count = 1;
@@ -109,12 +120,14 @@ public abstract class ComObject : IDispatch, ICustomQueryInterface
 
     int IDispatch.GetTypeInfo(int index, int locale, out IntPtr typeInfo)
     {
+        ClientLinks.WatchCaller();
         typeInfo = index == 0 ? Marshal.GetITypeInfoForType(description) : IntPtr.Zero;
         return index == 0 ? Ok : BadIndex;
     }
 
     int IDispatch.GetIDsOfNames(ref Guid reserved, string[] names, int count, int locale, int[] ids)
     {
+        ClientLinks.WatchCaller();
         // Le nom du membre, puis ceux des arguments nommés. -1 : inconnu.
         MemberInfo member = Members.FirstOrDefault(one => SameName(one.Name, names[0]));
         ParameterInfo[] parameters = (member as MethodInfo)?.GetParameters() ?? new ParameterInfo[0];
@@ -137,10 +150,10 @@ public abstract class ComObject : IDispatch, ICustomQueryInterface
     int IDispatch.Invoke(int id, ref Guid reserved, int locale, short kind, ref DISPPARAMS arguments, IntPtr result,
         IntPtr error, IntPtr argumentError)
     {
+        ClientLinks.WatchCaller();
         MemberInfo member = Members.FirstOrDefault(one => IdOf(one) == id);
         DISPPARAMS received = arguments;
-        // Une application cliente à plusieurs fils peut faire plusieurs appels à la fois.
-        lock (turn)
+        lock (Turn)
         {
             try
             {

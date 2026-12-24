@@ -204,4 +204,5 @@ L'adaptateur COM règle seul le reste :
 - les arguments de `Documents.Open`, qui ne vont pas au proxy : refuser avec `0x80004001` les valeurs qui [n'ont pas été comparées à Word](compatibility-matrix.md#ouverture) ;
 - les appels sans effet sur le document, comme `Visible`, `DisplayAlerts` ou `ClearFormatting` ;
 - les propriétés de chaque objet `Find`, dont un argument omis [prend la valeur](compatibility-matrix.md#arguments-omis), et l'erreur d'un `Find` gardé après la fermeture de son document ;
-- le signe de vie, chaque minute.
+- le signe de vie, chaque minute ;
+- la fin de la session, quand l'application cliente [disparaît sans appeler `Quit`](compatibility-matrix.md#application-cliente-disparue).
