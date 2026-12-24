@@ -45,6 +45,10 @@ def control(content, properties=""):
     return f'<w:sdt><w:sdtPr><w:id w:val="9"/>{properties}</w:sdtPr><w:sdtContent>{content}</w:sdtContent></w:sdt>'
 
 
+# Ce qui fait d'un contrôle de contenu une case à cocher.
+CHECK_BOX = '<w14:checkbox xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"/>'
+
+
 def field(*code, attributes="", result=RUN):
     """Un champ composé. Son code peut contenir un autre champ."""
     pieces = (

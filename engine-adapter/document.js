@@ -9,6 +9,15 @@
   /* Search et SearchAndReplace interprètent « ^ », sauf s'il est doublé. */
   const literal = (text) => text.replace(/\^/g, "^^");
 
+  /* Dans une case à cocher, les moteurs prennent ☐, ☑, ○ et ◉ en Segoe UI Symbol dans une police à eux. L'image ne l'a
+     pas : ils imprimeraient un autre signe. Sans la fonction qui le décide, ils les dessinent comme partout ailleurs.
+     Elle n'est pas documentée, et ONLYOFFICE en change le nom : on la reconnaît donc à son code. */
+  for (const [name, content] of Object.entries(AscCommon)) {
+    if (typeof content === "function" && String(content).includes("Segoe UI Symbol")) {
+      AscCommon[name] = () => false;
+    }
+  }
+
   /* native.GetFileString n'est pas documentée : elle rend les octets du fichier, ou rien s'il n'existe pas. */
   const read = (path) => {
     const bytes = native.GetFileString(path);
