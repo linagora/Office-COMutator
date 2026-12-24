@@ -77,6 +77,8 @@ PREFIXES = {
 # Seuls contenus que les moteurs lisent dans un bloc qui en donne plusieurs versions, ou dont ils ne perdent que la
 # mise en forme.
 SAFE_ALTERNATES = {"drawing", "pict", "numFmt", "rFonts"}
+# Au-delà, les moteurs perdent sans le dire l'élément, et tout ce qui le suit dans la partie.
+MAX_NESTED_ELEMENTS = 256
 OFF = {"0", "false", "off"}
 
 
@@ -187,7 +189,8 @@ def elements(part):
     Un champ, simple ou composé, est donné à sa fin sous le nom « field ». Ses attributs disent aussi son code, `instr`,
     avec celui d'un champ imbriqué entre accolades, le texte de son résultat, `result`, et s'il est dans une zone de
     texte, `boxed`.
-    Lève `Unsupported` si un nom ne porte pas le préfixe que les moteurs attendent, et `ValueError` devant une DTD.
+    Lève `Unsupported` si un nom ne porte pas le préfixe que les moteurs attendent ou si trop d'éléments sont imbriqués,
+    et `ValueError` devant une DTD.
     """
     found, parents, fields = [], [""], []
 
@@ -198,6 +201,8 @@ def elements(part):
             fields[-1]["instr"] += "{%s}" % field["instr"]
 
     def start(name, attributes):
+        if len(parents) > MAX_NESTED_ELEMENTS:
+            raise Unsupported(f"le modèle contient plus de {MAX_NESTED_ELEMENTS} éléments XML imbriqués")
         space, name = split_name(name)
         attributes = {split_name(key)[1]: value for key, value in attributes.items()}
         if "ProcessContent" in attributes:

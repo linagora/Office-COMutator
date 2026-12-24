@@ -744,14 +744,16 @@ class ApiTest(ServiceTest):
         self.assertNothingSensitiveInLogs()
 
     def test_refuses_a_template_that_the_engine_would_change(self):
-        """Word ouvre ces modèles. Seuls les trois derniers ne lui ont pas été soumis."""
+        """Word ouvre ces modèles. Seuls les quatre derniers ne lui ont pas été soumis."""
         session = self.session()
         rich_text = '<w15:dataBinding xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml"/>'
+        nested = "<w:sdt><w:sdtContent>" * 128 + "<w:p/>" + "</w:sdtContent></w:sdt>" * 128
         for content, template in {
             **unsupported_templates(TEMPLATE),
             "un document importé": with_body(TEMPLATE, "<w:altChunk/>"),
             "un sous-document": with_body(TEMPLATE, "<w:subDoc/>"),
             "un contrôle de contenu lié": with_body(TEMPLATE, control("<w:p/>", rich_text)),
+            "plus de 256 éléments XML imbriqués": with_body(TEMPLATE, nested),
         }.items():
             with self.subTest(content), self.assertRefused("not-compared", content):
                 session.open(template)
