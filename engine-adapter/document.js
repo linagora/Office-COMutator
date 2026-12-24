@@ -1,8 +1,8 @@
-/* Exécuté par docbuilder tant qu'un document est ouvert : attend les commandes de l'adaptateur moteur,
-   des fichiers numérotés, et répond sur la sortie standard. docbuilder lit son script ligne par ligne :
-   l'adaptateur moteur réunit donc ce fichier en une seule ligne. Pas de commentaire « // » ici, et un
-   point-virgule après chaque instruction. */
-(function (folder, dates, notInDates) {
+/* Exécuté par docbuilder tant qu'un document est ouvert : attend dans un dossier les commandes de l'adaptateur
+   moteur, des fichiers numérotés, et répond sur la sortie standard. Sans dossier, ne fait que relever les
+   caractères du document. docbuilder lit son script ligne par ligne : l'adaptateur moteur réunit donc ce
+   fichier en une seule ligne. Pas de commentaire « // » ici, et un point-virgule après chaque instruction. */
+(function (symbolFonts, folder, dates, notInDates) {
   const doc = Api.GetDocument();
   const pause = new Int32Array(new SharedArrayBuffer(4));
   const answer = (value) => console.log("COMUTATOR:" + JSON.stringify(value));
@@ -302,9 +302,10 @@
   const isNumberInCapitals = (paragraph, level) => capitals(level).includes(true)
     || capitals(paragraph.GetRange()).some((one) => one !== false);
 
-  /* Caractères de tout le document, puces, en-têtes et notes compris, par police des lettres latines.
+  /* Caractères de tout le document, puces, en-têtes et notes compris, par police des lettres latines. Il y manque
+     ceux des groupes de dessins, que le moteur ne donne pas.
      Renvoie plutôt la raison de ne pas l'imprimer si les majuscules en changeraient un symbole. */
-  const charactersByFont = (symbolFonts) => {
+  const charactersByFont = () => {
     const found = {};
     const cache = new Map();
     for (const paragraph of doc.GetAllParagraphs()) {
@@ -353,8 +354,12 @@
     return saved;
   };
 
+  if (!folder) {
+    answer(charactersByFont());
+    return;
+  }
   const actions = {replace, charactersByFont, save};
-  answer("ready");
+  answer(true);
   for (let number = 1; ; number++) {
     let command;
     while (!(command = read(`${folder}/${number}.json`))) {

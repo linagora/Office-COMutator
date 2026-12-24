@@ -1,8 +1,7 @@
 """Contrôle d'un modèle avant de l'enregistrer en PDF.
 
 À l'impression, Word recalcule certains champs, cache le texte masqué et tient compte des modifications suivies et des
-commentaires. Les moteurs impriment le document tel qu'il est enregistré. Ils ne donnent pas non plus le texte des
-groupes de dessins, que rien ne permet donc de contrôler.
+commentaires. Les moteurs impriment le document tel qu'il est enregistré.
 """
 
 import re
@@ -64,11 +63,14 @@ PRINTED_IN_HEADERS = re.compile(
 def check_template(docx):
     """Lève `Unsupported` si les moteurs impriment, ou pourraient imprimer, ce modèle autrement que Word."""
     with zipfile.ZipFile(docx) as archive:
-        for name in archive.namelist():
-            # Le glossaire garde des textes que Word propose à la saisie : ils ne s'impriment pas.
-            if name.endswith(".xml") and "/glossary/" not in name:
-                with archive.open(name) as part:
-                    check_part(part)
+        for name in printed_parts(archive):
+            with archive.open(name) as part:
+                check_part(part)
+
+
+def printed_parts(archive):
+    """Renvoie le nom des parties XML, sauf celles du glossaire : Word propose ces textes à la saisie."""
+    return [name for name in archive.namelist() if name.endswith(".xml") and "/glossary/" not in name]
 
 
 def check_part(part):
@@ -86,9 +88,6 @@ def check_part(part):
             # Le code d'un champ peut commencer par le nom d'un signet, que le message ne doit pas citer.
             example = field_type(code) if is_date(code) else "REF ou SEQ"
             reason = f"un champ que Word recalcule à l'impression, comme {example}"
-        elif name == "txbxContent" and attributes["grouped"]:
-            # Un symbole que le moteur ne sait pas dessiner y sortirait faux, sans erreur.
-            reason = "une zone de texte dans un groupe de dessins ou une zone de dessin"
         else:
             continue
         raise Unsupported(f"PDF d'un modèle qui contient {reason}")
