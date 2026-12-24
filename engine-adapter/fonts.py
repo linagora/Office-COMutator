@@ -10,8 +10,10 @@ SAME_WIDTHS = {"Arial", "Arial Narrow", "Calibri", "Cambria", "Courier New", "Ti
 SYMBOL_FONTS = {"marlett", "mt extra", "symbol", "webdings", "wingdings", "wingdings 2", "wingdings 3"}
 # Codes que le moteur sait dessiner sans elles.
 DRAWN_WITHOUT_FONT = {"Symbol": {168, 183}, "Wingdings": {108, 110, 111, 113, 118, 119, 161, 167, 216, 252}}
-# Caractères que Word imprime, et que les moteurs cachent.
+# Caractères que Word imprime, et que les moteurs cachent même quand la police est installée.
 HIDDEN_BY_ENGINE = set("\u00ad\u2028\u2029")
+# De même pour deux symboles : celui de code 160, écrit comme une espace insécable, et ↑ dans la police Symbol.
+HIDDEN_SYMBOLS = dict.fromkeys(SYMBOL_FONTS, {"\u00a0"}) | {"symbol": {"\u00a0", "\uf0ad"}}
 
 
 def read_index(path):
@@ -28,8 +30,9 @@ def check_characters(printed, installed):
     """
     missing, undrawn = [], []
     for font, characters in printed.items():
-        if hidden := HIDDEN_BY_ENGINE & set(characters):
-            raise Unsupported(f"PDF d'un texte qui contient U+{ord(min(hidden)):04X}, que le moteur n'imprime pas")
+        if hidden := (HIDDEN_BY_ENGINE | HIDDEN_SYMBOLS.get(font.lower(), set())) & set(characters):
+            code = f"U+{ord(min(hidden)):04X}"
+            raise Unsupported(f"PDF d'un texte en {font} qui contient {code}, que le moteur n'imprime pas")
         if font.lower() in installed:
             continue
         if not all(is_drawn(font, character) for character in characters):
@@ -45,10 +48,8 @@ def check_characters(printed, installed):
 
 def is_drawn(font, character):
     """Dit si le moteur dessine ce caractère comme Word, alors que la police est absente."""
-    if character.isspace():
-        return True
     # Caractères sans dessin convenu, sauf les derniers : Euro-Office coupe à 16 bits, et U+1F600 devient U+F600.
     is_private = "\ue000" <= character <= "\uf0ff"
     # Word range les symboles à partir de U+F000, mais accepte aussi leur code seul, comme « ü » pour ✓ en Wingdings.
-    is_symbol = is_private or font.lower() in SYMBOL_FONTS
+    is_symbol = is_private or font.lower() in SYMBOL_FONTS and character > " "
     return not is_symbol or ord(character) % 0xF000 in DRAWN_WITHOUT_FONT.get(font, ())

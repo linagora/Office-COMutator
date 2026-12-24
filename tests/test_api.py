@@ -989,6 +989,7 @@ class ApiTest(ServiceTest):
         in_link = symbol("Wingdings 3", "F0E0")
         for font, template in (
             ("Wingdings", with_body(TEMPLATE, f"<w:p>{symbol('Wingdings', 'F0FE')}</w:p>")),
+            ("Wingdings", with_body(TEMPLATE, f"<w:p>{symbol('Wingdings', 'F085')}</w:p>")),
             ("Wingdings", with_body(TEMPLATE, f"<w:p>{text_in('Wingdings', 'J')}</w:p>")),
             ("wingdings", with_footer(TEMPLATE, f"<w:p>{symbol('wingdings', 'F0FC')}</w:p>")),
             ("Wingdings 2", with_body(TEMPLATE, control(f"<w:p>{symbol('Wingdings 2', 'F052')}</w:p>"))),
@@ -1003,6 +1004,19 @@ class ApiTest(ServiceTest):
                 with self.assertRefused("not-compared", f"PDF d'un symbole dont la police manque au moteur, {font}"):
                     document.export()
                 self.assertIn("{{nom}}", document.text())
+
+    def test_refuses_the_pdf_of_a_symbol_that_the_engine_replaces_with_a_space(self):
+        """Il prend le plus petit carré de Wingdings pour une espace insécable, et ↑ en Symbol pour un trait d'union
+        conditionnel."""
+        for font, code, run in (
+            ("Wingdings", "U+00A0", symbol("Wingdings", "F0A0")),
+            ("webdings", "U+00A0", text_in("webdings", "\u00a0")),
+            ("Symbol", "U+F0AD", text_in("Symbol", "\uf0ad")),
+        ):
+            with self.subTest(font):
+                document = self.session().open(with_body(TEMPLATE, f"<w:p>{run}</w:p>"))
+                with self.assertRefused("not-compared", f"PDF d'un texte en {font} qui contient {code}, que le moteur"):
+                    document.export()
 
     def test_prints_the_symbols_that_the_engine_draws_without_their_font(self):
         drawn = [*(symbol("Symbol", f"F0{code}") for code in ("B7", "A8")), symbol("Wingdings", "00FC")]
@@ -1019,7 +1033,7 @@ class ApiTest(ServiceTest):
             with self.subTest(ascii(character)):
                 document = self.session().open()
                 document.replace("{{nom}}", f"Du{character}pont")
-                with self.assertRefused("not-compared", "PDF d'un texte qui contient U+"):
+                with self.assertRefused("not-compared", "PDF d'un texte en Calibri qui contient U+"):
                     document.export()
                 self.assertIn(f"Du{character}pont", document.text())
 
@@ -1585,8 +1599,10 @@ with socket.socket(socket.AF_UNIX) as fake:
                 self.assertEqual((port["host_ip"], port["published"]), expected)
 
     def test_prints_with_the_fonts_of_the_site_after_a_restart(self):
-        """La police d'essai est Carlito, livrée avec les deux moteurs, sous un nom inventé."""
+        """Les polices d'essai sont livrées avec les deux moteurs. Carlito prend un nom inventé, et Open Sans celui de
+        Wingdings."""
         template = damaged(TEMPLATE, "word/styles.xml", lambda part: part.replace(b"Calibri", b"Xarlito"))
+        lacking, hidden = (with_body(TEMPLATE, f"<w:p>{symbol('Wingdings', code)}</w:p>") for code in ("F04A", "F0A0"))
 
         def print_and_log():
             """Dit si le PDF contient la police, et quelles polices manquent d'après le journal."""
@@ -1600,19 +1616,27 @@ with socket.socket(socket.AF_UNIX) as fake:
         self.addCleanup(compose, "up", "--wait", "engine")
         self.enterContext(mock.patch.dict(os.environ, COMUTATOR_FONTS=str(folder)))
         compose("up", "--wait", "engine")
-        carlito = folder / "carlito.ttf"
-        compose("cp", "engine:/usr/share/fonts/engine/crosextra/Carlito-Regular.ttf", str(carlito))
-        content = carlito.read_bytes()
-        carlito.unlink()
-        for encoding in ("ascii", "utf-16-be"):
-            content = content.replace("Carlito".encode(encoding), "Xarlito".encode(encoding))
-        (folder / "xarlito.ttf").write_bytes(content)
+        for file, name, new_name in (
+            ("crosextra/Carlito-Regular.ttf", "Carlito", "Xarlito"),
+            ("opensans/OpenSans-Regular.ttf", "Open Sans", "Wingdings"),
+        ):
+            font = folder / f"{new_name}.ttf"
+            compose("cp", f"engine:/usr/share/fonts/engine/{file}", str(font))
+            content = font.read_bytes()
+            for encoding in ("ascii", "utf-16-be"):
+                content = content.replace(name.encode(encoding), new_name.encode(encoding))
+            # La copie est en lecture seule, comme dans l'image.
+            font.unlink()
+            font.write_bytes(content)
         (folder / "abimee.ttf").write_bytes(b"Bonjour")
 
         self.assertEqual(print_and_log(), (False, ["Xarlito"]))
         compose("restart", "engine")
         compose("up", "--wait", "engine")
         self.assertEqual(print_and_log(), (True, []))
+        self.assertIn("Wingdings", font_names(self.session().open(lacking).export()))
+        with self.assertRefused("not-compared", "PDF d'un texte en Wingdings qui contient U+00A0"):
+            self.session().open(hidden).export()
 
     def test_both_containers_are_locked_down_and_write_nothing_to_disk(self):
         # Un processus plante après avoir relevé sa limite de copie de la mémoire autant que possible.

@@ -277,6 +277,7 @@ Les moteurs impriment le document tel qu'il est enregistré. Word en recalcule u
 | Texte masqué, même si seul un style inutilisé le demande | texte absent ; les moteurs l'impriment |
 | Champ recalculé à l'ouverture ou à l'impression, comme `DATE`, `TIME`, `REF`, `PAGEREF`, `SEQ`, `STYLEREF` ou `PRINTDATE` | valeur du moment |
 | Symbole dont la police manque au moteur, comme une case cochée en Wingdings | le symbole ; les moteurs impriment une lettre, un autre signe ou rien |
+| Symbole de code 160, comme le plus petit carré de Wingdings, sauf dans une puce, et ↑ en Symbol (code 173), même si la police est ajoutée | le symbole ; les moteurs n'impriment rien |
 | Caractère U+00AD, U+2028 ou U+2029, même dans une valeur | trait d'union ou blanc ; les moteurs n'impriment rien |
 
 Les champs acceptés dans le corps, les notes et les zones de texte sont ceux dont Word imprime le résultat enregistré :
