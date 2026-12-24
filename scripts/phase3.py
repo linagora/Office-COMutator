@@ -28,6 +28,7 @@ from installed_adapter import (  # noqa: E402
     refuse_if_installed,
     registered_keys,
     stop_adapters,
+    wait_until,
     word_calls,
 )
 
@@ -94,39 +95,60 @@ def produce(folder, output):
 
     Ses appels doivent être ceux que Word a reçus.
     """
-    calls, documents = output / "appels-com.jsonl", folder / "documents"
-    # Comme à la phase 1, elle ne lit et n'écrit que sur le disque de la VM.
-    template, patients = shutil.copy(TEMPLATE, folder), shutil.copy(PATIENTS, folder)
-    command = prepare_client_application(folder, calls, documents, template, patients)
     started = time.monotonic()
-    try:
-        run_without_word(command)
+    with ClientApplication(folder, output) as application:
+        wait_without_word(application.has_finished)
         seconds = time.monotonic() - started
-    finally:
-        # Même après un échec : l'application cliente a pu en enregistrer plusieurs avant.
-        if documents.exists():
-            shutil.copytree(documents, output, dirs_exist_ok=True)
-    if calls.read_text(encoding="utf-8") != word_calls():
+    application.check()
+    if application.calls.read_text(encoding="utf-8") != word_calls():
         sys.exit("L'application cliente n'a pas fait les mêmes appels qu'avec Word.")
     return seconds
 
 
-def run_without_word(command):
-    """Lance l'application cliente et attend qu'elle réussisse. Word ne doit pas démarrer."""
-    started = time.monotonic()
-    with subprocess.Popen(command) as program:
-        while program.poll() is None:
-            # Lister les processus sans arrêt ralentirait l'essai.
-            with contextlib.suppress(subprocess.TimeoutExpired):
-                program.wait(0.5)
-            if word_is_running():
-                program.kill()
-                sys.exit("Word a démarré pendant l'essai.")
-            if time.monotonic() - started > TIMEOUT_SECONDS:
-                program.kill()
-                sys.exit(f"L'application cliente n'a pas fini en {TIMEOUT_SECONDS} s.")
-    if program.returncode:
-        sys.exit("L'application cliente a échoué.")
+class ClientApplication:
+    """L'application cliente, changée d'une ligne, au travail dans un dossier de la VM."""
+
+    def __init__(self, folder, output, patients=PATIENTS):
+        self.output, self.calls, self.documents = output, output / "appels-com.jsonl", folder / "documents"
+        # Comme à la phase 1, elle ne lit et n'écrit que sur le disque de la VM.
+        template, patients = shutil.copy(TEMPLATE, folder), shutil.copy(patients, folder)
+        command = prepare_client_application(folder, self.calls, self.documents, template, patients)
+        self.program = subprocess.Popen(command)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        """L'arrête si elle travaille encore, et garde ses documents, même après un échec."""
+        self.kill()
+        if self.documents.exists():
+            # L'adaptateur COM d'une application tuée écrit peut-être encore un fichier, sous un nom provisoire.
+            shutil.copytree(self.documents, self.output, dirs_exist_ok=True, ignore=shutil.ignore_patterns("~*.tmp"))
+
+    def has_finished(self):
+        return self.program.poll() is not None
+
+    def kill(self):
+        if not self.has_finished():
+            # Le `python.exe` d'un environnement virtuel ne fait qu'en lancer un autre : /t arrête les deux.
+            subprocess.run(["taskkill", "/f", "/t", "/pid", str(self.program.pid)], capture_output=True)
+            self.program.wait(30)
+
+    def check(self):
+        if self.program.returncode:
+            sys.exit("L'application cliente a échoué.")
+
+
+def wait_without_word(condition):
+    """Attend que le travail des applications clientes remplisse une condition. Word ne doit pas démarrer."""
+    deadline, done = time.monotonic() + TIMEOUT_SECONDS, False
+    while not done:
+        # Lister les processus sans arrêt ralentirait l'essai.
+        done = wait_until(condition, 0.5)
+        if word_is_running():
+            sys.exit("Word a démarré pendant l'essai.")
+        if not done and time.monotonic() > deadline:
+            sys.exit(f"Le travail n'a pas fini en {TIMEOUT_SECONDS} s.")
 
 
 if __name__ == "__main__":
