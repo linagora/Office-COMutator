@@ -87,7 +87,7 @@ class TracedDispatch:
 
 
 def wait_for_start():
-    """Attend le départ commun, si d'autres applications clientes ont été lancées en même temps."""
+    """Attend le signal du départ, si d'autres applications clientes ont été lancées en même temps."""
     if signal := os.environ.get("START_SIGNAL"):
         Path(signal).with_name(f"{os.getpid()}.pret").touch()
         while not Path(signal).exists():

@@ -131,7 +131,7 @@ scripts/phase4.sh word
 Avec un moteur, la commande prépare et retire tout comme à la phase 3. Entre les deux, avec le même service, elle :
 
 1. lance l'application cliente dix fois de suite ;
-2. en lance cinq à la fois, chacune avec ses patients. La cinquième n'en a qu'un, pour quitter avant les autres ;
+2. en lance cinq à la fois, chacune avec ses patients. La cinquième n'en a qu'un et commence la première, pour quitter pendant que les autres travaillent ;
 3. recommence avec une sixième, qu'elle tue en plein travail ;
 4. tue l'application cliente en plein travail, et la relance aussitôt ;
 5. avec `tests/replay_errors.py`, demande un modèle absent, puis produit les documents malgré des erreurs : texte introuvable dans le modèle, fichier de sortie verrouillé ;
@@ -172,7 +172,7 @@ La référence est la première série de la phase 1, dans `artifacts/reference/
 
 Les durées sont prises dans l'application cliente, autour de chaque appel COM. Elles comprennent donc tout ce qu'elle attend, avec Word comme avec un moteur.
 
-Les objets `Application` demandés en même temps sont créés l'un après l'autre. Les applications lancées à la fois attendent donc que toutes aient le leur, puis commencent ensemble. Leur ralentissement est la durée du travail qui suit, divisée par la médiane des dix séries.
+Les objets `Application` demandés en même temps sont créés l'un après l'autre. Les applications lancées à la fois attendent donc que toutes aient le leur, puis commencent à 0,2 s d'écart. Leur ralentissement est la durée du travail qui suit, divisée par la médiane des dix séries.
 
 ## Retour arrière
 
