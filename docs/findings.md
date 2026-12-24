@@ -1,6 +1,6 @@
 # Constats
 
-Relevés les 22 et 23 décembre 2026. Tout ce qui n'a pas été testé est signalé comme tel.
+Relevés du 22 au 24 décembre 2026. Tout ce qui n'a pas été testé est signalé comme tel.
 
 ## Résultat de la porte G2
 
@@ -52,7 +52,7 @@ La suite de tests dure environ 3 minutes avec ONLYOFFICE et 4 min 30 avec Euro-O
 - Une application compilée avec cette bibliothèque, en VB6 ou en .NET, peut appeler Word par un autre chemin que pywin32. Rien n'a été essayé.
 - La VM est en ARM64, alors que les postes réels sont sans doute en x64. Risque levé depuis : l'adaptateur COM [démarre sur les deux](#adaptateur-com), depuis des applications de 32 et de 64 bits.
 - La connexion de la VM au service n'est pas testée.
-- Le modèle d'essai est simple. Passer de vrais modèles, vidés de toute donnée, dira combien sont refusés. Le service suffit pour cela, sans attendre l'adaptateur COM.
+- Le modèle d'essai est simple. Sur quarante [modèles publics](#modèles-publics), sept sont refusés et dix ne sont rendus qu'en DOCX. Il reste à passer de vrais modèles, vidés de toute donnée. [Une commande](../README.md#essayer-ses-modèles) le fait, sans attendre l'adaptateur COM.
 
 ## Résultat de la porte G1
 
@@ -136,6 +136,44 @@ Avec lui, l'application cliente de démonstration, changée d'une seule ligne, f
 - Les SDK de .NET 8, 9, 10 et 11 le compilent. Le programme fait moins de 50 Ko.
 - Sans la description des types, pywin32 ne sait pas appeler `Quit`, ni celui de Word ni celui de l'adaptateur COM.
 - **À faire** : une application cliente qui plante, ou qui oublie `Quit`, laisse l'adaptateur COM ouvert.
+
+## Modèles publics
+
+Essai du 24 décembre 2026, avec [`scripts/try-templates.sh`](../README.md#essayer-ses-modèles), sur quarante modèles publiés par des administrations, des universités et d'autres organismes, dont trente-deux en français. Aucun n'est dans ce dépôt. Les deux moteurs donnent le même relevé, au mot près.
+
+| Ce que rend le service | Modèles |
+|---|---|
+| DOCX et PDF | 23 |
+| DOCX seulement | 10 |
+| Aucun document | 7 |
+
+Le service s'arrête à la première cause qu'il trouve. Un même modèle peut donc en avoir d'autres, que ce tableau ne compte pas :
+
+| Cause du refus | Ce qui est refusé | Modèles |
+|---|---|---|
+| Symbole de Wingdings (3), Wingdings 2 (2), Symbol (1) ou Webdings (1) | PDF | 7 |
+| Champ que Word recalcule à l'impression, comme `REF` | PDF | 2 |
+| Commentaire | PDF | 1 |
+| Ligne de tableau masquée, toujours chez le même éditeur | tout | 3 |
+| Contrôle de contenu lié à des données | tout | 1 |
+| Protection contre les modifications | tout | 1 |
+| Trait d'union conditionnel | tout | 1 |
+| Modèle au format DOTX, que le message dit « corrompu, ou n'est pas un DOCX » | tout | 1 |
+
+- **Repères** : 261 remplacés sur 263. Les deux autres sont une consigne de plus de 255 caractères et une consigne qui contient un lien. Six modèles n'ont aucun repère : un mot y a été remplacé.
+- **Contenu** : dans les 33 DOCX rendus, le texte, les tableaux, les images, les listes, les champs, les notes et les signets sont ceux du modèle.
+- **Mise en forme** : comparée caractère par caractère, styles compris. Dix-sept DOCX n'ont rien perdu. Les seize autres ont perdu un détail ou plusieurs :
+  - crénage (8), hauteur réduite d'une ligne de tableau vide (6), traits d'un style de tableau (3) ;
+  - distinction entre plusieurs lignes de titre (2), traits pointillés devenus pleins (1) ;
+  - autre [réglage](compatibility-matrix.md#mise-en-forme-perdue-par-les-moteurs) (5).
+- **Données XML** : 20 de ces 33 modèles en contiennent, ajoutées par Word ou par SharePoint. Elles reviennent à l'octet près.
+
+**Avis sur le remplacement direct dans le DOCX, sans le moteur : pas pour l'instant.**
+
+- Il rendrait au plus 7 DOCX de plus, et aucun PDF. Or les PDF sont la première limite, avec 10 modèles, dont 7 pour une police de symboles.
+- Il faudrait écrire une seconde façon de remplacer, et la comparer à Word à son tour.
+- En sa faveur : le DOCX garderait toute sa mise en forme.
+- De vrais modèles peuvent changer cet avis, s'ils sont souvent refusés à l'ouverture.
 
 ## Moteur retenu
 
