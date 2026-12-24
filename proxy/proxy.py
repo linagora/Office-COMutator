@@ -641,6 +641,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class Server(ThreadingHTTPServer):
+    # Au-delà de cette file d'attente, un appelant attend une seconde de plus, ou voit sa connexion coupée.
+    request_queue_size = 1024
+
     def handle_error(self, *arguments):
         log_unexpected_error()
 
