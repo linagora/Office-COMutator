@@ -267,6 +267,13 @@ def read_files(folder):
     return {file.name: file.read_bytes() for file in Path(folder).iterdir()}
 
 
+def read_replacements(file):
+    """Relève les remplacements que le moteur a reçus : caractères acceptés à chaque position, et valeur."""
+    # Le document rendu commence par les ordres que le faux moteur a reçus pour lui.
+    orders, _ = json.JSONDecoder().raw_decode(Path(file).read_text(encoding="latin-1"))
+    return [(order["find"], *order["paragraphs"]) for action, order in orders if action == "replace"]
+
+
 def replace(document, text, value):
     """Remplace comme l'application cliente, et dit si le repère a été trouvé."""
     options = True, False, False, False, False, True, WD_FIND_STOP, False
@@ -486,7 +493,25 @@ class ApplicationTest(ComTest):
                 self.assertIn(reason, line["message"])
 
 
-class DocumentTest(ComTest):
+class FolderTest(ComTest):
+    """Des tests qui ouvrent des documents, avec un dossier où les enregistrer."""
+
+    def setUp(self):
+        super().setUp()
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+
+    def open(self, template=TEMPLATE):
+        """Ouvre un document dans une nouvelle application."""
+        return self.start().Documents.Open(str(template), False, True)
+
+    def replacements(self, document):
+        """Enregistre un document, et relève les remplacements que le moteur a reçus pour lui."""
+        output = self.folder / "remplacements.docx"
+        document.SaveAs2(str(output), WD_FORMAT_XML_DOCUMENT)
+        return read_replacements(output)
+
+
+class DocumentTest(FolderTest):
     maxDiff = None
 
     @classmethod
@@ -497,14 +522,6 @@ class DocumentTest(ComTest):
         with tempfile.TemporaryDirectory() as folder, SERVICE.operations() as cls.expected_operations:
             run(*example, TEMPLATE, PATIENTS, folder, env=environment)
             cls.expected = read_files(folder)
-
-    def setUp(self):
-        super().setUp()
-        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
-
-    def open(self, template=TEMPLATE):
-        """Ouvre un document dans une nouvelle application."""
-        return self.start().Documents.Open(str(template), False, True)
 
     def test_client_application_changed_by_one_line(self):
         """Elle fait les mêmes appels qu'à Word, et reçoit les documents que rend le proxy."""
@@ -558,12 +575,7 @@ class DocumentTest(ComTest):
         replace(first, "{{prenom}}", "Marie")
         first.Close(0)
         replace(second, "{{prenom}}", "Zoé")
-        output = self.folder / "sortie.docx"
-        second.SaveAs2(str(output), WD_FORMAT_XML_DOCUMENT)
-        # Le document rendu commence par les ordres que le faux moteur a reçus pour lui.
-        orders, _ = json.JSONDecoder().raw_decode(output.read_text(encoding="latin-1"))
-        values = [order["paragraphs"] for action, order in orders if action == "replace"]
-        self.assertEqual(values, [["Œuvré-Łucki 😀"], ["Zoé"]])
+        self.assertEqual([value for _, value in self.replacements(second)], ["Œuvré-Łucki 😀", "Zoé"])
 
     def test_replaces_an_existing_file(self):
         document, file = self.open(), self.folder / "sortie.docx"
