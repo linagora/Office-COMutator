@@ -49,7 +49,7 @@ LOOP = Path(__file__).with_name("document.js").read_text(encoding="utf-8").repla
 
 documents = {}
 documents_lock = threading.Lock()
-installed_fonts = set()
+installed_fonts = {}
 
 
 class TooManyDocuments(Exception):

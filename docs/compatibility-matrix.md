@@ -290,7 +290,7 @@ Les champs acceptés dans le corps, les notes et les zones de texte sont ceux do
 
 Dans un en-tête ou un pied de page, où Word recalcule presque tout, seuls sont acceptés `HYPERLINK`, `PAGE` et `NUMPAGES`, sans option ou avec `\* MERGEFORMAT`, `\* Arabic` ou `\* ROMAN`. Dans le corps, `PAGE` et `NUMPAGES` sont refusés.
 
-Sans les polices de symboles de Windows, les moteurs dessinent tout de même les puces courantes : • et ♦ en Symbol (codes 183 et 168), ▪ ➢ ✓ ❖ ⬥ ● ■ □ ❑ ○ en Wingdings (167, 216, 252, 118, 119, 108, 110, 111, 113, 161). Pour les autres symboles, [ajouter la police](../README.md#ajouter-des-polices).
+Sans les polices de symboles de Windows, les moteurs dessinent tout de même les puces courantes : • et ♦ en Symbol (codes 183 et 168), ▪ ➢ ✓ ❖ ⬥ ● ■ □ ❑ ○ en Wingdings (167, 216, 252, 118, 119, 108, 110, 111, 113, 161). Pour les autres symboles, [ajouter la police](../README.md#ajouter-des-polices). Il en va de même pour un caractère privé d'Unicode (U+E000 à U+F0FF) dans une police de texte, même livrée avec le moteur.
 
 Ni un symbole mal dessiné ni une police absente ne sont détectés dans des lettres accentuées qui n'ont pas la même police que les autres (`w:hAnsi` différent de `w:ascii`).
 
