@@ -1,6 +1,7 @@
 """Modèles que le service refuse : leur contenu ne reviendrait pas du moteur comme il revient de Word."""
 
 import io
+import posixpath
 import re
 import zipfile
 
@@ -175,15 +176,20 @@ def with_other_prefix(template, prefix):
 
 def add_part(template, path, content_type, relations, relation, xml):
     """Ajoute une partie à un DOCX, avec son type et la relation qui y mène."""
-    name, target = path.rpartition("/")[2].removesuffix(".xml"), path.removeprefix("word/")
+    name = path.rpartition("/")[2].removesuffix(".xml")
+    target = posixpath.relpath(path, posixpath.dirname(posixpath.dirname(relations)))
     for part, end, link in (
         ("[Content_Types].xml", b"</Types>", f'<Override PartName="/{path}" ContentType="{content_type}"/>'),
         (relations, b"</Relationships>", f'<Relationship Id="{name}" Type="{relation}" Target="{target}"/>'),
     ):
         template = damaged(template, part, lambda xml, end=end, link=link: xml.replace(end, link.encode() + end))
+    return add_file(template, path, xml)
+
+
+def add_file(template, path, content):
     output = io.BytesIO(template)
     with zipfile.ZipFile(output, "a") as package:
-        package.writestr(path, xml)
+        package.writestr(path, content)
     return output.getvalue()
 
 
@@ -213,6 +219,34 @@ def with_properties(template, title, subject, creator, keywords):
         f"<dc:title>{title}</dc:title><dc:subject>{subject}</dc:subject><dc:creator>{creator}</dc:creator>"
         f"<cp:keywords>{keywords}</cp:keywords></cp:coreProperties>",
     )
+
+
+def with_xml_data(template, data):
+    """Ajoute des données XML à un DOCX, dans l'ordre de `data` : {numéro de partie: contenu}."""
+    schemas = "http://schemas.openxmlformats.org"
+    office = f"{schemas}/officeDocument/2006"
+    for number, content in data.items():
+        template = add_part(
+            template,
+            f"customXml/item{number}.xml",
+            "application/xml",
+            "word/_rels/document.xml.rels",
+            f"{office}/relationships/customXml",
+            content,
+        )
+        relations = f"customXml/_rels/item{number}.xml.rels"
+        no_relation = f'<Relationships xmlns="{schemas}/package/2006/relationships"></Relationships>'
+        template = add_part(
+            add_file(template, relations, no_relation),
+            f"customXml/itemProps{number}.xml",
+            "application/vnd.openxmlformats-officedocument.customXmlProperties+xml",
+            relations,
+            f"{office}/relationships/customXmlProps",
+            f'<ds:datastoreItem xmlns:ds="{office}/customXml"'
+            f' ds:itemID="{{00000000-0000-4000-8000-{number:012}}}"><ds:schemaRefs>'
+            f'<ds:schemaRef ds:uri="urn:schéma-{number}"/></ds:schemaRefs></ds:datastoreItem>',
+        )
+    return template
 
 
 def with_settings(template, content):

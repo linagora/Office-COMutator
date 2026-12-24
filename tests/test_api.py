@@ -22,7 +22,7 @@ from unittest import mock
 
 import check_documents
 from damaged_docx import damaged, damaged_templates, with_zeros
-from docx_text import W, paragraph_text, parse, texts
+from docx_text import W, paragraph_text, parse, texts, xml_data
 from unsupported_docx import (
     FORMULA,
     OLD_DATE,
@@ -46,6 +46,7 @@ from unsupported_docx import (
     with_part,
     with_properties,
     with_settings,
+    with_xml_data,
 )
 from word_layout import LAYOUT, VALUES, describe
 
@@ -491,6 +492,30 @@ class ApiTest(ServiceTest):
     def test_gives_back_what_it_does_not_replace(self):
         document = self.session().open(PLACES)
         self.assertEqual(describe(io.BytesIO(document.save())), describe(io.BytesIO(PLACES)))
+
+    def test_gives_back_the_xml_data_of_the_template(self):
+        """SharePoint et des macros en ajoutent aux modèles. Les moteurs en perdraient une partie sans le dire."""
+        accented_name = "<fiche><avant/><Thème>Santé</Thème><après/></fiche>"
+        without_elements = "<?mso-contentType?><fiche><!-- note --><![CDATA[a < b]]>&gt;</fiche>"
+        template = with_xml_data(TEMPLATE, {3: accented_name, 1: without_elements, 2: "<fiche/>"})
+        expected = xml_data(io.BytesIO(template))
+        document = self.session().open(template)
+        for placeholder in "{{nom}}", "{{prenom}}":
+            self.assertEqual(document.replace(placeholder, "Dupont")["count"], 3)
+            self.assertEqual(xml_data(io.BytesIO(document.save())), expected)
+
+        # La fiche peut manquer. Le format DOCX veut que son identifiant soit en majuscules et entre accolades.
+        for missing in "customXml/_rels/item1.xml.rels", "customXml/itemProps1.xml":
+            with self.subTest(missing):
+                document = self.session().open(damaged(template, missing))
+                contents, properties = zip(*xml_data(io.BytesIO(document.save())))
+                self.assertEqual(contents, tuple(content for content, _ in expected))
+                for sheet in properties:
+                    self.assertRegex(sheet, rb'ds:itemID="\{[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}\}"')
+
+    def test_prints_a_template_that_lost_its_xml_data(self):
+        template = damaged(with_xml_data(TEMPLATE, {1: "<fiche/>"}), "customXml/item1.xml")
+        self.assertEqual(count_pages(self.session().open(template).export()), 1)
 
     def test_fills_a_paragraph_whose_link_contains_a_bookmark(self):
         """D'un tel lien, le moteur donne le texte, mais rien à la place du signet."""

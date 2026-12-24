@@ -1,5 +1,6 @@
 """Lecture de DOCX pour les tests, avec la seule bibliothèque standard."""
 
+import posixpath
 import re
 import zipfile
 from xml.etree import ElementTree
@@ -41,3 +42,23 @@ def texts(path):
         if re.fullmatch(r"word/(document|header\d*|footer\d*|footnotes\d*)\.xml", name)
     }
     return {name: lines for name, lines in found.items() if lines}
+
+
+def linked_parts(package, part, kind):
+    folder, name = posixpath.split(part)
+    for relation in ElementTree.fromstring(package.read(f"{folder}/_rels/{name}.rels")):
+        if relation.get("Type").endswith(f"/{kind}"):
+            yield posixpath.normpath(posixpath.join("/", folder, relation.get("Target"))).lstrip("/")
+
+
+def xml_data(path):
+    """Renvoie le contenu exact de chaque donnée XML du document, avec celui de sa fiche.
+
+    Triés, car les moteurs changent l'ordre des liens. Il est sans effet : une donnée se désigne par sa fiche.
+    """
+    with zipfile.ZipFile(path) as package:
+        return sorted(
+            (package.read(data), package.read(properties))
+            for data in linked_parts(package, "word/document.xml", "customXml")
+            for properties in linked_parts(package, data, "customXmlProps")
+        )
