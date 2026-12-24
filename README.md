@@ -41,7 +41,7 @@ La commande rend la main quand le service est prêt, sur `http://127.0.0.1:9673`
 | `COMUTATOR_MAX_SIZE_MB` | `50` Mo par modèle |
 | `COMUTATOR_MAX_UNPACKED_SIZE_MB` | `500` Mo par modèle, une fois décompressé |
 | `COMUTATOR_MAX_OPERATION_SECONDS` | `60` secondes par opération, avant d'arrêter le moteur de ce document |
-| `COMUTATOR_MAX_SILENCE_SECONDS` | `600` secondes sans demande avant de supprimer une session |
+| `COMUTATOR_MAX_SILENCE_SECONDS` | `600` secondes sans demande avant de supprimer une session. Au moins `120` avec l'adaptateur COM, qui donne signe de vie chaque minute |
 | `COMUTATOR_ENGINE_MEMORY` | `4g` pour le moteur, documents ouverts et fichiers temporaires compris ([mesures](docs/findings.md#gros-documents)) |
 
 Les réglages `COMUTATOR_MAX_…` sont des nombres entiers, de 1 à 999999.
@@ -130,7 +130,7 @@ L'adaptateur COM a le sien sur le poste, `%LOCALAPPDATA%\Office-COMutator\adapte
 
 | Clé | Contenu |
 |---|---|
-| `object`, `member` | Objet de Word et membre appelé. `CreateInstance` est la demande de l'objet `Application` |
+| `object`, `member` | Objet de Word et membre appelé. `CreateInstance` est la demande de l'objet `Application`. `StayAlive`, le signe de vie de l'adaptateur COM, n'est noté qu'en cas d'échec |
 | `result` | `ok`, ou le code de l'erreur rendue |
 | `message` | Cause de l'erreur, ou remarque sur un appel sans effet |
 | `seconds` | Durée de l'appel |

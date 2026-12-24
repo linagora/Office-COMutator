@@ -106,6 +106,10 @@ L'adaptateur COM accepte les valeurs essayées, et refuse les autres :
 
 L'adaptateur COM répond de même. Tant que son processus n'est pas fini, Word répond encore à un appel qui suit `Quit` de très près, puis donne `0x80010108` ; l'adaptateur COM donne tout de suite `0x800706BA`. Avec Word seulement, pywin32 remplace `0x800706BA` par une `AttributeError` pour un membre dont il n'a pas encore demandé le numéro.
 
+### Application cliente inactive
+
+L'adaptateur COM donne signe de vie au proxy chaque minute : les documents restent utilisables après une longue pause. Il ne le peut pas pendant la veille du poste. Au-delà de dix minutes, le proxy supprime donc la session, et l'appel suivant doit recevoir `0x800706BA`. La veille n'a pas été essayée.
+
 ### Fermeture sans `SaveChanges`
 
 Avec `DisplayAlerts = 0` :
