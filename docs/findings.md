@@ -236,6 +236,23 @@ Pour savoir si Word répare un document sans le dire, il en a aussi ouvert cinq,
 
 La commande refuse les cinq. Elle voit même le dernier deux fois : une partie manque, et les mots ne sont plus à leur place.
 
+## Plusieurs applications à la fois
+
+`scripts/phase4.sh` fait aussi travailler ensemble cinq applications clientes, chacune avec ses patients, puis recommence à côté d'une sixième, tuée en plein travail. Essai du 24 décembre 2026. Le second chiffre est celui de l'essai avec la sixième :
+
+| | ONLYOFFICE Docs Community | Euro-Office |
+|---|---|---|
+| Fichiers conformes, avec les seules valeurs de leur application | 26/26, puis 26/26 | 26/26, puis 26/26 |
+| Appels en cours au même moment, au plus | 5, puis 5 | 5, puis 5 |
+| Documents encore ouverts quand la première application quitte | 2, puis 3 | 4, puis 3 |
+| Durée du travail, par rapport à celle d'une application seule | 1,4 fois, puis 3,0 à 3,5 | 2,1 fois, puis 2,2 |
+| Fichiers laissés par l'application tuée, tous conformes | 2 sur 6 | 2 sur 6 |
+| Mémoire du moteur après l'essai | 21 Mio | 61 Mio |
+
+- **Une application tuée ne gêne pas les autres** : son adaptateur COM s'arrête, et sa session disparaît du service.
+- **Les objets `Application` demandés en même temps sont créés l'un après l'autre.** La dernière des cinq applications attend le sien 2,7 s avec ONLYOFFICE, 4,3 s avec Euro-Office. Le proxy n'y met que 1 ms : ce temps passe dans Windows et dans l'adaptateur COM. L'essai attend donc que chacune ait le sien pour les faire travailler ensemble.
+- **Échec essayé dans la VM** : quand les patients de deux applications sont échangés, la commande refuse les documents de ces deux applications, et aucun autre, puis échoue.
+
 ## Modèles publics
 
 Essai du 24 décembre 2026, avec [`scripts/try-templates.sh`](../README.md#essayer-ses-modèles), sur quarante modèles publiés par des administrations, des universités et d'autres organismes, dont trente-deux en français. Aucun n'est dans ce dépôt. Les deux moteurs donnent le même relevé, au mot près.
