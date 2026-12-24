@@ -984,7 +984,8 @@ class ApiTest(ServiceTest):
                 self.assertIn(text.encode(), core)
 
     def test_refuses_the_pdf_of_a_symbol_that_the_engine_cannot_draw(self):
-        """Sans les polices de symboles de Windows, le moteur imprime une lettre ou rien. Le DOCX reste possible."""
+        """Sans les polices de symboles de Windows, le moteur imprime une lettre ou rien. Carlito, livrée avec lui, n'a
+        aucun symbole. Le DOCX reste possible."""
         session = self.session()
         in_link = symbol("Wingdings 3", "F0E0")
         for font, template in (
@@ -997,11 +998,12 @@ class ApiTest(ServiceTest):
             ("Webdings", with_bullet(TEMPLATE, "Webdings", "\uf061")),
             ("Inconnue", with_body(TEMPLATE, f"<w:p>{text_in('Inconnue', '\uf041')}</w:p>")),
             ("Calibri", with_body(TEMPLATE, f"<w:p>{text_in('Calibri', '\ue000')}</w:p>")),
+            ("Carlito", with_body(TEMPLATE, f"<w:p>{text_in('Carlito', '\uf0fc')}</w:p>")),
             ("Wingdings 3", with_body(TEMPLATE, f'<w:p><w:hyperlink w:anchor="a">{in_link}</w:hyperlink></w:p>')),
         ):
             with self.subTest(font):
                 document = session.open(template)
-                with self.assertRefused("not-compared", f"PDF d'un symbole dont la police manque au moteur, {font}"):
+                with self.assertRefused("not-compared", f"PDF d'un symbole en {font} que le moteur ne sait pas"):
                     document.export()
                 self.assertIn("{{nom}}", document.text())
 
@@ -1054,7 +1056,7 @@ class ApiTest(ServiceTest):
         content = text_in("Aptos") + symbol("Wingdings", "F0FE") + symbol("Webdings", "F061")
         document = self.session().open(with_body(TEMPLATE, f"<w:p>{content}</w:p>"))
         skipped = len(read_log("proxy"))
-        with self.assertRefused("not-compared", "PDF d'un symbole dont la police manque"):
+        with self.assertRefused("not-compared", "PDF d'un symbole en Wingdings que le moteur ne sait pas dessiner"):
             document.export()
         (refused,) = read_log("proxy", skipped, 1)
         self.assertEqual(refused["missing_fonts"], ["Aptos", "Webdings", "Wingdings"])
