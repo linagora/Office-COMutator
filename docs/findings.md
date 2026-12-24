@@ -211,6 +211,31 @@ Avec lui, l'application cliente de démonstration, changée d'une seule ligne, f
 - **Échec essayé dans la VM** : avec un chiffre faux dans le téléphone d'un patient de la deuxième série, les séries suivantes ont lieu, la commande nomme le DOCX et le PDF de ce patient, puis échoue.
 - **Programme** : celui que GitHub a compilé et essayé, comme à la porte G3.
 
+## Comparaison avec Word
+
+`scripts/phase4.sh` fait ouvrir par Word chaque DOCX d'un moteur, et compare la place de chaque mot à celle de la [référence](windows-setup.md#3-produire-la-référence). Essai du 24 décembre 2026, sur les dix séries de chaque moteur, soit 60 DOCX et 60 PDF :
+
+- Word ouvre tous les DOCX, et y lit le même texte et le même nombre de pages que dans la référence.
+- Chaque mot est à la même page et presque à la même place. Les deux moteurs ont exactement les mêmes écarts :
+
+  | PDF comparé à celui de la référence | Mot le plus déplacé |
+  |---|---|
+  | Produit par un moteur | 0,72 pt |
+  | Tiré par Word du DOCX d'un moteur | 0,28 pt |
+  | Tiré par Word du DOCX de la référence | 0,00 pt |
+
+- La commande refuse donc un mot à plus de 1 pt de sa place, soit 0,35 mm. Elle mesure les quatre bords de l'encre du mot. Elle accepte le même écart pour la taille des pages : 595,30 × 841,90 pt avec les moteurs, 595,32 × 841,92 pt avec Word.
+
+Pour savoir si Word répare un document sans le dire, il en a aussi ouvert cinq, abîmés exprès, avec les réglages de la commande :
+
+| DOCX | Réponse de Word |
+|---|---|
+| Corps tronqué, balise jamais fermée, ligne de tableau sans cellule | Erreur `0x800A1401` |
+| Fichier coupé | Erreur `0x800A16A0` |
+| Styles absents | Aucune erreur, même texte, mais un mot à 381 pt de sa place |
+
+La commande refuse les cinq. Elle voit même le dernier deux fois : une partie manque, et les mots ne sont plus à leur place.
+
 ## Modèles publics
 
 Essai du 24 décembre 2026, avec [`scripts/try-templates.sh`](../README.md#essayer-ses-modèles), sur quarante modèles publiés par des administrations, des universités et d'autres organismes, dont trente-deux en français. Aucun n'est dans ce dépôt. Les deux moteurs donnent le même relevé, au mot près.

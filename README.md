@@ -223,7 +223,7 @@ scripts/phase4.sh euro-office
 scripts/phase4.sh word
 ```
 
-Avec un moteur, le script prépare et retire tout comme à la phase 3, mais lance l'application cliente dix fois de suite avec le même service. Avec `word`, il pilote Word, pour comparer les durées. Il contrôle tous les documents et écrit un relevé dans `artifacts/phase4/` ([détail](docs/windows-setup.md#5-qualifier-les-deux-moteurs)).
+Avec un moteur, le script prépare et retire tout comme à la phase 3, mais lance l'application cliente dix fois de suite avec le même service, puis fait ouvrir chaque DOCX par Word. Avec `word`, il pilote Word, pour comparer les durées. Il compare tous les documents à la référence, texte et place de chaque mot, et écrit un relevé dans `artifacts/phase4/` ([détail](docs/windows-setup.md#5-qualifier-les-deux-moteurs)).
 
 ## Contenu
 

@@ -6,16 +6,14 @@ Avec --pdf, chaque document doit aussi exister en PDF, avec le même texte (macO
 """
 
 import csv
-import json
-import subprocess
 import sys
 from pathlib import Path
 
 from docx_package import package_problems
 from docx_text import W, parse, texts
+from pdf_words import read_pdfs
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
-PDF_TEXT = Path(__file__).with_name("pdf_text.js")
 
 
 def fill(text, row):
@@ -55,10 +53,8 @@ def docx_problems(path, row, template):
         yield "le tableau n'a plus 3 lignes de 2 cellules"
 
 
-def pdf_problems(path, row, template):
-    command = ["osascript", "-l", "JavaScript", PDF_TEXT, path]
-    pages = json.loads(subprocess.run(command, capture_output=True, check=True).stdout)
-    actual = " ".join(pages).split()
+def pdf_problems(pdf, row, template):
+    actual = [word.text for word in pdf.words]
     if actual != " ".join(fill(line, row) for line in template["word/document.xml"]).split():
         yield f"texte différent du modèle rempli : {' '.join(actual)}"
 
@@ -68,8 +64,12 @@ def check(folder, with_pdf):
     with open(FIXTURES / "patients.csv", encoding="utf-8", newline="") as file:
         rows = {f"{row['nom']}_{row['prenom']}": row for row in csv.DictReader(file)}
     template = texts(FIXTURES / "template.docx")
+    checks = {".docx": docx_problems}
+    if with_pdf:
+        contents = read_pdfs(Path(folder).glob("*.pdf"))
+        checks[".pdf"] = lambda path, *expected: pdf_problems(contents[path], *expected)
     defects = {}
-    for suffix, problems in ((".docx", docx_problems), (".pdf", pdf_problems))[: 2 if with_pdf else 1]:
+    for suffix, problems in checks.items():
         found = {path.stem for path in Path(folder).glob("*" + suffix)}
         for name in sorted(found | set(rows)):
             path = Path(folder, name + suffix)

@@ -1,24 +1,67 @@
-"""Teste le contrôle des documents : il accepte des documents conformes, et refuse ceux abîmés exprès.
+"""Teste le contrôle des documents : il accepte des documents conformes, et refuse ceux abîmés ou décalés exprès.
 
 Usage : python3 tests/test_check_documents.py
 """
 
 import csv
+import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 import check_documents
+import compare_to_word
 from damaged_docx import corrupted_bytes, damaged
 
 TEMPLATE = (check_documents.FIXTURES / "template.docx").read_bytes()
 BODY, STYLES, TYPES = "word/document.xml", "word/styles.xml", "[Content_Types].xml"
 ROOT_RELATIONS, BODY_RELATIONS = "_rels/.rels", "word/_rels/document.xml.rels"
+A4_HEIGHT = 842
+# Le nom vient en dernier : c'est lui que les essais déplacent.
+WORDS = (("Patient : Marie Dupont", 71, 133), ("Nom", 71, 233), ("Dupont", 296, 233))
+DIFFERENT_WORDS = "les mots, leur ordre ou leur page ne sont pas ceux de la référence"
+DIFFERENT_PAGES = "le nombre ou la taille des pages n'est pas celui de la référence"
 
 
 def filled(row):
     """Remplit le modèle sans moteur ni Word."""
     return damaged(TEMPLATE, BODY, lambda part: check_documents.fill(part.decode(), row).encode())
+
+
+def pdf(*pages, height=A4_HEIGHT):
+    """Écrit un PDF. Chaque page est une liste de textes, avec leur place en points : (texte, gauche, ligne de base).
+
+    Les places partent du coin en haut à gauche de la page.
+    """
+    objects = [
+        "<</Type/Catalog/Pages 2 0 R>>",
+        f"<</Type/Pages/Count {len(pages)}/Kids[{' '.join(f'{4 + 2 * i} 0 R' for i in range(len(pages)))}]>>",
+        "<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>",
+    ]
+    for number, page in enumerate(pages):
+        shown = "\n".join(f"BT /F 11 Tf {left} {height - base} Td ({text}) Tj ET" for text, left, base in page)
+        objects += [
+            f"<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 {height}]/Resources<</Font<</F 3 0 R>>>>"
+            f"/Contents {5 + 2 * number} 0 R>>",
+            f"<</Length {len(shown)}>>\nstream\n{shown}\nendstream",
+        ]
+    content, offsets = "%PDF-1.4\n", []
+    for number, one in enumerate(objects, 1):
+        offsets.append(len(content))
+        content += f"{number} 0 obj\n{one}\nendobj\n"
+    table = "".join(f"{offset:010} 00000 n \n" for offset in offsets)
+    size = len(objects) + 1
+    return (
+        f"{content}xref\n0 {size}\n0000000000 65535 f \n{table}"
+        f"trailer\n<</Size {size}/Root 1 0 R>>\nstartxref\n{len(content)}\n%%EOF"
+    ).encode("latin-1")
+
+
+def moved(right=0, down=0):
+    """Déplace le dernier mot, de ce nombre de points."""
+    text, left, base = WORDS[-1]
+    return (*WORDS[:-1], (text, left + right, base + down))
 
 
 class FolderTest(unittest.TestCase):
@@ -73,6 +116,85 @@ class DocxTest(FolderTest):
     def test_refuses_the_use_of_an_absent_relation(self):
         self.path.write_bytes(damaged(self.docx, BODY, lambda part: part.replace(b"<w:r>", b'<w:r r:id="rId99">', 1)))
         self.assertEqual(self.defects(), ["word/document.xml : la relation rId99 n'existe pas"])
+
+
+@unittest.skipUnless(sys.platform == "darwin", "Les PDF se lisent avec un outil de macOS.")
+class ComparisonTest(FolderTest):
+    """Compare à la référence un DOCX et un PDF d'un moteur. Au départ, ils lui sont conformes."""
+
+    DOCX, PDF, REFERENCE = "serie-1/Dupont_Marie.docx", "serie-1/Dupont_Marie.pdf", "reference/Dupont_Marie.docx"
+
+    def setUp(self):
+        super().setUp()
+        self.reference, self.output = self.folder / "reference", self.folder / "onlyoffice"
+        for folder in (self.reference, self.output / "serie-1", self.output / "word" / "serie-1"):
+            folder.mkdir(parents=True)
+            (folder / "Dupont_Marie.docx").touch()
+            (folder / "Dupont_Marie.pdf").write_bytes(pdf(WORDS))
+        self.readings = {name: {"text": "Patient : Marie Dupont\r", "pages": 1} for name in (self.REFERENCE, self.DOCX)}
+
+    def defects(self):
+        with open(self.output / "word" / "lectures.jsonl", "w", encoding="utf-8") as file:
+            file.writelines(json.dumps({"document": name} | one) + "\n" for name, one in self.readings.items())
+        compared = compare_to_word.compare(self.output, self.reference, with_docx=True)
+        self.assertEqual(set(compared), {self.DOCX, self.PDF})
+        return {name: found for name, (found, _) in compared.items() if found}
+
+    def test_accepts_the_same_documents(self):
+        self.assertEqual(self.defects(), {})
+        (self.output / self.PDF).write_bytes(pdf(moved(right=0.8, down=0.8)))
+        self.assertEqual(self.defects(), {})
+
+    def test_refuses_a_word_moved_on_purpose(self):
+        # Le PDF du moteur, puis celui que Word tire de son DOCX.
+        for name, path in {self.PDF: self.PDF, self.DOCX: f"word/{self.PDF}"}.items():
+            for move in ({"right": 1.5}, {"right": -1.5}, {"down": 1.5}, {"down": -1.5}):
+                with self.subTest(name, **move):
+                    (self.output / path).write_bytes(pdf(moved(**move)))
+                    self.assertEqual(self.defects(), {name: ["un mot est à 1,5 pt de sa place dans la référence"]})
+            (self.output / path).write_bytes(pdf(WORDS))
+
+    def test_refuses_another_text_and_other_pages(self):
+        for case, (content, defect) in {
+            "autre mot": (pdf((*WORDS[:-1], ("Martin", 296, 233))), DIFFERENT_WORDS),
+            "mot absent": (pdf(WORDS[:-1]), DIFFERENT_WORDS),
+            "mot sur une autre page": (pdf(WORDS[:-1], WORDS[-1:]), DIFFERENT_WORDS),
+            "page sans texte en plus": (pdf(WORDS, ()), DIFFERENT_PAGES),
+            "page moins haute": (pdf(WORDS, height=792), DIFFERENT_PAGES),
+        }.items():
+            with self.subTest(case):
+                (self.output / self.PDF).write_bytes(content)
+                self.assertEqual(self.defects(), {self.PDF: [defect]})
+
+    def test_refuses_a_pdf_that_cannot_be_read(self):
+        (self.output / self.PDF).write_bytes(b"pas un PDF")
+        (self.output / "word" / self.PDF).unlink()
+        self.assertEqual(self.defects(), dict.fromkeys((self.PDF, self.DOCX), ["PDF absent ou illisible"]))
+
+    def test_refuses_a_docx_that_word_reads_otherwise(self):
+        for defect, reading in {
+            "Word ne l'ouvre pas : 0x800A1401": {"error": "0x800A1401"},
+            "Word y lit un autre texte que dans la référence": {"text": "Patient : Marie Durand\r", "pages": 1},
+            "pages comptées par Word : 2 au lieu de 1": {"text": "Patient : Marie Dupont\r", "pages": 2},
+        }.items():
+            with self.subTest(defect):
+                self.readings[self.DOCX] = reading
+                self.assertEqual(self.defects(), {self.DOCX: [defect]})
+        del self.readings[self.DOCX]
+        self.assertEqual(self.defects(), {self.DOCX: ["Word ne l'a pas lu"]})
+
+    def test_accepts_nothing_without_a_reference(self):
+        self.readings[self.REFERENCE] = {"error": "0x800A1401"}
+        self.assertEqual(self.defects(), {self.DOCX: ["Word n'a pas lu le DOCX de la référence"]})
+        del self.readings[self.REFERENCE]
+        self.assertEqual(self.defects(), {self.DOCX: ["Word n'a pas lu le DOCX de la référence"]})
+
+        self.readings[self.REFERENCE] = self.readings[self.DOCX]
+        without_pdf = dict.fromkeys((self.PDF, self.DOCX), ["PDF de la référence absent ou illisible"])
+        (self.reference / "Dupont_Marie.pdf").write_bytes(b"pas un PDF")
+        self.assertEqual(self.defects(), without_pdf)
+        (self.reference / "Dupont_Marie.pdf").unlink()
+        self.assertEqual(self.defects(), without_pdf)
 
 
 if __name__ == "__main__":
