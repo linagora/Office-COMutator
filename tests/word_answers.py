@@ -75,6 +75,18 @@ TOO_LONG = "x" * 256
 NETWORK_DRIVE = "N:"
 
 
+def answer_to(call):
+    """Fait un appel, et donne son résultat ou son erreur."""
+    try:
+        return {"result": call()}
+    except pythoncom.com_error as error:
+        # Sans le message, où Word met parfois un chemin du poste.
+        return {"hresult": code(error.hresult), "scode": code((error.excepinfo or [None])[-1])}
+    except AttributeError:
+        # pywin32 n'a pas obtenu le numéro du membre.
+        return {"python": "AttributeError"}
+
+
 class Program:
     """Word ou l'adaptateur COM, avec les documents qu'il a ouverts."""
 
@@ -103,14 +115,7 @@ class Program:
 
     def ask(self, case, call, look=None):
         """Écrit la réponse à un appel, et ce que `look` voit ensuite si c'est Word qui répond."""
-        try:
-            answer = {"result": call()}
-        except pythoncom.com_error as error:
-            # Sans le message, où Word met parfois un chemin du poste.
-            answer = {"hresult": code(error.hresult), "scode": code((error.excepinfo or [None])[-1])}
-        except AttributeError:
-            # pywin32 n'a pas obtenu le numéro du membre.
-            answer = {"python": "AttributeError"}
+        answer = answer_to(call)
         if look and self.is_word:
             answer["seen"] = look()
         print(json.dumps({"case": case, **answer}, ensure_ascii=False), flush=True)
