@@ -22,6 +22,9 @@ sealed class Transport
         // Sinon chaque petite demande attend, avant de partir, une invitation du proxy ou un accusé de réception.
         ServicePointManager.Expect100Continue = false;
         ServicePointManager.UseNagleAlgorithm = false;
+        // Ni le jeton ni les documents ne passent par le proxy web de Windows. Dit avant la première demande : sinon
+        // .NET le cherche, et Windows garde deux clés de registre au nom de ce programme.
+        WebRequest.DefaultWebProxy = null;
     }
 
     public Transport(string path)
@@ -86,7 +89,6 @@ sealed class Transport
         // appels. /alive peut en ouvrir une autre, que rien ne fermerait ensuite.
         request.KeepAlive = path is not ("/quit" or "/alive");
         // Ni le jeton ni les documents ne partent vers une autre adresse que celle du réglage.
-        request.Proxy = null;
         request.AllowAutoRedirect = false;
         return request;
     }

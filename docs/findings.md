@@ -122,7 +122,7 @@ Avec lui, l'application cliente de démonstration, changée d'une seule ligne, f
 
 | | Windows Server 2025, x64 | Windows 11 25H2, ARM64 |
 |---|---|---|
-| Tests | 65/65 | 65/65 |
+| Tests | 66/66 | 66/66 |
 | Création de l'objet `Application` | 0,1 s | 0,3 à 0,5 s |
 | Lecture d'une propriété, journal compris | 0,4 ms | 0,4 à 0,9 ms |
 | Documents d'un patient, avec le faux moteur | 0,03 à 0,04 s | 0,05 à 0,15 s |
@@ -132,7 +132,7 @@ Avec lui, l'application cliente de démonstration, changée d'une seule ligne, f
 | Arrêt quand elle lâche ses objets sans `Quit` | 0,6 s | 0,6 s |
 | Mémoire | 31 Mo, et jusqu'à 235 Mo avec ce modèle | 57 Mo, et jusqu'à 260 Mo |
 
-- **Son inscription n'ajoute que ses deux clés de registre et leurs sous-clés, et son retrait n'en laisse aucune.** Relevé de tout le registre du compte et des logiciels, soit près de 600 000 clés : les autres changements sont ceux que Windows y fait sans cesse.
+- **Son inscription n'ajoute que ses deux clés de registre et leurs sous-clés, et son retrait n'en laisse aucune.** Relevé de tout le registre du compte et des logiciels, soit près de 600 000 clés : les autres changements sont ceux que Windows y fait sans cesse. Son emploi n'en laisse pas non plus, car il ne cherche pas le proxy web de Windows. Sinon, Windows garderait deux clés au nom du programme, hors du compte : `PocWord_RASAPI32` et `PocWord_RASMANCS`.
 - VBScript et PowerShell, en 64 et en 32 bits, produisent les mêmes fichiers que l'application cliente, écrite avec pywin32. Les deux machines ont .NET Framework 4.8.1.
 - **Il répond comme Word ou refuse, sauf dans quelques cas que dit la [matrice](compatibility-matrix.md).** Word et lui ont reçu les mêmes 874 questions : valeurs vides ou d'un autre type, noms de fichiers, partages réseau, formats, fermetures. 556 réponses sont identiques, et 302 demandes sont refusées. Les 16 autres sont surtout des codes d'erreur, et des fenêtres que Word ouvre. Les réponses de Word sont dans `tests/word_answers.jsonl`, et un test les compare à celles de l'adaptateur COM à chaque PR.
 - **Compilé pour toutes les architectures (« AnyCPU »), il ne répond pas** : l'application cliente attendait encore au bout de 25 s, quand l'essai s'est arrêté. Ce programme s'annonce en 32 bits, s'exécute en 64, et Windows ne reconnaît pas celui qu'il a lancé. Compilé pour x86, il marche sur les deux machines ; compilé pour ARM64, il ne démarre pas sur x64.
