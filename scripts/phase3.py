@@ -90,11 +90,25 @@ def remove(adapter, output):
 
 
 def produce(folder, output):
-    """Lance l'application cliente. Word ne doit pas démarrer, et les appels doivent être ceux qu'il a reçus."""
+    """Lance l'application cliente et garde ses documents. Les appels doivent être ceux que Word a reçus."""
     calls, documents = output / "appels-com.jsonl", folder / "documents"
     # Comme à la phase 1, elle ne lit et n'écrit que sur le disque de la VM.
     template, patients = shutil.copy(TEMPLATE, folder), shutil.copy(PATIENTS, folder)
     command = prepare_client_application(folder, calls, documents, template, patients)
+    started = time.monotonic()
+    try:
+        run_without_word(command)
+        print(f"documents produits en {time.monotonic() - started:.1f} s", flush=True)
+    finally:
+        # Même après un échec : l'application cliente a pu en enregistrer plusieurs avant.
+        if documents.exists():
+            shutil.copytree(documents, output, dirs_exist_ok=True)
+    if calls.read_text(encoding="utf-8") != word_calls():
+        sys.exit("L'application cliente n'a pas fait les mêmes appels qu'avec Word.")
+
+
+def run_without_word(command):
+    """Lance l'application cliente et attend qu'elle réussisse. Word ne doit pas démarrer."""
     started = time.monotonic()
     with subprocess.Popen(command) as program:
         while program.poll() is None:
@@ -106,10 +120,6 @@ def produce(folder, output):
                 sys.exit(f"L'application cliente n'a pas fini en {TIMEOUT_SECONDS} s.")
     if program.returncode:
         sys.exit("L'application cliente a échoué.")
-    print(f"documents produits en {time.monotonic() - started:.1f} s", flush=True)
-    shutil.copytree(documents, output, dirs_exist_ok=True)
-    if calls.read_text(encoding="utf-8") != word_calls():
-        sys.exit("L'application cliente n'a pas fait les mêmes appels qu'avec Word.")
 
 
 if __name__ == "__main__":
