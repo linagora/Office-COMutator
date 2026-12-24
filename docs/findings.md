@@ -2,6 +2,52 @@
 
 Relevés du 22 au 24 décembre 2026. Tout ce qui n'a pas été testé est signalé comme tel.
 
+## Résultat de la porte G3
+
+Dans la VM Windows, avec l'adaptateur COM et chacun des deux moteurs, l'application cliente de la phase 1 produit trois DOCX et trois PDF conformes à la référence. Une seule de ses lignes change, le nom de l'objet demandé. Word est installé, mais ne démarre pas.
+
+```console
+$ scripts/phase3.sh onlyoffice
+documents produits en 7.4 s
+3/3 documents conformes, PDF compris, dans artifacts/phase3/onlyoffice
+$ scripts/phase3.sh euro-office
+documents produits en 10.0 s
+3/3 documents conformes, PDF compris, dans artifacts/phase3/euro-office
+```
+
+| | ONLYOFFICE Docs Community | Euro-Office |
+|---|---|---|
+| Documents conformes, DOCX et PDF | 3/3 | 3/3 |
+| Appels COM, les mêmes que Word a reçus | 72/72 | 72/72 |
+| Création de l'objet `Application` | 0,6 à 2,2 s | 1,6 à 3,5 s |
+| Les trois patients, de cette création à `Quit` | 3,7 à 8,5 s | 8,4 à 72 s |
+| Toute la commande, images déjà construites | 20 à 151 s | 29 à 211 s |
+
+- **Durées** : trois essais par moteur, tous conformes, sur un M4 Pro que d'autres travaux chargeaient beaucoup. Leurs écarts viennent sans doute de là : cela n'a pas été vérifié sur un Mac au repos.
+- **Programme** : celui que GitHub a compilé et essayé, pris comme le dit la [procédure](windows-setup.md#4-produire-les-documents-avec-ladaptateur-com).
+- **Contrôle** : le même que pour Word et pour la porte G2. La commande vérifie aussi la suite des appels COM, et qu'aucun `WINWORD.EXE` n'apparaît.
+- **Échecs essayés dans la VM** : si Word est déjà ouvert, la commande refuse de partir. Si une valeur est fausse, elle nomme le DOCX et le PDF en cause.
+- **Échecs essayés sur GitHub**, avec un faux moteur : service absent, Word qui démarre pendant l'essai, adaptateur COM déjà installé, essai interrompu net.
+- **Échec de Parallels** : un septième lancement s'est arrêté avant de commencer, sur l'erreur de `prlctl` que dit la [préparation de la VM](windows-setup.md). Relancé, il est passé.
+- **Réseau** : pendant l'essai, le proxy ne répond qu'à l'adresse du Mac dans le réseau de Parallels, et refuse une demande sans jeton.
+- **Retour arrière** : après chaque essai, réussi ou non, les deux clés, les réglages et le journal ont quitté la VM. Tout le registre du compte et des logiciels, soit 468 000 clés dont 116 illisibles, a été relevé avant et après les deux derniers essais. Il n'y reste aucune clé de l'adaptateur COM, et les douze changements viennent de Windows ou de Parallels.
+- **Word répond comme avant** : `scripts/phase1.sh` passe toujours, et `git diff` ne montre aucun changement dans ses réponses.
+- **Journaux** : celui de l'adaptateur COM a une ligne par appel, plus une pour la création de l'objet, soit 73, toutes `ok`. Ni lui ni celui du proxy ne contiennent de nom, de valeur ou de chemin. Ouverture et premier remplacement, avec ONLYOFFICE :
+
+```json
+{"object":"Documents","member":"Open","result":"ok","seconds":1.154,"time":"2026-12-24T09:16:37.356+00:00","process":7940}
+{"object":"Find","member":"Execute","result":"ok","seconds":0.047,"time":"2026-12-24T09:16:37.439+00:00","process":7940}
+```
+
+Écarts connus avec Word : ceux de la [porte G2](#résultat-de-la-porte-g2), auxquels s'ajoutent quelques [codes d'erreur](compatibility-matrix.md#erreurs) et l'application cliente [tuée](#adaptateur-com), après laquelle l'adaptateur COM s'arrête alors que Word reste ouvert.
+
+**Recommandation : Go pour la phase 4.** Risques qui restent :
+
+- Une seule application a été essayée avec les vrais moteurs, celle de démonstration, écrite avec pywin32. Une application compilée avec la bibliothèque de types de Word, en VB6 ou en .NET, peut l'appeler autrement. VBScript et PowerShell n'ont été essayés qu'avec un faux moteur.
+- L'application doit pouvoir changer le nom qu'elle demande. Le PRD veut « zéro changement au client » à la phase 4. Avec un [nom propre à l'adaptateur COM](adr/0004-nom-propre-a-l-adaptateur-com.md), une ligne change : cet écart est accepté.
+- Aucun vrai modèle n'a été essayé, seulement des [modèles publics](#modèles-publics).
+- La VM est en ARM64. Sur un Windows x64, l'adaptateur COM n'a été essayé qu'avec un faux moteur.
+
 ## Résultat de la porte G2
 
 Par l'API du proxy, chacun des deux moteurs produit trois DOCX et trois PDF conformes à la référence, sans COM ni Word.
@@ -51,7 +97,7 @@ La suite de tests dure environ 3 minutes avec ONLYOFFICE et 4 min 30 avec Euro-O
 - pywin32 lit la bibliothèque de types de Word. Risque levé depuis : l'adaptateur COM [décrit ses types](compatibility-matrix.md#appels-de-lapplication-cliente) lui aussi.
 - Une application compilée avec cette bibliothèque, en VB6 ou en .NET, peut appeler Word par un autre chemin que pywin32. Rien n'a été essayé.
 - La VM est en ARM64, alors que les postes réels sont sans doute en x64. Risque levé depuis : l'adaptateur COM [démarre sur les deux](#adaptateur-com), depuis des applications de 32 et de 64 bits.
-- La connexion de la VM au service n'est pas testée.
+- La connexion de la VM au service n'est pas testée. Risque levé depuis, par la [porte G3](#résultat-de-la-porte-g3).
 - Le modèle d'essai est simple. Sur quarante [modèles publics](#modèles-publics), sept sont refusés et sept ne sont rendus qu'en DOCX. Il reste à passer de vrais modèles, vidés de toute donnée. [Une commande](../README.md#essayer-ses-modèles) le fait, sans attendre l'adaptateur COM.
 
 ## Résultat de la porte G1
@@ -118,7 +164,7 @@ Mesures sur le M4 Pro, un document et un moteur à la fois, avec les limites par
 
 ## Adaptateur COM
 
-Avec lui, l'application cliente de démonstration, changée d'une seule ligne, fait les mêmes 72 appels qu'avec Word, à un détail près : Word décrit le document ouvert comme un objet COM quelconque. Elle écrit six fichiers, dont le contenu est exactement celui que rend le proxy. Ses tests passent sur les machines gratuites de GitHub, à chaque PR, avec le vrai proxy devant un faux moteur. **Aucun vrai moteur n'a encore été essayé avec lui.**
+Avec lui, l'application cliente de démonstration, changée d'une seule ligne, fait les mêmes 72 appels qu'avec Word, à un détail près : Word décrit le document ouvert comme un objet COM quelconque. Elle écrit six fichiers, dont le contenu est exactement celui que rend le proxy. Ses tests passent sur les machines gratuites de GitHub, à chaque PR, avec le vrai proxy devant un faux moteur. Les vrais moteurs ne sont essayés avec lui que dans la VM, à la [porte G3](#résultat-de-la-porte-g3).
 
 | | Windows Server 2025, x64 | Windows 11 25H2, ARM64 |
 |---|---|---|
@@ -259,12 +305,11 @@ L'ajout de ces polices ne change pas les 8 646 autres caractères essayés, dans
 |---|---|
 | Hôte | macOS 27.2.1 arm64, Parallels 27.1.0 Pro |
 | Docker | Desktop 4.102.0, Engine 29.10.1, Compose 5.8.1 |
-| VM | Windows 11 26H2 ARM64 (26300.9974) |
+| VM | Windows 11 26H2 ARM64 (26300.9974), mis à jour en 26300.10253 le 24 décembre 2026 |
 | Word | 16.0.20625.20142, x64, `Word.Application` enregistré par Office. Mis à jour en 16.0.20625.20254 le 24 décembre 2026, avec les mêmes réponses |
 | Python et pywin32 | 3.13.17 x64 et 312, installés après un snapshot |
 | .NET Framework | 4.8 (4.8.10008), compilateur `csc.exe` compris, déjà présent dans Windows |
 
 ## Points ouverts
 
-- **Phase 3** : la connexion de la VM vers le Mac n'est pas testée.
 - **Phase 3** : l'adaptateur COM n'est essayé ni sous Windows 10, ni avec Smart App Control, qui peut bloquer un programme non signé.
