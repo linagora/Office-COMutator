@@ -26,7 +26,7 @@ public sealed class WordApplication : ComObject
             Program.Ended.Set();
             throw;
         }
-        new Thread(StayUntilEnded) { IsBackground = true }.Start();
+        new Thread(StayUntilAbandoned) { IsBackground = true }.Start();
     }
 
     public bool Visible
@@ -58,12 +58,21 @@ public sealed class WordApplication : ComObject
         Program.Ended.Set();
     }
 
-    /// <summary>Garde la session tant que l'application cliente n'a pas quitté, même si elle ne demande rien.</summary>
-    void StayUntilEnded()
+    /// <summary>
+    /// Garde la session tant que l'application cliente tient un objet, puis quitte à sa place si elle ne l'a pas fait.
+    /// </summary>
+    void StayUntilAbandoned()
     {
-        while (!Program.Ended.WaitOne(TimeSpan.FromMinutes(1)))
+        while (!ClientLinks.Lost.WaitOne(TimeSpan.FromMinutes(1)))
         {
             StayAlive();
+        }
+        lock (Turn)
+        {
+            if (!Program.Ended.WaitOne(0))
+            {
+                QuitAbandoned();
+            }
         }
     }
 
@@ -77,6 +86,24 @@ public sealed class WordApplication : ComObject
         {
             // Le programme continue. Si la panne dure, le prochain appel la dira à l'application cliente.
             Journal.Write(Name, "StayAlive", WordError.From(exception));
+        }
+    }
+
+    void QuitAbandoned()
+    {
+        try
+        {
+            Journal.Record<object>(Name, "Quit", () =>
+            {
+                Journal.Remark("Abandonné par l'application cliente.");
+                Quit(new Dictionary<string, object> { ["SaveChanges"] = 0 });
+                return null;
+            });
+        }
+        catch (WordError)
+        {
+            // Le journal a noté pourquoi. Le proxy oubliera la session de lui-même.
+            Program.Ended.Set();
         }
     }
 }

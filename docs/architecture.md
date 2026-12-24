@@ -36,6 +36,7 @@ flowchart LR
 | `com-adapter/Files.cs` | Noms, lecture et écriture des fichiers |
 | `com-adapter/Session.cs` | Opérations demandées au proxy, signe de vie |
 | `com-adapter/Transport.cs`, `Json.cs` | Envoi des demandes, et renvoi après une coupure |
+| `com-adapter/ClientLinks.cs` | Liens de l'application cliente avec ses objets, et fin de son processus, pour savoir quand elle disparaît |
 | `com-adapter/Program.cs`, `Settings.cs`, `Journal.cs` | Démarrage et arrêt, réglages, journal |
 | `proxy/proxy.py` | API, sessions, règles de Word, journal |
 | `engine-adapter/engine_adapter.py` | Ordres du proxy, démarrage et arrêt des moteurs |
@@ -59,7 +60,7 @@ flowchart LR
 
 ## Durées de vie
 
-- **Adaptateur COM** : un processus par objet `Application`, que Windows lance à la demande. Il s'arrête à `Quit`, ou après un appel qui trouve sa session perdue ou le service injoignable.
+- **Adaptateur COM** : un processus par objet `Application`, que Windows lance à la demande. Il s'arrête à `Quit`, ou après un appel qui trouve sa session perdue ou le service injoignable. Si l'application cliente disparaît ou lâche tous ses objets, il quitte la session à sa place, puis s'arrête.
 - **Session** : jusqu'à ce que l'appelant la quitte, ou reste dix minutes sans rien demander. L'adaptateur COM donne signe de vie chaque minute : une application cliente peut donc rester inactive.
 - **Document** : un processus `docbuilder` et un dossier en mémoire, jusqu'à la fermeture du document, la fin de la session, une panne ou une opération trop longue. Une panne n'emporte que son document.
 - **Polices** : relevées au démarrage du moteur, puis figées.

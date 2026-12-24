@@ -122,12 +122,14 @@ Avec lui, l'application cliente de démonstration, changée d'une seule ligne, f
 
 | | Windows Server 2025, x64 | Windows 11 25H2, ARM64 |
 |---|---|---|
-| Tests | 56/56 | 56/56 |
+| Tests | 65/65 | 65/65 |
 | Création de l'objet `Application` | 0,1 s | 0,3 à 0,5 s |
 | Lecture d'une propriété, journal compris | 0,4 ms | 0,4 à 0,9 ms |
 | Documents d'un patient, avec le faux moteur | 0,03 à 0,04 s | 0,05 à 0,15 s |
 | Ouverture d'un modèle de 50 Mo, avec le faux moteur | 0,1 à 0,2 s | 0,2 à 0,3 s |
 | `Quit` | 3 ms | 5 à 9 ms |
+| Arrêt après une application cliente tuée | 0,6 à 1,2 s | 0,6 à 1,2 s |
+| Arrêt quand elle lâche ses objets sans `Quit` | 0,6 s | 0,6 s |
 | Mémoire | 31 Mo, et jusqu'à 235 Mo avec ce modèle | 57 Mo, et jusqu'à 260 Mo |
 
 - **Son inscription n'ajoute que ses deux clés de registre et leurs sous-clés, et son retrait n'en laisse aucune.** Relevé de tout le registre du compte et des logiciels, soit près de 600 000 clés : les autres changements sont ceux que Windows y fait sans cesse.
@@ -137,8 +139,8 @@ Avec lui, l'application cliente de démonstration, changée d'une seule ligne, f
 - Les SDK de .NET 8, 9, 10 et 11 le compilent. Le programme fait moins de 50 Ko.
 - Sans la description des types, pywin32 ne sait pas appeler `Quit`, ni celui de Word ni celui de l'adaptateur COM.
 - **Une coupure ne change ni les réponses, ni les documents.** Chaque demande de l'application cliente de démonstration a été coupée avant, puis après son exécution. Les six fichiers sont les mêmes, et aucun remplacement n'est fait deux fois.
+- **Quand l'application cliente est tuée, l'adaptateur COM s'arrête en une seconde environ.** Il surveille lui-même le processus qui l'appelle, car Windows ne le prévient qu'au bout de six à sept minutes. Un réglage de Windows, `COMGLB_FAST_RUNDOWN`, ne suffisait pas : quand l'application était tuée pendant un appel, l'arrêt venait jusqu'à quatre minutes plus tard. Chaque fois, 28 applications ont été tuées sur chaque machine.
 - **Quand le service est arrêté, l'appel en cours échoue au bout de 30 secondes**, comme si Word s'était arrêté. Si le réseau devient muet, sans couper la connexion, il faut d'abord attendre la réponse 70 secondes, donc 100 en tout. Une réponse trop lente est redemandée une fois. D'après le code, un appel dure 200 secondes au pire.
-- **À faire** : une application cliente qui plante, ou qui oublie `Quit`, laisse l'adaptateur COM ouvert.
 
 ## Modèles publics
 

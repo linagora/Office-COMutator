@@ -110,6 +110,15 @@ L'adaptateur COM répond de même. Tant que son processus n'est pas fini, Word r
 
 L'adaptateur COM donne signe de vie au proxy chaque minute : les documents restent utilisables après une longue pause. Il ne le peut pas pendant la veille du poste. Au-delà de dix minutes, le proxy supprime donc la session, et l'appel suivant doit recevoir `0x800706BA`. La veille n'a pas été essayée.
 
+### Application cliente disparue
+
+Quand l'application cliente est tuée, Word reste ouvert avec le document : il l'était encore huit minutes après. L'adaptateur COM, lui, quitte sa session, puis s'arrête, en une seconde environ :
+
+- quand l'application cliente lâche tous ses objets sans appeler `Quit`. Un seul objet gardé, même un `Find`, suffit à garder le document ouvert ;
+- quand elle est tuée ou qu'elle plante. Si elle n'avait encore rien appelé, il ne s'arrête qu'au bout de six à sept minutes.
+
+Une application cliente peut donner un objet à un autre programme, puis s'arrêter. L'adaptateur COM reste au service de cet autre programme, à condition qu'il ait déjà fait un appel.
+
 ### Fermeture sans `SaveChanges`
 
 Avec `DisplayAlerts = 0` :
