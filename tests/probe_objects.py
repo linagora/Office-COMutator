@@ -1,10 +1,11 @@
-"""Relève dans Word la vie de ses objets : demandes d'`Application`, façons d'ouvrir un modèle, fichiers déjà ouverts et
-noms relatifs.
+"""Relève dans Word la vie de ses objets : demandes d'`Application`, façons d'ouvrir et de remplir un modèle, fichiers
+déjà ouverts et noms relatifs.
 
 Usage : python probe_objects.py DOSSIER_DES_MODELES
 Écrit une ligne JSON par cas, comme probe_word.py, qu'il complète pour l'adaptateur COM.
 """
 
+import itertools
 import os
 import re
 import secrets
@@ -22,8 +23,9 @@ import win32con
 import win32gui
 import win32process
 from check_same import content
-from probe_word import DOCX, OMITTED, PDF, replace, report
+from probe_word import DEFAULT_FORMAT, DOCX, FIND_CONTINUE, FIND_STOP, OMITTED, PDF, execute, replace, report
 from win32com.shell import shell, shellcon
+from word_layout import VALUES, describe
 
 # D'autres programmes, qui ne quittent que le Word qu'ils ont eux-mêmes démarré.
 PYTHON = """
@@ -160,6 +162,33 @@ def probe_opening(word, fixtures):
             report(f"Open, FileName et {name}={value!r}", lambda: compare(word.Documents.Open(*arguments)))
 
 
+def probe_equivalent_values(word, fixtures):
+    """Remplit un modèle avec Wrap=1 et le format par défaut, puis avec les valeurs de l'application cliente.
+
+    Dit si Word a trouvé les mêmes textes, et donne ce qui distingue les deux documents.
+    """
+    limits, places = fixtures / "template-limites.docx", fixtures / "template-emplacements.docx"
+
+    def fill(template, texts, wrap, file_format):
+        path = fixtures / f"rempli-{secrets.token_hex(8)}.docx"
+        document = open_template(word, template)
+        found = [
+            execute(document.Content.Find, FindText=text, Wrap=wrap, ReplaceWith=value)
+            for text, value in zip(texts, itertools.cycle(VALUES))
+        ]
+        document.SaveAs2(str(path), file_format)
+        document.Close(0)
+        return found, content(path)
+
+    def compare(template, texts):
+        found, document = fill(template, texts, FIND_CONTINUE, DEFAULT_FORMAT)
+        expected_found, expected = fill(template, texts, FIND_STOP, DOCX)
+        return [found == expected_found, differences(document, expected)]
+
+    for template, texts in ((limits, ["{{nom}}"]), (places, [f"{{{{{place}}}}}" for place in describe(places)])):
+        report(f"{template.name}, Wrap=1 et FileFormat=16", lambda: compare(template, texts))
+
+
 def probe_open_files(word, fixtures):
     """Ouvre ou enregistre un fichier qui est déjà ouvert."""
     template = fixtures / "template-limites.docx"
@@ -272,6 +301,7 @@ def main(fixtures):
     try:
         word.DisplayAlerts = 0
         probe_opening(word, fixtures)
+        probe_equivalent_values(word, fixtures)
         probe_open_files(word, fixtures)
         probe_relative_names(word, fixtures)
     finally:

@@ -10,6 +10,7 @@ from pathlib import Path
 
 VOLATILE = re.compile(
     rb' w(?:p?14)?:(?:rsid\w*|paraId|textId|anchorId|editId)="[0-9A-F]{8}"'
+    rb'|<w:(?:nsid|tmpl) w:val="[0-9A-F]{8}"/>| w16cid:durableId="\d+"'
     rb"|<w:rsids>.*?</w:rsids>"
     rb"|<w1[45]:docId [^>]*/>"
     rb"|<dcterms:(?:created|modified)[ >].*?</dcterms:\w+>"
