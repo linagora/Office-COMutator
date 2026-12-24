@@ -25,6 +25,7 @@ import check_same
 from damaged_docx import damaged, damaged_templates, with_zeros
 from docx_text import STRICT, TRANSITIONAL, W, paragraph_text, parse, texts, xml_data
 from unsupported_docx import (
+    CHECK_BOX,
     FORMULA,
     OLD_DATE,
     PREFIXES,
@@ -1087,6 +1088,18 @@ class ApiTest(ServiceTest):
             with_bullet(TEMPLATE, "Courier New", "o"),
         ):
             self.assertEqual(count_pages(self.session().open(template).export()), 1)
+
+    def test_prints_a_check_box_like_the_same_character_elsewhere(self):
+        """Pour ces signes en Segoe UI Symbol, dans une case à cocher, les moteurs ont une police à part. L'image ne l'a
+        pas : ils imprimeraient un autre signe, tel que « $ », avec le dessin d'une autre police."""
+        for character in "☐☑○◉":
+            run = text_in("Segoe UI Symbol", character)
+            alone, in_box = (
+                font_names(self.session().open(with_body(TEMPLATE, f"<w:p>{content}</w:p>")).export())
+                for content in (run, control(run, CHECK_BOX))
+            )
+            with self.subTest(character):
+                self.assertEqual(in_box, alone)
 
     def test_refuses_the_pdf_of_an_invisible_character_that_word_prints(self):
         for character in "\u00ad\u2028\u2029":
