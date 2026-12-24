@@ -35,6 +35,7 @@ from unsupported_docx import (
     printable_template,
     simple_field,
     symbol,
+    text_box,
     text_in,
     unprintable_templates,
     unsupported_templates,
@@ -43,6 +44,7 @@ from unsupported_docx import (
     with_bullet,
     with_every_prefix,
     with_footer,
+    with_note,
     with_number,
     with_other_prefix,
     with_part,
@@ -1021,6 +1023,30 @@ class ApiTest(ServiceTest):
                     document.export()
                 self.assertIn("{{nom}}", document.text())
 
+    def test_sees_the_symbols_of_every_content_control(self):
+        """Les moteurs donnent à part le texte d'une case à cocher, d'une liste, d'une date ou d'un contrôle dans un
+        lien."""
+        tick = symbol("Wingdings 2", "F052")
+        check_box = control(tick, CHECK_BOX)
+        others = [control(tick, kind) for kind in ("", "<w:comboBox/>", "<w:dropDownList/>", "<w:date/>")]
+        in_link = f'<w:hyperlink w:anchor="a">{check_box}</w:hyperlink>'
+        for content in (check_box, *others, control(check_box), in_link):
+            with self.subTest(content):
+                document = self.session().open(with_body(TEMPLATE, f"<w:p>{content}</w:p>"))
+                with self.assertRefused("not-compared", "PDF d'un symbole en Wingdings 2 que le moteur ne sait pas"):
+                    document.export()
+
+    def test_sees_the_symbols_of_a_content_control_in_a_text_box_or_a_note(self):
+        """Avec un paragraphe, les moteurs donnent aussi les contrôles de ses zones de texte et de ses notes."""
+        content = control(f"<w:p>{symbol('Wingdings 2', 'F052')}</w:p>")
+        for place, template in {
+            "zone de texte": with_body(TEMPLATE, f"<w:p><w:r>{text_box(content)}</w:r></w:p>"),
+            "note": with_note(TEMPLATE, content),
+        }.items():
+            document = self.session().open(template)
+            with self.subTest(place), self.assertRefused("not-compared", "PDF d'un symbole en Wingdings 2 que le"):
+                document.export()
+
     def test_refuses_the_pdf_of_a_symbol_that_the_engine_replaces_with_a_space(self):
         """Il prend le plus petit carré de Wingdings pour une espace insécable, et ↑ en Symbol pour un trait d'union
         conditionnel."""
@@ -1037,10 +1063,12 @@ class ApiTest(ServiceTest):
     def test_refuses_the_pdf_of_a_symbol_in_capitals(self):
         """Les moteurs mettent aussi son code en majuscules : ✓, qui a celui de « ü », devient le symbole de « Ü »."""
         tick, in_capitals = symbol("Wingdings", "F0FC"), "<w:rPr><w:caps/></w:rPr>"
+        tick_in_capitals = symbol("Wingdings", "F0FC", "<w:caps/>")
         printed = with_body(TEMPLATE, f"<w:p>{tick}</w:p>")
         title = f'<w:p><w:pPr><w:pStyle w:val="Titre"/></w:pPr>{tick}</w:p>'
         for place, template in {
-            "texte": with_body(TEMPLATE, f"<w:p>{symbol('Wingdings', 'F0FC', '<w:caps/>')}</w:p>"),
+            "texte": with_body(TEMPLATE, f"<w:p>{tick_in_capitals}</w:p>"),
+            "case à cocher": with_body(TEMPLATE, f"<w:p>{control(tick_in_capitals, CHECK_BOX)}</w:p>"),
             "pied de page": with_footer(TEMPLATE, f"<w:p>{text_in('Wingdings', 'q', '<w:smallCaps/>')}</w:p>"),
             "style": with_style(with_body(printed, title), "paragraph", "Titre", in_capitals),
             "style de tableau": with_table(printed, tick),
@@ -1114,12 +1142,13 @@ class ApiTest(ServiceTest):
         """Le moteur ne reconnaît pas « CALIBRI »."""
         fonts = ("CALIBRI", "CARLITO", "Une police au nom interminable {{nom}}")
         content = "".join(map(text_in, fonts)) + simple_field("AUTHOR", result=text_in("Aptos"))
+        content += control(text_in("Verdana"), "<w:date/>")
         document = self.session().open(with_body(TEMPLATE, f"<w:p>{content}</w:p>"))
         skipped = len(read_log("proxy"))
         self.assertEqual(count_pages(document.export()), 1)
         document.save()
         pdf, docx = read_log("proxy", skipped, 2)
-        self.assertEqual(pdf["missing_fonts"], ["Aptos", "CALIBRI", "Une police au nom interminable "])
+        self.assertEqual(pdf["missing_fonts"], ["Aptos", "CALIBRI", "Une police au nom interminable ", "Verdana"])
         self.assertNotIn("missing_fonts", docx)
 
     def test_logs_the_missing_fonts_that_make_a_pdf_refused(self):

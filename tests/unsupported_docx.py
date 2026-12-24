@@ -23,6 +23,12 @@ FORMULA = (
 )
 
 
+def text_box(content):
+    """Le même dessin, avec des paragraphes dedans."""
+    box = f"<v:textbox><w:txbxContent>{content}</w:txbxContent></v:textbox>"
+    return SHAPE.replace("/></w:pict>", f">{box}</v:rect></w:pict>")
+
+
 def versions(recent, old, prefix="w14", namespace="2010/wordml"):
     """Un contenu, et ce que Word enregistre à côté pour les logiciels qui n'en connaissent pas l'espace de noms."""
     return (
@@ -263,6 +269,12 @@ def with_footer(template, content):
     section = f'<w:sectPr><w:footerReference xmlns:r="{relations}" w:type="default" r:id="footer"/>'.encode()
     template = damaged(template, "word/document.xml", lambda part: part.replace(b"<w:sectPr>", section))
     return with_part(template, "footer", "ftr", content)
+
+
+def with_note(template, content):
+    """Ajoute une note de bas de page à un DOCX qui n'en a pas."""
+    template = with_body(template, '<w:p><w:r><w:footnoteReference w:id="1"/></w:r></w:p>')
+    return with_part(template, "footnotes", "footnotes", f'<w:footnote w:id="1">{content}</w:footnote>')
 
 
 def with_style(template, kind, name, content):

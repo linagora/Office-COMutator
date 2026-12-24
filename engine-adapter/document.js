@@ -255,13 +255,14 @@
     return matches.length;
   };
 
-  /* Morceaux de texte d'un paragraphe, y compris dans un lien ou un contrôle de contenu. */
-  const textRuns = (parent) => elements(parent).flatMap((element) => {
+  /* Morceaux de texte d'un paragraphe, d'un lien ou d'un contrôle de contenu, y compris l'un dans l'autre. Un contrôle
+     autour de paragraphes entiers n'en a pas : GetAllParagraphs donne ces paragraphes à part. */
+  const textRuns = (element) => {
     if (element.GetClassType() === "run") {
       return [element];
     }
-    return element.GetElementsCount ? textRuns(element) : [];
-  });
+    return element.GetElementsCount ? elements(element).flatMap(textRuns) : [];
+  };
 
   /* GetText dit la puce ou le numéro d'un paragraphe, mais pas sa police. Le moteur la prend dans la liste, sinon dans
      la marque de paragraphe, sinon dans le style. */
@@ -307,7 +308,9 @@
     const found = {};
     const cache = new Map();
     for (const paragraph of doc.GetAllParagraphs()) {
-      const pieces = textRuns(paragraph).map((run) => ({
+      /* GetElement ne donne ni les morceaux de texte d'une case à cocher, d'une liste ou d'une date, ni un contrôle de
+         contenu placé dans un lien. GetAllContentControls donne tous ceux du paragraphe, avec leurs morceaux. */
+      const pieces = [paragraph, ...paragraph.GetAllContentControls()].flatMap(textRuns).map((run) => ({
         font: run.GetFontNames()[0],
         text: run.GetText(),
         inCapitals: () => isInCapitals(run, paragraph, cache),
