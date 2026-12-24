@@ -60,8 +60,12 @@ def simple_field(code, attributes="", result=RUN):
     return f'<w:fldSimple w:instr="{code}"{attributes}>{result}</w:fldSimple>'
 
 
+def in_font(name):
+    return f'<w:rPr><w:rFonts w:ascii="{name}" w:hAnsi="{name}"/></w:rPr>'
+
+
 def text_in(font, text="Bonjour"):
-    return f'<w:r><w:rPr><w:rFonts w:ascii="{font}" w:hAnsi="{font}"/></w:rPr><w:t>{text}</w:t></w:r>'
+    return f"<w:r>{in_font(font)}<w:t>{text}</w:t></w:r>"
 
 
 def symbol(font, code):
@@ -223,14 +227,31 @@ def with_footer(template, content):
     return with_part(template, "footer", "ftr", content)
 
 
+def with_list(template, level, content, style="", mark=""):
+    """Ajoute à un DOCX sans liste un paragraphe précédé d'une puce ou d'un numéro."""
+    definition = f'<w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0">{level}</w:lvl></w:abstractNum>'
+    numbering = f'{definition}<w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num>'
+    template = with_part(template, "numbering", "numbering", numbering)
+    in_list = '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>'
+    return with_body(template, f"<w:p><w:pPr>{style}{in_list}{mark}</w:pPr>{content}</w:p>")
+
+
 def with_bullet(template, font, bullet):
-    """Ajoute à un DOCX sans liste un paragraphe précédé d'une puce."""
-    level = f'<w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/><w:lvlText w:val="{bullet}"/>'
-    fonts = f'<w:rPr><w:rFonts w:ascii="{font}" w:hAnsi="{font}"/></w:rPr></w:lvl>'
-    numbering = f'<w:abstractNum w:abstractNumId="1">{level}{fonts}</w:abstractNum><w:num w:numId="1">'
-    template = with_part(template, "numbering", "numbering", f'{numbering}<w:abstractNumId w:val="1"/></w:num>')
-    item = '<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>'
-    return with_body(template, f"<w:p>{item}{RUN}</w:p>")
+    return with_list(template, f'<w:numFmt w:val="bullet"/><w:lvlText w:val="{bullet}"/>{in_font(font)}', RUN)
+
+
+def with_number(template, *fonts):
+    """Ajoute à un DOCX sans liste un paragraphe numéroté, avec un signet, comme un titre cité dans un sommaire.
+
+    Les polices sont celles du style, puis de la marque de paragraphe, puis de la liste. Les dernières peuvent manquer.
+    """
+    of_style, of_mark, of_list = [*map(in_font, fonts), "", ""][:3]
+    end = b"</w:styles>"
+    style = f'<w:style w:type="paragraph" w:styleId="N"><w:name w:val="N"/>{of_style}</w:style>'.encode()
+    template = damaged(template, "word/styles.xml", lambda part: part.replace(end, style + end))
+    title = f'<w:bookmarkStart w:id="9" w:name="_Toc9"/>{text_in("Arial")}<w:bookmarkEnd w:id="9"/>'
+    level = f'<w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/>{of_list}'
+    return with_list(template, level, title, '<w:pStyle w:val="N"/>', of_mark)
 
 
 def unsupported_templates(template):

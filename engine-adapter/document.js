@@ -254,6 +254,19 @@
     return element.GetElementsCount ? textRuns(element) : [];
   });
 
+  /* GetText dit la puce ou le numéro d'un paragraphe, mais pas sa police. Le moteur la prend dans la liste, sinon dans
+     la marque de paragraphe, sinon dans le style. */
+  const numberFont = (paragraph, level) => {
+    const [ofList, ofMark] = [level.GetTextPr(), paragraph.GetParagraphMarkTextPr()]
+      .map((properties) => properties.GetFontFamily("ascii"));
+    /* GetFontNames échoue dans Euro-Office si le paragraphe contient un signet. L'objet interne qu'elle emploie
+       d'abord donne la même police ; ONLYOFFICE le nomme autrement. */
+    const ofStyle = () => paragraph.Paragraph
+      ? paragraph.Paragraph.Get_CompiledPr().TextPr.RFonts.Ascii.Name
+      : paragraph.GetFontNames()[0];
+    return ofList || ofMark || ofStyle();
+  };
+
   /* Caractères de tout le document, puces, en-têtes et notes compris, par police des lettres latines. */
   const charactersByFont = () => {
     const found = {};
@@ -269,8 +282,7 @@
       const level = paragraph.GetNumbering();
       if (level) {
         const [numbered, bare] = [true, false].map((Numbering) => paragraph.GetText({Numbering}));
-        const font = level.GetTextPr().GetFontFamily("ascii") || paragraph.GetFontNames()[0];
-        add(font, numbered.slice(0, numbered.length - bare.length));
+        add(numberFont(paragraph, level), numbered.slice(0, numbered.length - bare.length));
       }
     }
     return found;
