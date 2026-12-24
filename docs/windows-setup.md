@@ -4,6 +4,8 @@ Pour produire la référence avec Word (phase 1), puis les mêmes documents avec
 
 Il faut une VM Parallels avec Windows 11 et Word pour Windows, et le dossier personnel du Mac partagé avec la VM (`\\Mac\Home`). Le nom de la VM est ici `Windows 11`.
 
+Les scripts y lancent leurs commandes avec `prlctl exec`, qui échoue parfois avec `Invalid argument` quand le Mac est très chargé. Relancer alors le script.
+
 ## 1. Prendre un snapshot
 
 Depuis le Mac, avant toute installation :
@@ -33,7 +35,7 @@ Fermer Word dans la VM, puis depuis le Mac :
 scripts/phase1.sh
 ```
 
-Le script refuse de démarrer si Word est ouvert : pywin32 se rattache à une instance existante, et l'application cliente finirait par la fermer. Ne pas ouvrir Word non plus avant la fin, soit 4 à 10 minutes : le relevé ferme les fenêtres de question que Word affiche. Il écrit aussi un instant, sous un nom tiré au hasard, dans le dossier « Documents » du compte Windows, qui peut être celui du Mac. Résultat dans `artifacts/reference/` :
+Le script refuse de démarrer si Word est ouvert : pywin32 se rattache à une instance existante, et l'application cliente finirait par la fermer. Ne pas ouvrir Word non plus avant la fin, soit 4 à 13 minutes : le relevé ferme les fenêtres de question que Word affiche. Il écrit aussi un instant, sous un nom tiré au hasard, dans le dossier « Documents » du compte Windows, qui peut être celui du Mac. Résultat dans `artifacts/reference/` :
 
 | Fichier | Contenu |
 |---|---|
@@ -127,7 +129,7 @@ git diff --stat tests/
   del "%LOCALAPPDATA%\Office-COMutator\adapter.*"
   ```
 
-  Il peut aussi rester un dossier temporaire dans `%TEMP%`, sans effet.
+  Il peut aussi rester un dossier temporaire dans `%TEMP%`, sans effet. Sur le Mac, le service reste en marche, et Docker le relance à chaque démarrage. Relancer la même commande : elle le reprend, puis le supprime.
 
 - **Limité à ce projet** : `winget uninstall --id Python.Python.3.13`, puis supprimer `%LOCALAPPDATA%\Office-COMutator`.
 
