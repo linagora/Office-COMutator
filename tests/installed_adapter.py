@@ -21,10 +21,14 @@ PREVIOUS_JOURNAL = FOLDER / "adapter.log.1"
 
 def read_registry(path=r"Software\Classes"):
     """Relève les clés du compte courant où COM cherche ses objets, avec leurs valeurs."""
-    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as key:
-        subkeys, values, _ = winreg.QueryInfoKey(key)
-        found = {path: [winreg.EnumValue(key, i) for i in range(values)]}
-        names = [winreg.EnumKey(key, i) for i in range(subkeys)]
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as key:
+            subkeys, values, _ = winreg.QueryInfoKey(key)
+            found = {path: [winreg.EnumValue(key, i) for i in range(values)]}
+            names = [winreg.EnumKey(key, i) for i in range(subkeys)]
+    except OSError:
+        # Un autre programme a pu supprimer cette clé entre-temps : cela ne doit pas empêcher un retrait.
+        return {path: None}
     for name in names:
         # Windows y note sans cesse des dates, et COM n'y cherche rien.
         if name != "Local Settings":
@@ -46,6 +50,7 @@ def refuse_if_installed():
     """Arrête le programme plutôt que d'écraser une installation existante."""
     installed = [str(file) for file in (SETTINGS, JOURNAL) if file.exists()]
     installed += [key for key in read_registry() if CLSID in key or PROG_ID in key]
+    installed += [f"processus {number}" for number in running_adapters()]
     if installed:
         sys.exit(f"L'adaptateur COM est déjà installé pour ce compte. À retirer d'abord : {installed}")
 
