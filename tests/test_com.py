@@ -418,6 +418,7 @@ class ApplicationTest(ComTest):
             ("numéro inconnu", (0x80020003,), lambda: word.Invoke(99999, 0, READ, True)),
             ("argument de trop", (0x8002000E,), lambda: word.Invoke(QUIT, 0, METHOD, True, 0, 0, 0, 0)),
             ("propriété appelée", (0x80020009, 0x800A16E7), lambda: word.Invoke(VISIBLE, 0, METHOD, True)),
+            ("propriété lue avec un argument", (0x80020011,), lambda: word.Invoke(VISIBLE, 0, READ, True, 1)),
             ("jamais comparé", (0x80020009, 0x80004001), lambda: word.Invoke(QUIT, 0, METHOD, True, -1)),
         ):
             with self.subTest(wrong), self.assertFails(*codes):
