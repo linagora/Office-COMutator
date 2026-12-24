@@ -30,6 +30,7 @@ from unsupported_docx import (
     OLD_DATE,
     PREFIXES,
     SHAPE,
+    TEXT_BOXES,
     control,
     field,
     printable_template,
@@ -62,6 +63,7 @@ TEMPLATE = (FIXTURES / "template.docx").read_bytes()
 HARD_CASES = (FIXTURES / "template-limites.docx").read_bytes()
 PLACES = (FIXTURES / "template-emplacements.docx").read_bytes()
 LOOKALIKES = Path(__file__).with_name("word_lookalikes.json")
+GROUPED = with_body(TEMPLATE, TEXT_BOXES["groupe"] % f"<w:p>{text_in('Arial')}</w:p>")
 
 # Les deux façons d'omettre un argument : l'envoyer à `null`, ou ne pas l'envoyer.
 ABSENT = ...
@@ -189,8 +191,11 @@ def suspended(program):
 
 
 def suspend_next(program):
-    """Suspend un programme du moteur dès qu'il démarre : l'opération qui l'a lancé n'en finit plus."""
-    script = f"until kill -STOP {processes(program)} 2> /dev/null; do :; done"
+    """Suspend les processus d'un programme du moteur dès qu'il en démarre un : l'opération en cours n'en finit plus."""
+    script = (
+        f'running="{processes(program)}"; until [ "$now" != "$running" ] && kill -STOP $now 2> /dev/null; '
+        f'do now="{processes(program)}"; done'
+    )
     run_in("engine", "timeout", "10", "sh", "-c", script)
 
 
@@ -960,7 +965,7 @@ class ApiTest(ServiceTest):
         self.assertEqual(in_footer.replace("2024", "x")["count"], 0)
 
     def test_refuses_the_pdf_of_what_word_prints_in_another_way(self):
-        """Relevé dans Word, sauf les dessins groupés, que le service ne sait pas contrôler. Le DOCX reste possible."""
+        """Relevé dans Word. Le DOCX reste possible."""
 
         def refuse(reason, template):
             document = self.session().open(template)
@@ -1003,12 +1008,14 @@ class ApiTest(ServiceTest):
         les morceaux de grandes parenthèses. Carlito, livrée avec le moteur, n'en a aucun. Le DOCX reste possible."""
         session = self.session()
         in_link = symbol("Wingdings 3", "F0E0")
+        in_group = TEXT_BOXES["groupe"] % f"<w:p>{symbol('Webdings', 'F061')}</w:p>"
         for font, template in (
             ("Wingdings", with_body(TEMPLATE, f"<w:p>{symbol('Wingdings', 'F047')}</w:p>")),
             ("Wingdings", with_body(TEMPLATE, f"<w:p>{symbol('Wingdings', 'F085')}</w:p>")),
             ("Wingdings", with_body(TEMPLATE, f"<w:p>{text_in('Wingdings', 'J')}</w:p>")),
             ("wingdings", with_footer(TEMPLATE, f"<w:p>{symbol('wingdings', 'F028')}</w:p>")),
             ("Wingdings 2", with_body(TEMPLATE, control(f"<w:p>{symbol('Wingdings 2', 'F052')}</w:p>"))),
+            ("Webdings", with_footer(TEMPLATE, in_group)),
             ("Symbol", with_body(TEMPLATE, f"<w:p>{symbol('Symbol', 'F0A2')}</w:p>")),
             ("SYMBOL", with_body(TEMPLATE, f"<w:p>{text_in('SYMBOL', '\uf0e6')}</w:p>")),
             ("Webdings", with_bullet(TEMPLATE, "Webdings", "\uf061")),
@@ -1071,6 +1078,7 @@ class ApiTest(ServiceTest):
             "case à cocher": with_body(TEMPLATE, f"<w:p>{control(tick_in_capitals, CHECK_BOX)}</w:p>"),
             "pied de page": with_footer(TEMPLATE, f"<w:p>{text_in('Wingdings', 'q', '<w:smallCaps/>')}</w:p>"),
             "style": with_style(with_body(printed, title), "paragraph", "Titre", in_capitals),
+            "groupe": with_style(with_body(printed, TEXT_BOXES["groupe"] % title), "paragraph", "Titre", in_capitals),
             "style de tableau": with_table(printed, tick),
             "puce": with_bullet(TEMPLATE, "Wingdings", "v", "<w:caps/>"),
             "marque de paragraphe": with_bullet(TEMPLATE, "Wingdings", "v", mark=in_capitals),
@@ -1150,6 +1158,30 @@ class ApiTest(ServiceTest):
         pdf, docx = read_log("proxy", skipped, 2)
         self.assertEqual(pdf["missing_fonts"], ["Aptos", "CALIBRI", "Une police au nom interminable ", "Verdana"])
         self.assertNotIn("missing_fonts", docx)
+
+    def test_finds_the_font_of_a_text_box_even_in_a_group(self):
+        """Les moteurs ne donnent pas le texte des groupes. Ici, chaque police dit où est son texte."""
+        boxes = [box % f"<w:p>{text_in(place)}</w:p>" for place, box in TEXT_BOXES.items()]
+        document = self.session().open(with_body(TEMPLATE, "".join(boxes)))
+        for value in ("Dupont", "Durand"):
+            document.replace("{{nom}}", value)
+            skipped = len(read_log("proxy"))
+            document.export()
+            (pdf,) = read_log("proxy", skipped, 1)
+            self.assertEqual(pdf["missing_fonts"], sorted(TEXT_BOXES))
+        self.assertEqual(len(leftovers()), 2)
+
+    def test_reads_the_groups_of_four_documents_at_a_time(self):
+        """Avec un second moteur pour chacun des vingt documents permis, la mémoire ne suffirait pas."""
+        documents = [self.session().open(GROUPED) for _ in range(8)]
+        counts = []
+        with ThreadPoolExecutor() as pool:
+            exports = [pool.submit(document.export) for document in documents]
+            while not all(export.done() for export in exports):
+                # Chacun a sa copie. Compter les processus compterait aussi ceux que docbuilder est en train de lancer.
+                counts.append(in_engine("ls /tmp/*/*/groups.docx 2>/dev/null || true").count("groups.docx"))
+        self.assertEqual({count_pages(export.result()) for export in exports}, {1})
+        self.assertIn(max(counts), range(1, 5))
 
     def test_logs_the_missing_fonts_that_make_a_pdf_refused(self):
         """L'administrateur sait ainsi lesquelles ajouter."""
@@ -2097,17 +2129,24 @@ class DeadlineTest(ServiceTest):
             self.assertAlmostEqual(time.monotonic() - started, self.limit, delta=2)
             wait_until(lambda: leftovers() == [])
 
-    def test_stops_an_opening_that_takes_too_long(self):
-        """Le document n'a pas encore d'identifiant pour l'appelant, mais son moteur tourne déjà."""
-        session = self.session()
+    def assertStopsNextEngine(self, operation):
+        """Suspend le moteur que lance cette opération, et vérifie qu'il n'en reste rien ensuite."""
         with ThreadPoolExecutor() as pool:
             suspending = pool.submit(suspend_next, "docbuilder")
             # Le temps que Docker lance cette commande.
             time.sleep(1)
             with self.assertRefused("operation-timeout"):
-                session.open()
+                operation()
             suspending.result()
         wait_until(lambda: leftovers() == [])
+
+    def test_stops_an_opening_that_takes_too_long(self):
+        """Le document n'a pas encore d'identifiant pour l'appelant, mais son moteur tourne déjà."""
+        self.assertStopsNextEngine(self.session().open)
+
+    def test_also_stops_the_engine_that_reads_the_groups_of_a_document(self):
+        """Oublié, ce second moteur garderait pour lui la mémoire d'un autre document."""
+        self.assertStopsNextEngine(self.session().open(GROUPED).export)
 
     def test_the_limit_covers_the_whole_operation(self):
         """Un PDF demande deux ordres au moteur, ici plus courts que la limite. Le second lance x2t."""

@@ -46,6 +46,7 @@ flowchart LR
 | `engine-adapter/xml_data.py` | Données XML placées à côté du texte, comme celles de SharePoint : mises de côté à l'ouverture, puis rendues intactes dans le DOCX |
 | `engine-adapter/parts.py` | Récriture de quelques parties d'un DOCX |
 | `engine-adapter/printing.py`, `fonts.py` | Contrôles avant un PDF : champs, texte masqué, révisions, polices |
+| `engine-adapter/groups.py` | Texte des groupes de dessins, recopié à part pour ces contrôles |
 | `engine-adapter/x2t.sh` | Relais devant `x2t`, qui arrête `docbuilder` si `x2t` est tué |
 | `compose.yaml` | Les deux conteneurs, leurs limites et leurs réglages |
 
@@ -62,7 +63,7 @@ flowchart LR
 
 - **Adaptateur COM** : un processus par objet `Application`, que Windows lance à la demande. Il s'arrête à `Quit`, ou après un appel qui trouve sa session perdue ou le service injoignable. Si l'application cliente disparaît ou lâche tous ses objets, il quitte la session à sa place, puis s'arrête.
 - **Session** : jusqu'à ce que l'appelant la quitte, ou reste dix minutes sans rien demander. L'adaptateur COM donne signe de vie chaque minute : une application cliente peut donc rester inactive.
-- **Document** : un processus `docbuilder` et un dossier en mémoire, jusqu'à la fermeture du document, la fin de la session, une panne ou une opération trop longue. Une panne n'emporte que son document.
+- **Document** : un processus `docbuilder` et un dossier en mémoire, jusqu'à la fermeture du document, la fin de la session, une panne ou une opération trop longue. Une panne n'emporte que son document. Si le modèle a du texte dans un groupe de dessins, un second `docbuilder` s'y ajoute le temps du contrôle qui précède un PDF. Quatre documents au plus en ont un au même moment.
 - **Polices** : relevées au démarrage du moteur, puis figées.
 
 Ce que l'appelant reçoit dans chaque cas : [api.md](api.md#coupures-et-pannes).

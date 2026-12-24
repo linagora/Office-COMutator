@@ -40,13 +40,13 @@ def read_index(path):
 
 
 def check_characters(printed, installed):
-    """Contrôle les caractères à imprimer, donnés par police.
+    """Contrôle les caractères à imprimer, donnés par paires : une police, qui peut revenir, et ses caractères.
 
     Renvoie les polices qui manquent et que rien ne remplace avec les mêmes largeurs. Lève `Unsupported` si le moteur
     n'imprimerait pas les mêmes caractères que Word.
     """
-    missing, undrawn = [], []
-    for font, characters in printed.items():
+    missing, undrawn = set(), []
+    for font, characters in printed:
         name = font.lower()
         if hidden := (HIDDEN_BY_ENGINE | HIDDEN_SYMBOLS.get(name, set())) & set(characters):
             code = f"U+{ord(min(hidden)):04X}"
@@ -57,9 +57,10 @@ def check_characters(printed, installed):
         if any(is_symbol(name, character) for character in lacking):
             undrawn.append(font)
         if lacking and font not in SAME_WIDTHS:
-            missing.append(font)
-    # Le journal reste court, même pour un modèle hostile. Windows limite lui aussi un nom de police à 31 caractères.
-    missing = sorted(font[:31] for font in missing)[:20]
+            # Windows aussi limite un nom de police à 31 caractères.
+            missing.add(font[:31])
+    # Le journal reste court, même pour un modèle hostile.
+    missing = sorted(missing)[:20]
     if undrawn:
         raise Unsupported(f"PDF d'un symbole en {undrawn[0]} que le moteur ne sait pas dessiner", missing)
     return missing

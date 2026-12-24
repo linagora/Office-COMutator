@@ -394,7 +394,6 @@ Les moteurs impriment le document tel qu'il est enregistré. Word en recalcule u
 | Modification suivie | document final avec `ExportAsFixedFormat`, marques de révision avec `SaveAs2` |
 | Commentaire | bulles avec `SaveAs2` seulement ; refusé avec les deux méthodes |
 | Texte masqué, même si seul un style inutilisé le demande | texte absent ; les moteurs l'impriment |
-| Zone de texte dans un groupe de dessins ou une zone de dessin, comme certains numéros de page livrés avec Word | le texte ; les moteurs aussi, mais le service ne peut y contrôler ni les symboles ni les polices |
 | Champ recalculé à l'ouverture ou à l'impression, comme `DATE`, `TIME`, `REF`, `PAGEREF`, `SEQ`, `STYLEREF` ou `PRINTDATE` | valeur du moment |
 | [Symbole](#symboles) que le moteur ne sait pas dessiner comme Word | le symbole ; les moteurs impriment un autre signe ou rien |
 | Symbole mis en majuscules ou en petites majuscules, comme ✓ en Wingdings dans un titre | le symbole (petites majuscules non essayées) ; les moteurs impriment un autre signe ou rien |

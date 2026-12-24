@@ -127,14 +127,14 @@ PREFIXES = ("w", "r", "wp", "a", "mc", "m", "v")
 # Début des espaces de noms d'une forme, d'un groupe et d'une zone de dessin.
 WORD_2010 = "http://schemas.microsoft.com/office/word/2010/wordprocessing"
 SQUARE = 'cx="900000" cy="900000"'
-# Zone de texte que le service accepte seule, mais pas dans un groupe : d'un dessin récent, puis d'un ancien format.
-TEXT_BOX = f"<w:txbxContent><w:p>{RUN}</w:p></w:txbxContent>"
+# Zone de texte d'un dessin récent, puis d'un ancien format, avec « %s » à la place de ses paragraphes.
 TEXT_SHAPE = (
     f'<wps:wsp xmlns:wps="{WORD_2010}Shape"><wps:cNvSpPr txBox="1"/>'
     f'<wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext {SQUARE}/></a:xfrm><a:prstGeom prst="rect"/></wps:spPr>'
-    f"<wps:txbx>{TEXT_BOX}</wps:txbx><wps:bodyPr/></wps:wsp>"
+    "<wps:txbx><w:txbxContent>%s</w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp>"
 )
-OLD_TEXT_SHAPE = f'<v:rect style="width:90pt;height:90pt"><v:textbox>{TEXT_BOX}</v:textbox></v:rect>'
+OLD_SIZE = 'style="width:90pt;height:90pt"'
+OLD_TEXT_SHAPE = f"<v:rect {OLD_SIZE}><v:textbox><w:txbxContent>%s</w:txbxContent></v:textbox></v:rect>"
 
 
 def drawing(kind, content):
@@ -160,7 +160,20 @@ def old_drawing(content):
     return f'<w:p><w:r><w:pict xmlns:v="urn:schemas-microsoft-com:vml">{content}</w:pict></w:r></w:p>'
 
 
-# Contenus que Word imprime autrement que les moteurs, ou que le service ne peut pas contrôler, par motif du refus.
+# Zones de texte, seules ou groupées, avec « %s » à la place de leurs paragraphes.
+IN_GROUP = drawing("Group", group("wgp", TEXT_SHAPE))
+TEXT_BOXES = {
+    "zone seule": drawing("Shape", TEXT_SHAPE),
+    "groupe": IN_GROUP,
+    "groupe dans un groupe": drawing("Group", group("wgp", group("grpSp", TEXT_SHAPE))),
+    "groupe dans une zone groupée": drawing("Group", group("wgp", TEXT_SHAPE % f"<w:p>{RUN}</w:p>{IN_GROUP}")),
+    "zone de dessin": drawing(
+        "Canvas", f'<wpc:wpc xmlns:wpc="{WORD_2010}Canvas"><wpc:bg/><wpc:whole/>{TEXT_SHAPE}</wpc:wpc>'
+    ),
+    "zone VML": old_drawing(OLD_TEXT_SHAPE),
+    "groupe VML": old_drawing(f"<v:group {OLD_SIZE}>{OLD_TEXT_SHAPE}</v:group>"),
+}
+# Contenus que Word imprime autrement que les moteurs, par motif du refus.
 RECALCULATED = "un champ que Word recalcule à l'impression"
 HIDDEN = "un texte masqué"
 UNPRINTABLE = {
@@ -188,12 +201,6 @@ UNPRINTABLE = {
     ],
     f"{RECALCULATED}, comme DATE": [f"<w:p>{field(' date ', result=OLD_DATE)}</w:p>"],
     f"{RECALCULATED}, comme TIME": [f"<w:p>{simple_field('TIME', result=OLD_DATE)}</w:p>"],
-    "une zone de texte dans un groupe de dessins ou une zone de dessin": [
-        drawing("Group", group("wgp", TEXT_SHAPE)),
-        drawing("Group", group("wgp", group("grpSp", TEXT_SHAPE))),
-        drawing("Canvas", f'<wpc:wpc xmlns:wpc="{WORD_2010}Canvas"><wpc:bg/><wpc:whole/>{TEXT_SHAPE}</wpc:wpc>'),
-        old_drawing(f'<v:group style="width:90pt;height:90pt">{OLD_TEXT_SHAPE}</v:group>'),
-    ],
 }
 # Dans un pied de page, Word recalcule aussi la plupart des champs dont il imprime ailleurs le résultat enregistré.
 UNPRINTABLE_IN_FOOTER = [field(" TITLE "), simple_field("PAGE \\* CardText"), field(' PAGE \\# "000" ')]
@@ -201,7 +208,6 @@ UNPRINTABLE_IN_FOOTER = [field(" TITLE "), simple_field("PAGE \\* CardText"), fi
 PRINTABLE = (
     f"<w:p>{field(' TITLE ')}{simple_field('IF 1 = 1 A B')}{field('=1+1')}{field(' FORMTEXT ')}</w:p>"
     '<w:p><w:r><w:rPr><w:vanish w:val="0"/><w:webHidden/></w:rPr><w:t>visible</w:t></w:r></w:p>'
-    f"{drawing('Shape', TEXT_SHAPE)}{old_drawing(OLD_TEXT_SHAPE)}"
 )
 PRINTABLE_IN_FOOTER = (
     f"<w:p>{field(' PAGE   \\* MERGEFORMAT ')}{simple_field('numpages \\* ROMAN')}</w:p>"

@@ -77,9 +77,6 @@ PREFIXES = {
 # Seuls contenus que les moteurs lisent dans un bloc qui en donne plusieurs versions, ou dont ils ne perdent que la
 # mise en forme.
 SAFE_ALTERNATES = {"drawing", "pict", "numFmt", "rFonts"}
-# Dessins dont les moteurs ne donnent pas les zones de texte : un groupe, un groupe dans un autre, une zone de dessin,
-# et un groupe d'un ancien format.
-DRAWING_GROUPS = {"wgp", "grpSp", "wpc", "group"}
 # Au-delà, les moteurs perdent sans le dire l'élément, et tout ce qui le suit dans la partie.
 MAX_NESTED_ELEMENTS = 256
 OFF = {"0", "false", "off"}
@@ -191,7 +188,7 @@ def elements(part):
 
     Un champ, simple ou composé, est donné à sa fin sous le nom « field ». Ses attributs disent aussi son code, `instr`,
     avec celui d'un champ imbriqué entre accolades, le texte de son résultat, `result`, et s'il est dans une zone de
-    texte, `boxed`. Ceux d'une zone de texte, `txbxContent`, disent si elle est dans un groupe de dessins, `grouped`.
+    texte, `boxed`.
     Lève `Unsupported` si un nom ne porte pas le préfixe que les moteurs attendent ou si trop d'éléments sont imbriqués,
     et `ValueError` devant une DTD.
     """
@@ -211,8 +208,6 @@ def elements(part):
         if "ProcessContent" in attributes:
             raise Unsupported("le modèle contient du texte dans un balisage étranger à Word")
         if space in NAMESPACES:
-            if name == "txbxContent":
-                attributes["grouped"] = not DRAWING_GROUPS.isdisjoint(parents)
             found.append((name, parents[-1], attributes))
             match name, attributes.get("fldCharType"):
                 case "fldSimple", _:

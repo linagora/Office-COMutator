@@ -25,6 +25,7 @@ from socketserver import ThreadingMixIn, UnixStreamServer
 from checks import TooLarge, Unsupported, is_sound_docx, is_sound_pdf
 from fields import NOT_IN_DATES, body_dates, expand_simple_fields
 from fonts import SYMBOL_FONTS, check_characters, read_index
+from groups import grouped_text
 from parts import with_parts
 from printing import check_template
 from xml_data import put_back, set_aside
@@ -49,6 +50,8 @@ LOOP = Path(__file__).with_name("document.js").read_text(encoding="utf-8").repla
 
 documents = {}
 documents_lock = threading.Lock()
+# Un second moteur pour chaque document ouvert ne tiendrait pas en mémoire.
+second_engines = threading.Semaphore(4)
 installed_fonts = {}
 
 
@@ -68,6 +71,39 @@ class EngineFailure(Exception):
     """Le moteur s'est arrêté ou n'a pas pu enregistrer."""
 
 
+def launch(docx, *parameters, process_group=0):
+    """Lance un moteur dans le dossier de ce DOCX : il l'ouvre, puis exécute document.js avec ces paramètres.
+
+    Il rejoint un groupe de processus, ou en forme un avec x2t, qu'il lance pour ouvrir et enregistrer.
+    """
+    script, parameters = docx.with_name("script"), ", ".join(map(json.dumps, (sorted(SYMBOL_FONTS), *parameters)))
+    script.write_text(f'builder.OpenFile("{docx}", "");\n{LOOP}({parameters});\n', encoding="utf-8")
+    return subprocess.Popen(
+        [DOCBUILDER, script],
+        cwd=docx.parent,
+        env={"TMPDIR": str(docx.parent)},
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        process_group=process_group,
+    )
+
+
+def read_answer(process):
+    """Attend la réponse d'un moteur. Si elle tarde trop, le proxy fait fermer le document, donc arrêter le moteur.
+
+    Lève `Unsupported` si c'est un texte : la raison de n'avoir rien fait.
+    """
+    for line in process.stdout:
+        if line.startswith(ANSWER_PREFIX):
+            answer = json.loads(line.removeprefix(ANSWER_PREFIX))
+            if isinstance(answer, str):
+                raise Unsupported(answer)
+            return answer
+    process.wait()
+    raise EngineFailure
+
+
 class Document:
     """Un document ouvert : son processus docbuilder et son dossier temporaire."""
 
@@ -80,51 +116,27 @@ class Document:
         self.commands = 0
 
     def open(self, template):
-        script = self.folder / "script"
         stand_ins, self.xml_data = set_aside(template)
         self.template.write_bytes(with_parts(template, expand_simple_fields(template) | stand_ins))
-        parameters = ", ".join(map(json.dumps, (str(self.folder), body_dates(template), NOT_IN_DATES)))
-        script.write_text(f'builder.OpenFile("{self.template}", "");\n{LOOP}({parameters});\n', encoding="utf-8")
+        dates = body_dates(template)
         # Si le document est fermé avant ce lancement, son dossier n'existe plus, et le lancement échoue.
         with self.process_lock:
-            self.process = subprocess.Popen(
-                [DOCBUILDER, script],
-                cwd=self.folder,
-                env={"TMPDIR": str(self.folder)},
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-                start_new_session=True,
-            )
+            self.process = launch(self.template, str(self.folder), dates, NOT_IN_DATES)
         try:
-            self.answer()
+            read_answer(self.process)
         except EngineFailure:
             # docbuilder s'arrête de lui-même quand il ne sait pas lire le modèle.
             if self.process.returncode > 0:
                 raise CorruptedTemplate from None
             raise
 
-    def answer(self):
-        """Attend la réponse du moteur. Si elle tarde trop, le proxy fait fermer le document, donc arrêter le moteur."""
-        for line in self.process.stdout:
-            if line.startswith(ANSWER_PREFIX):
-                return json.loads(line.removeprefix(ANSWER_PREFIX))
-        self.process.wait()
-        raise EngineFailure
-
     def ask(self, *command):
-        """Envoie une commande, écrite puis renommée pour que le moteur ne la lise jamais à moitié.
-
-        Lève `Unsupported` s'il répond par un texte : c'est la raison de n'avoir rien fait.
-        """
+        """Envoie une commande, écrite puis renommée pour que le moteur ne la lise jamais à moitié."""
         self.commands += 1
         draft = self.folder / "draft"
         draft.write_text(json.dumps(command), encoding="ascii")
         draft.rename(self.folder / f"{self.commands}.json")
-        answer = self.answer()
-        if isinstance(answer, str):
-            raise Unsupported(answer)
-        return answer
+        return read_answer(self.process)
 
     def replace(self, find, paragraphs, reuses_text):
         """Remplace dans le corps, et renvoie le nombre d'occurrences.
@@ -137,7 +149,25 @@ class Document:
     def check_printing(self):
         """Lève `Unsupported` si le PDF ne serait pas celui de Word. Renvoie les polices qui lui manqueront."""
         check_template(self.template)
-        return check_characters(self.ask("charactersByFont", sorted(SYMBOL_FONTS)), installed_fonts)
+        printed = [*self.ask("charactersByFont").items(), *self.read_groups().items()]
+        return check_characters(printed, installed_fonts)
+
+    def read_groups(self):
+        """Renvoie les caractères des groupes de dessins, par police. Un second moteur les lit à part.
+
+        Aucun remplacement ne les change.
+        """
+        docx = grouped_text(self.template.read_bytes())
+        if not docx:
+            return {}
+        with second_engines, tempfile.TemporaryDirectory(dir=self.folder) as folder:
+            copy = Path(folder, "groups.docx")
+            copy.write_bytes(docx)
+            with self.process_lock:
+                # Dans le même groupe de processus que le premier, il s'arrêtera avec lui.
+                reader = launch(copy, process_group=self.process.pid)
+            with reader:
+                return read_answer(reader)
 
     def save(self, extension, with_properties):
         """Enregistre en « docx » ou en « pdf », et renvoie le contenu du fichier.
@@ -160,7 +190,7 @@ class Document:
         """Arrête le moteur, même en plein travail, et efface le dossier."""
         with self.process_lock:
             if self.process:
-                # Tout le groupe : docbuilder, et x2t qu'il lance pour ouvrir et enregistrer.
+                # Tout le groupe : docbuilder, x2t et le second moteur de `read_groups`.
                 with contextlib.suppress(ProcessLookupError):
                     os.killpg(self.process.pid, signal.SIGKILL)
                 self.process.wait()
