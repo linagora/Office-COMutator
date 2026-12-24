@@ -270,12 +270,83 @@
 {"case": "Find.MatchCase : document", "hresult": "0x80020005", "scode": null}
 {"case": "Find.Wrap : document", "hresult": "0x80020005", "scode": null}
 {"case": "Replacement.Text : document", "result": "template-limites.docx"}
+{"case": "Find.Execute, ReplaceWith : date 46379.6046875", "result": ["Nom", true, 0, "23/12/2026 14:30:45"], "seen": [true, "nom 23/12/2026 14:30:45\r"]}
+{"case": "Replacement.Text : date 46379.6046875", "result": "23/12/2026 14:30:45"}
+{"case": "Find.Execute, ReplaceWith : date 46027.37855324074", "result": ["Nom", true, 0, "05/01/2026 09:05:07"], "seen": [true, "nom 05/01/2026 09:05:07\r"]}
+{"case": "Replacement.Text : date 46027.37855324074", "result": "05/01/2026 09:05:07"}
+{"case": "Find.Execute, ReplaceWith : date 46379.00001157408", "result": ["Nom", true, 0, "23/12/2026 00:00:01"], "seen": [true, "nom 23/12/2026 00:00:01\r"]}
+{"case": "Replacement.Text : date 46379.00001157408", "result": "23/12/2026 00:00:01"}
+{"case": "Find.Execute, ReplaceWith : date 46379", "result": ["Nom", true, 0, "23/12/2026"], "seen": [true, "nom 23/12/2026\r"]}
+{"case": "Replacement.Text : date 46379", "result": "23/12/2026"}
+{"case": "Find.Execute, ReplaceWith : date 0.6046875", "result": ["Nom", true, 0, "14:30:45"], "seen": [true, "nom 14:30:45\r"]}
+{"case": "Replacement.Text : date 0.6046875", "result": "14:30:45"}
+{"case": "Find.Execute, ReplaceWith : date 1.1574074074074073e-05", "result": ["Nom", true, 0, "00:00:01"], "seen": [true, "nom 00:00:01\r"]}
+{"case": "Replacement.Text : date 1.1574074074074073e-05", "result": "00:00:01"}
+{"case": "Find.Execute, ReplaceWith : date 0.0", "result": ["Nom", true, 0, "00:00:00"], "seen": [true, "nom 00:00:00\r"]}
+{"case": "Replacement.Text : date 0.0", "result": "00:00:00"}
+{"case": "Find.Execute, ReplaceWith : date 2.8935185185185184e-06", "result": ["Nom", true, 0, "00:00:00"], "seen": [true, "nom 00:00:00\r"]}
+{"case": "Replacement.Text : date 2.8935185185185184e-06", "result": "00:00:00"}
+{"case": "Find.Execute, ReplaceWith : date 46379.00000289352", "result": ["Nom", true, 0, "23/12/2026"], "seen": [true, "nom 23/12/2026\r"]}
+{"case": "Replacement.Text : date 46379.00000289352", "result": "23/12/2026"}
+{"case": "Find.Execute, ReplaceWith : date 46379.60468171297", "result": ["Nom", true, 0, "23/12/2026 14:30:45"], "seen": [true, "nom 23/12/2026 14:30:45\r"]}
+{"case": "Replacement.Text : date 46379.60468171297", "result": "23/12/2026 14:30:45"}
+{"case": "Find.Execute, ReplaceWith : date 46379.60469327547", "result": ["Nom", true, 0, "23/12/2026 14:30:45"], "seen": [true, "nom 23/12/2026 14:30:45\r"]}
+{"case": "Replacement.Text : date 46379.60469327547", "result": "23/12/2026 14:30:45"}
+{"case": "Find.Execute, ReplaceWith : date 46379.60469328704", "result": ["Nom", true, 0, "23/12/2026 14:30:45"], "seen": [true, "nom 23/12/2026 14:30:45\r"]}
+{"case": "Replacement.Text : date 46379.60469328704", "result": "23/12/2026 14:30:45"}
+{"case": "Find.Execute, ReplaceWith : date 46379.604693298614", "result": ["Nom", true, 0, "23/12/2026 14:30:46"], "seen": [true, "nom 23/12/2026 14:30:46\r"]}
+{"case": "Replacement.Text : date 46379.604693298614", "result": "23/12/2026 14:30:46"}
+{"case": "Find.Execute, ReplaceWith : date 46379.99999305556", "result": ["Nom", true, 0, "23/12/2026 23:59:59"], "seen": [true, "nom 23/12/2026 23:59:59\r"]}
+{"case": "Replacement.Text : date 46379.99999305556", "result": "23/12/2026 23:59:59"}
+{"case": "Find.Execute, ReplaceWith : date 46379.999995370374", "result": ["Nom", true, 0, "24/12/2026"], "seen": [true, "nom 24/12/2026\r"]}
+{"case": "Replacement.Text : date 46379.999995370374", "result": "24/12/2026"}
+{"case": "Find.Execute, ReplaceWith : date 2.0", "result": ["Nom", true, 0, "01/01/1900"], "seen": [true, "nom 01/01/1900\r"]}
+{"case": "Replacement.Text : date 2.0", "result": "01/01/1900"}
+{"case": "Find.Execute, ReplaceWith : date 1.5", "result": ["Nom", true, 0, "31/12/1899 12:00:00"], "seen": [true, "nom 31/12/1899 12:00:00\r"]}
+{"case": "Replacement.Text : date 1.5", "result": "31/12/1899 12:00:00"}
+{"case": "Find.Execute, ReplaceWith : date -0.25", "result": ["Nom", true, 0, "06:00:00"], "seen": [true, "nom 06:00:00\r"]}
+{"case": "Replacement.Text : date -0.25", "result": "06:00:00"}
+{"case": "Find.Execute, ReplaceWith : date -1.0", "result": ["Nom", true, 0, "29/12/1899"], "seen": [true, "nom 29/12/1899\r"]}
+{"case": "Replacement.Text : date -1.0", "result": "29/12/1899"}
+{"case": "Find.Execute, ReplaceWith : date -1.25", "result": ["Nom", true, 0, "29/12/1899 06:00:00"], "seen": [true, "nom 29/12/1899 06:00:00\r"]}
+{"case": "Replacement.Text : date -1.25", "result": "29/12/1899 06:00:00"}
+{"case": "Find.Execute, ReplaceWith : date 18337.0", "result": ["Nom", true, 0, "15/03/1950"], "seen": [true, "nom 15/03/1950\r"]}
+{"case": "Replacement.Text : date 18337.0", "result": "15/03/1950"}
+{"case": "Find.Execute, ReplaceWith : date -40346.0", "result": ["Nom", true, 0, "13/07/1789"], "seen": [true, "nom 13/07/1789\r"]}
+{"case": "Replacement.Text : date -40346.0", "result": "13/07/1789"}
+{"case": "Find.Execute, ReplaceWith : date -657434.0", "result": ["Nom", true, 0, "01/01/100"], "seen": [true, "nom 01/01/100\r"]}
+{"case": "Replacement.Text : date -657434.0", "result": "01/01/100"}
+{"case": "Find.Execute, ReplaceWith : date -657434.5", "result": ["Nom", true, 0, "01/01/100 12:00:00"], "seen": [true, "nom 01/01/100 12:00:00\r"]}
+{"case": "Replacement.Text : date -657434.5", "result": "01/01/100 12:00:00"}
+{"case": "Find.Execute, ReplaceWith : date 2958465.0", "result": ["Nom", true, 0, "31/12/9999"], "seen": [true, "nom 31/12/9999\r"]}
+{"case": "Replacement.Text : date 2958465.0", "result": "31/12/9999"}
+{"case": "Find.Execute, ReplaceWith : date 2958465.999988426", "result": ["Nom", true, 0, "31/12/9999 23:59:59"], "seen": [true, "nom 31/12/9999 23:59:59\r"]}
+{"case": "Replacement.Text : date 2958465.999988426", "result": "31/12/9999 23:59:59"}
+{"case": "Find.Execute, ReplaceWith : date 2958465.9999988424", "result": ["Nom", true, 0, "31/12/9999 23:59:59"], "seen": [true, "nom 31/12/9999 23:59:59\r"]}
+{"case": "Replacement.Text : date 2958465.9999988424", "result": "31/12/9999 23:59:59"}
+{"case": "Find.Execute, ReplaceWith : date -657435.0", "hresult": "0x80020009", "scode": "0x80070057", "seen": [null, "nom Nom\r"]}
+{"case": "Replacement.Text : date -657435.0", "hresult": "0x80070057", "scode": null}
+{"case": "Find.Execute, ReplaceWith : date 2958466.0", "hresult": "0x80020009", "scode": "0x80070057", "seen": [null, "nom Nom\r"]}
+{"case": "Replacement.Text : date 2958466.0", "hresult": "0x80070057", "scode": null}
+{"case": "Find.Execute, ReplaceWith : date 5000000.0", "hresult": "0x80020009", "scode": "0x80070057", "seen": [null, "nom Nom\r"]}
+{"case": "Replacement.Text : date 5000000.0", "hresult": "0x80070057", "scode": null}
+{"case": "Find.Execute, ReplaceWith : date inf", "hresult": "0x80020009", "scode": "0x80070057", "seen": [null, "nom Nom\r"]}
+{"case": "Replacement.Text : date inf", "hresult": "0x80070057", "scode": null}
+{"case": "Find.Execute, ReplaceWith : date nan", "result": ["Nom", true, 0, "00:00:00"], "seen": [true, "nom 00:00:00\r"]}
+{"case": "Replacement.Text : date nan", "result": "00:00:00"}
+{"case": "Find.Execute, ReplaceWith : date par référence", "result": ["Nom", true, 0, "23/12/2026 14:30:45"], "seen": [true, "nom 23/12/2026 14:30:45\r"]}
+{"case": "Find.Execute, ReplaceWith : date, appel en anglais", "result": ["Nom", true, 0, "23/12/2026 14:30:45"], "seen": [true, "nom 23/12/2026 14:30:45\r"]}
+{"case": "Replacement.Text : date, appel en anglais", "result": "23/12/2026 14:30:45"}
 {"case": "Find.Execute, Wrap refusé", "hresult": "0x80020009", "scode": "0x80020005"}
 {"case": "Find.Execute, Wrap refusé : propriétés", "result": ["autre", false, 0, "Y"]}
 {"case": "Find.Execute, ReplaceWith refusé", "hresult": "0x80020009", "scode": "0x800A16DE"}
 {"case": "Find.Execute, ReplaceWith refusé : propriétés", "result": ["autre", false, 0, ""]}
+{"case": "Find.Execute, date impossible", "hresult": "0x80020009", "scode": "0x80070057"}
+{"case": "Find.Execute, date impossible : propriétés", "result": ["Nom", true, 0, "Y"]}
 {"case": "Replacement.Text refusé", "hresult": "0x80020009", "scode": "0x800A16DE"}
 {"case": "Replacement.Text refusé : propriétés", "result": ["Nom", true, 0, ""]}
+{"case": "Replacement.Text, date impossible", "hresult": "0x80070057", "scode": null}
+{"case": "Replacement.Text, date impossible : propriétés", "result": ["Nom", true, 0, "Y"]}
 {"case": "Find neuf", "result": {"Text": "", "MatchCase": false, "MatchWholeWord": false, "MatchWildcards": false, "MatchSoundsLike": false, "MatchAllWordForms": false, "Forward": true, "Wrap": 0, "Format": false, "Replacement.Text": ""}}
 {"case": "Find, Text réglé à 'nom'", "result": {"Text": "nom"}}
 {"case": "Find, MatchCase réglé à True", "result": {"MatchCase": true}}

@@ -49,7 +49,7 @@ public abstract class ComObject : IDispatch, IExternalConnection, ICustomQueryIn
     /// <summary>À verrouiller pour chaque appel : l'application cliente peut avoir plusieurs fils.</summary>
     protected static readonly object Turn = new object();
 
-    // Les types de valeurs que Word a reçus pendant les essais.
+    // Les types de valeurs que Word a reçus pendant les essais. Les dates ont leur propre règle : voir ComDate.
     static readonly VarEnum[] comparedTypes =
     {
         VarEnum.VT_EMPTY, VarEnum.VT_NULL, VarEnum.VT_BOOL, VarEnum.VT_I2, VarEnum.VT_I4, VarEnum.VT_I8, VarEnum.VT_R8,
@@ -203,7 +203,7 @@ public abstract class ComObject : IDispatch, IExternalConnection, ICustomQueryIn
             case PropertyInfo when asMethod:
                 throw new WordError(0x800A16E7, member.Name + " n'est pas une méthode.");
             case PropertyInfo { CanWrite: true }:
-                Write(member.Name, values.Single());
+                Write(member.Name, ComDate.Check(member, values.Single()));
                 return null;
             default:
                 throw new WordError(0x80020003, "Numéro inconnu, ou propriété en lecture seule.");
@@ -241,31 +241,34 @@ public abstract class ComObject : IDispatch, IExternalConnection, ICustomQueryIn
         }
     }
 
-    /// <summary>Lit les valeurs reçues. Une date, un montant, une liste, un objet ou une erreur est refusé.</summary>
     static object[] ReadValues(DISPPARAMS arguments)
     {
-        object[] values = arguments.cArgs == 0
-            ? new object[0] : Marshal.GetObjectsForNativeVariants(arguments.rgvarg, arguments.cArgs);
+        var values = new object[arguments.cArgs];
         for (int i = 0; i < values.Length; i++)
         {
-            VarEnum type = TypeOf(arguments.rgvarg + i * variantSize);
-            if (values[i] != Type.Missing && !comparedTypes.Contains(type))
-            {
-                throw new WordError(WordError.Refused, "Type jamais comparé à Word : " + type + ".");
-            }
+            values[i] = ReadValue(arguments.rgvarg + i * variantSize);
         }
         return values;
     }
 
-    /// <summary>
-    /// Donne le type d'une valeur telle que Windows l'a transmise, car .NET fait un nombre de l'erreur d'une cellule
-    /// Excel.
-    /// </summary>
-    static VarEnum TypeOf(IntPtr variant)
+    /// <summary>Lit une valeur reçue. Un montant, une liste, un objet ou une erreur est refusé.</summary>
+    static object ReadValue(IntPtr variant)
     {
         var type = (VarEnum)Marshal.ReadInt16(variant);
-        return type == (VarEnum.VT_BYREF | VarEnum.VT_VARIANT)
-            ? TypeOf(Marshal.ReadIntPtr(variant, ValueOffset)) : type & ~VarEnum.VT_BYREF;
+        bool isReference = type.HasFlag(VarEnum.VT_BYREF);
+        IntPtr place = isReference ? Marshal.ReadIntPtr(variant, ValueOffset) : variant + ValueOffset;
+        type &= ~VarEnum.VT_BYREF;
+        switch (type)
+        {
+            case VarEnum.VT_VARIANT when isReference:
+                return ReadValue(place);
+            case VarEnum.VT_DATE:
+                return new ComDate(BitConverter.Int64BitsToDouble(Marshal.ReadInt64(place)));
+        }
+        object value = Marshal.GetObjectForNativeVariant(variant);
+        // .NET fait un nombre de l'erreur d'une cellule Excel : seul le type la distingue.
+        return value == Type.Missing || comparedTypes.Contains(type)
+            ? value : throw new WordError(WordError.Refused, "Type jamais comparé à Word : " + type + ".");
     }
 
     /// <summary>
@@ -284,10 +287,11 @@ public abstract class ComObject : IDispatch, IExternalConnection, ICustomQueryIn
             // Windows donne d'abord les arguments nommés, puis les autres, du dernier au premier.
             ParameterInfo parameter = parameters[i < arguments.cNamedArgs
                 ? Marshal.ReadInt32(arguments.rgdispidNamedArgs, i * sizeof(int)) : values.Length - 1 - i];
-            if (values[i] != Type.Missing || (IsTyped(parameter) && !parameter.IsOptional))
+            object value = ComDate.Check(parameter, values[i]);
+            if (value != Type.Missing || (IsTyped(parameter) && !parameter.IsOptional))
             {
                 named[parameter.Name] = IsTyped(parameter)
-                    ? ConvertLikeWord(values[i], parameter.ParameterType, isTyped: true) : values[i];
+                    ? ConvertLikeWord(value, parameter.ParameterType, isTyped: true) : value;
             }
         }
         ParameterInfo missing = parameters.FirstOrDefault(one => !one.IsOptional && !named.ContainsKey(one.Name));
@@ -316,7 +320,7 @@ public abstract class ComObject : IDispatch, IExternalConnection, ICustomQueryIn
             throw new WordError(0x8002000F, "Valeur absente.");
         }
         object converted = null;
-        int code = VariantChangeType(
+        int code = value is ComDate date ? date.ToText(out converted) : VariantChangeType(
             ref converted, ref value, isTyped ? BooleansAsWords : (short)0, (short)comTypes[type]);
         return code == Ok ? converted
             : throw new WordError(unchecked((uint)code), "Valeur impossible à convertir.") { Direct = isTyped };

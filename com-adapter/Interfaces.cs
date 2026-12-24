@@ -119,7 +119,7 @@ public interface Find
         [In, Optional] ref object MatchWholeWord, [In, Optional] ref object MatchWildcards,
         [In, Optional] ref object MatchSoundsLike, [In, Optional] ref object MatchAllWordForms,
         [In, Optional] ref object Forward, [In, Optional] ref object Wrap, [In, Optional] ref object Format,
-        [In, Optional] ref object ReplaceWith, [In, Optional] ref object Replace,
+        [In, Optional, TakesDate] ref object ReplaceWith, [In, Optional] ref object Replace,
         [In, Optional] ref object MatchKashida, [In, Optional] ref object MatchDiacritics,
         [In, Optional] ref object MatchAlefHamza, [In, Optional] ref object MatchControl);
 }
@@ -127,7 +127,7 @@ public interface Find
 [Guid("A24F8440-FC5C-463A-A2A1-E8A4426DC142"), InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]
 public interface Replacement
 {
-    [DispId(15)]
+    [DispId(15), TakesDate]
     string Text { get; set; }
 
     [DispId(20)]

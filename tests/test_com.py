@@ -8,6 +8,7 @@ Le proxy est le vrai, devant un faux moteur.
 import contextlib
 import datetime
 import decimal
+import functools
 import itertools
 import json
 import os
@@ -74,6 +75,7 @@ WD_REPLACE_ALL = 2
 
 # Ce que le moteur accepte à chaque position quand il cherche {{nom}} sans respecter la casse.
 ANY_CASE = ["{", "{", "nN", "oO", "mM", "}", "}"]
+BIRTH = datetime.datetime(1950, 3, 15, tzinfo=datetime.UTC)
 
 VBSCRIPT = """
 Set word = CreateObject("PocWord.Application")
@@ -168,6 +170,36 @@ foreach ($patient in Import-Csv $patients) {
 }
 $word.Quit(0)
 """
+
+# Une date donnée à Execute dans une variable, puis à une propriété avec une heure.
+REPLACE_WITH_DATES = {
+    "vbs": """
+Set word = CreateObject("PocWord.Application")
+Set document = word.Documents.Open(WScript.Arguments(0), False, True)
+birth = DateSerial(1950, 3, 15)
+Set find = document.Content.Find
+find.Execute "{{nom}}", True, False, False, False, False, True, 0, False, birth, 2
+find.Replacement.Text = birth + TimeSerial(9, 5, 7)
+find.Execute "{{prenom}}", True, False, False, False, False, True, 0, False, , 2
+document.SaveAs2 WScript.Arguments(1), 12
+document.Close 0
+word.Quit 0
+""",
+    "ps1": """
+param($template, $output)
+$word = New-Object -ComObject PocWord.Application
+$document = $word.Documents.Open($template, $false, $true)
+$find = $document.Content.Find
+$birth = [datetime]"1950-03-15"
+[void]$find.Execute("{{nom}}", $true, $false, $false, $false, $false, $true, 0, $false, $birth, 2)
+$find.Replacement.Text = [datetime]"1950-03-15 09:05:07"
+$omitted = [Type]::Missing
+[void]$find.Execute("{{prenom}}", $true, $false, $false, $false, $false, $true, 0, $false, $omitted, 2)
+$document.SaveAs2($output, 12)
+$document.Close(0)
+$word.Quit(0)
+""",
+}
 
 # Des applications clientes qui n'appellent pas Quit. La première attend d'être arrêtée.
 WAIT_TO_BE_KILLED = """
@@ -717,6 +749,17 @@ class FindTest(FolderTest):
             execute_only(find, FindText="{{nom}}", MatchCase=1, ReplaceWith=value, Replace=WD_REPLACE_ALL)
         self.assertEqual(self.replacements(document), [(list("{{nom}}"), value) for value in ("12", "-1", "")])
 
+    def test_sends_the_text_of_the_dates_of_a_script(self):
+        def fill(system, extension):
+            output = self.folder / f"{system}-{extension}.docx"
+            run_script(system, extension, REPLACE_WITH_DATES[extension], TEMPLATE, output)
+            return read_replacements(output)
+
+        dates = [(list("{{nom}}"), "15/03/1950"), (list("{{prenom}}"), "15/03/1950 09:05:07")]
+        for program, replacements in in_each_program(fill).items():
+            with self.subTest(program):
+                self.assertEqual(replacements, dates)
+
     def test_refuses_a_wrong_property_like_word(self):
         find = self.open().Content.Find
         for target, member, value, codes in (
@@ -1172,19 +1215,25 @@ class StrangeValueTest(FolderTest):
                 call(value)
 
     def test_refuses_a_date_an_amount_a_list_and_an_object(self):
-        date = datetime.datetime(2026, 12, 23, tzinfo=datetime.UTC)
         with self.sending_nothing() as (word, document, find):
+            execute_all = functools.partial(execute_only, find, Replace=WD_REPLACE_ALL)
+            taking_dates = {
+                "ReplaceWith": lambda value: execute_all(FindText="a", ReplaceWith=value),
+                "Replacement.Text": lambda value: setattr(find.Replacement, "Text", value),
+            }
             calls = {
                 "Visible": lambda value: setattr(word, "Visible", value),
                 "Open": word.Documents.Open,
                 "Text": lambda value: setattr(find, "Text", value),
-                "Execute": lambda value: execute_only(find, FindText="a", ReplaceWith=value, Replace=WD_REPLACE_ALL),
+                "FindText": lambda value: execute_all(FindText=value, ReplaceWith="a"),
                 "SaveAs2": lambda value: document.SaveAs2(self.output, value),
                 "Close": document.Close,
                 "Quit": word.Quit,
             }
-            for value in (date, decimal.Decimal("12.5"), (1, 2), document):
-                self.assertRefuses(value, calls)
+            for value in (decimal.Decimal("12.5"), (1, 2), document):
+                self.assertRefuses(value, calls | taking_dates)
+            self.assertRefuses(BIRTH, calls)
+            self.assertEqual((find.Text, find.Replacement.Text), ("", ""))
 
     def test_refuses_the_error_of_an_excel_cell(self):
         with SERVICE.operations() as operations:
@@ -1414,6 +1463,7 @@ class JournalTest(ComTest):
         documents = self.start().Documents
         document = documents.Open(str(template), False, True)
         replace(document, "{{confidentiel}}", "confidentiel")
+        replace(document, "{{confidentiel}}", BIRTH)
         document.SaveAs2(str(folder / "confidentiel-1.docx"), WD_FORMAT_XML_DOCUMENT)
         document.ExportAsFixedFormat(str(folder / "confidentiel-2.pdf"), WD_EXPORT_FORMAT_PDF)
         absent = folder / "absent" / "confidentiel.docx"
@@ -1426,7 +1476,8 @@ class JournalTest(ComTest):
                 call()
         failed = [line["member"] for line in read_journal()[start:] if line["result"] != "ok"]
         self.assertEqual(failed, ["Open", "Execute", "SaveAs2"])
-        self.assertNotIn("confidentiel", JOURNAL.read_text(encoding="utf-8"))
+        # La date en texte, puis en nombre de jours, comme COM la note.
+        self.assertNotRegex(JOURNAL.read_text(encoding="utf-8"), "confidentiel|15/03/1950|18337")
 
     def test_notes_each_call_and_no_secret(self):
         start = len(read_journal())

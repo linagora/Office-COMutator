@@ -2,7 +2,7 @@
 
 Ce que l'application cliente demande à Word, ce que Word répond, et ce que font à sa place l'adaptateur COM et le proxy. Relevé du 22 au 24 décembre 2026 avec Word 16.0.20625 et pywin32 312.
 
-« Comme Word » veut dire que l'application cliente reçoit la même réponse, ou la même erreur. « Refusé » veut dire qu'elle reçoit l'erreur `0x80004001`, sans effet sur le document. C'est le sort de toute demande dont le résultat n'est pas garanti identique à celui de Word, à quatre exceptions près : les apostrophes et guillemets droits d'une valeur [restent droits](#selon-la-valeur), [une partie de la mise en forme](#mise-en-forme-perdue-par-les-moteurs) se perd, [deux réglages du fichier](#ouverture) peuvent différer, et le [PDF](#pdf) est jugé sur son texte, pas sur sa mise en page.
+« Comme Word » veut dire que l'application cliente reçoit la même réponse, ou la même erreur. « Refusé » veut dire qu'elle reçoit l'erreur `0x80004001`, sans effet sur le document. C'est le sort de toute demande dont le résultat n'est pas garanti identique à celui de Word, à cinq exceptions près : les apostrophes et guillemets droits d'une valeur [restent droits](#selon-la-valeur), [une partie de la mise en forme](#mise-en-forme-perdue-par-les-moteurs) se perd, [deux réglages du fichier](#ouverture) peuvent différer, le texte d'une [date](#dates) n'a été comparé qu'avec un Windows en français, et le [PDF](#pdf) est jugé sur son texte, pas sur sa mise en page.
 
 ## Appels de l'application cliente
 
@@ -173,6 +173,8 @@ Un PDF ne compte pas : le document reste modifié. Un document déjà fermé n'e
 | Propriété impossible à convertir, comme `Find.MatchCase = "abc"` ou `Visible = None` | `0x80020005` | | comme Word |
 | Nombre trop grand pour la propriété, comme `DisplayAlerts = 2**40` | `0x8002000A` | | comme Word |
 | Argument impossible à convertir, comme `Find.Execute(MatchCase="abc")` | `0x80020009` | `0x80020005` | comme Word |
+| Date hors des années 100 à 9999, dans `Replacement.Text` | `0x80070057` | | comme Word |
+| La même, dans `ReplaceWith` | `0x80020009` | `0x80070057` | comme Word |
 | Propriété hors limites, comme `DisplayAlerts = 5` | `0x80020009` | `0x800A16D3` | comme Word |
 | `Find.Wrap` autre que `0`, `1` et `2` | `0x80020009` | `0x800A1200` | comme Word |
 | Méthode lue comme une propriété | `0x80020009` | `0x800A16E6` | comme Word |
@@ -224,7 +226,9 @@ Relevé en donnant à chaque argument des valeurs vides ou d'un autre type. Word
 | | vide | erreur `0x80004005`, comme pour un nom vide (`""`) | comme Word |
 | | nombre | convertie : `12` écrit `12.pdf` | comme Word |
 | Autres arguments de `Documents.Open` et de `SaveAs2` | vide, nulle ou d'un autre type | acceptée ou non, selon l'argument | refusé |
-| Tous | date, montant, liste, objet, erreur d'une cellule Excel | parfois convertie : une date devient un texte, selon les réglages de Windows | refusé |
+| `ReplaceWith`, `Replacement.Text` | date | [convertie en texte](#dates) | comme Word |
+| Tous les autres | date | parfois convertie | refusé |
+| Tous | montant, liste, objet, erreur d'une cellule Excel | parfois convertie | refusé |
 
 Une valeur est convertie ainsi :
 
@@ -233,6 +237,23 @@ Une valeur est convertie ainsi :
 - en nombre, `1.5` vaut `2`, et `" 1 "` vaut `1`.
 
 L'adaptateur COM refuse aussi les nombres d'un type jamais comparé : octet, simple précision, entier sans signe.
+
+### Dates
+
+Une date donnée comme valeur de remplacement devient un texte : celui que donne Windows (`VarBstrFromDate`) avec les réglages régionaux du compte. Word ne tient pas compte de la langue que l'application cliente annonce. L'adaptateur COM demande ce texte à Windows, et n'envoie que lui au proxy. Avec un Windows en français :
+
+| Date | Texte dans le document |
+|---|---|
+| 23 décembre 2026, sans heure ou à minuit | `23/12/2026` |
+| 23 décembre 2026, 14 h 30 | `23/12/2026 14:30:00` |
+| 14 h 30, sans jour | `14:30:00` |
+| Avec une fraction de seconde | arrondie : 23:59:59,6 donne le lendemain, sans heure |
+| Zéro, comme une variable `Date` de VBA jamais remplie | `00:00:00` |
+| Hors des années 100 à 9999 | [erreur](#erreurs) |
+
+Une date qui n'est pas un nombre (`NaN`) est refusée. Sur ARM64, Windows et Word en font `00:00:00`. Sur x64, Windows en fait un texte sans aucun sens, `01/01/0 0-6699:0-14:0-8`, et Word n'y a pas été essayé.
+
+Limites : les réponses de Word n'ont été relevées qu'avec un Windows tout en français et ses formats d'origine. Ni une autre langue, ni un format changé dans les réglages, ni un compte réglé autrement que le système n'ont été essayés.
 
 ## Remplacement
 

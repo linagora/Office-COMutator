@@ -7,8 +7,10 @@ word_answers.jsonl garde les réponses de Word, et test_com.py leur compare cell
 
 import contextlib
 import datetime
+import functools
 import itertools
 import json
+import math
 import os
 import shutil
 import stat
@@ -25,6 +27,7 @@ import win32con
 import win32file
 from probe_objects import OPEN, cancel_windows, count_words
 from probe_word import DEFAULT_FORMAT, DOCX, ENGLISH, EXECUTE, OMITTED, OPTIONS, PDF, code, execute, replace
+from raw_dates import replace_with_date, set_date
 
 WORD = "Word.Application"
 ACCOUNT = "réglages du compte Windows"
@@ -39,6 +42,27 @@ VALUES = {
     **{repr(value): value for value in ("abc", "True", "vrai", " 1 ", "0", "12", "17", "")},
 }
 OPENING_VALUES = ("vide", "nul", "''", "'abc'", "True", "False", "-1", "0", "1", "2", "2.0", "12", "date")
+# Des dates telles que COM les note : voir raw_dates.py.
+SECOND = 1 / 86400
+DATE = 46379  # Le 23 décembre 2026.
+TIME = 0.6046875  # 14:30:45.
+MOMENT = DATE + TIME
+DATES = (
+    # Un jour avec une heure. Dans le deuxième, le 5 janvier 2026 à 09:05:07, chaque nombre commence par un zéro.
+    *(MOMENT, 46027 + 32707 * SECOND, DATE + SECOND),
+    # Un jour sans heure, des heures sans jour, puis ni l'un ni l'autre.
+    *(DATE, TIME, SECOND, 0.0),
+    # Des fractions de seconde, que Word arrondit : la dernière change de jour.
+    *(SECOND / 4, DATE + SECOND / 4, MOMENT - SECOND / 2),
+    *(MOMENT + part * SECOND for part in (0.499, 0.5, 0.501)),
+    *(DATE + 1 - part * SECOND for part in (0.6, 0.4)),
+    # Autour du 30 décembre 1899. Avant lui, le jour est négatif, mais pas l'heure.
+    *(2.0, 1.5, -0.25, -1.0, -1.25),
+    # D'autres siècles, jusqu'aux limites : les années 100 et 9999.
+    *(18337.0, -40346.0, -657434.0, -657434.5, 2958465.0, 2958466 - SECOND, 2958466 - SECOND / 10),
+    # Des dates impossibles.
+    *(-657435.0, 2958466.0, 5e6, math.inf, math.nan),
+)
 # Noms donnés dans un dossier qui existe.
 NAMES = (
     *("nom.", "nom ", "nom.docx ", " nom.docx", ".docx", ".a.docx", "nom..docx", "sous/../nom.docx", ""),
@@ -153,6 +177,11 @@ def set_and_read(target, name, value):
     return getattr(target, name)
 
 
+def set_date_and_read(replacement, days, language=0):
+    set_date(replacement, days, language)
+    return replacement.Text
+
+
 def ask_about_members(program, template):
     """Demande le numéro de chaque membre, puis ceux de ses arguments."""
     application, document = program.application, program.open(str(template), False, True)
@@ -220,10 +249,10 @@ def ask_about_find(program, template):
     def state(find):
         return [find.Text, find.MatchCase, find.Wrap, find.Replacement.Text]
 
-    def execute_with(name, value):
+    def replace_and_read(call):
         nonlocal found
         find, found = new_find(), None
-        found = execute(find, **{name: value})
+        found = call(find)
         return state(find)
 
     def read_text():
@@ -231,21 +260,39 @@ def ask_about_find(program, template):
 
     for label, value in (VALUES | {"document": document}).items():
         for name in ("FindText", "MatchCase", "Wrap", "ReplaceWith", "Replace"):
-            program.ask(f"Find.Execute, {name} : {label}", lambda: execute_with(name, value), read_text)
+            call = functools.partial(execute, **{name: value})
+            program.ask(f"Find.Execute, {name} : {label}", lambda: replace_and_read(call), read_text)
         for name in ("Text", "MatchCase", "Wrap"):
             program.ask(f"Find.{name} : {label}", lambda: set_and_read(new_find(), name, value))
         # Word n'accepte plus rien d'un Replacement dont le Find a disparu.
         find = new_find()
         program.ask(f"Replacement.Text : {label}", lambda: set_and_read(find.Replacement, "Text", value))
 
-    for name, value in {"Wrap": "abc", "ReplaceWith": TOO_LONG}.items():
+    for days in DATES:
+        call = functools.partial(replace_with_date, days=days)
+        program.ask(f"Find.Execute, ReplaceWith : date {days}", lambda: replace_and_read(call), read_text)
         find = new_find()
-        arguments = {"FindText": "autre", "MatchCase": False, "ReplaceWith": "Z"} | {name: value}
-        program.ask(f"Find.Execute, {name} refusé", lambda: execute(find, **arguments))
-        program.ask(f"Find.Execute, {name} refusé : propriétés", lambda: state(find))
+        program.ask(f"Replacement.Text : date {days}", lambda: set_date_and_read(find.Replacement, days))
+    call = functools.partial(replace_with_date, days=MOMENT, by_reference=True)
+    program.ask("Find.Execute, ReplaceWith : date par référence", lambda: replace_and_read(call), read_text)
+    # Un texte anglais commencerait par le mois. Word ne suit que les réglages du compte.
+    call = functools.partial(replace_with_date, days=MOMENT, language=ENGLISH)
+    program.ask("Find.Execute, ReplaceWith : date, appel en anglais", lambda: replace_and_read(call), read_text)
     find = new_find()
-    program.ask("Replacement.Text refusé", lambda: setattr(find.Replacement, "Text", TOO_LONG))
-    program.ask("Replacement.Text refusé : propriétés", lambda: state(find))
+    english = functools.partial(set_date_and_read, days=MOMENT, language=ENGLISH)
+    program.ask("Replacement.Text : date, appel en anglais", lambda: english(find.Replacement))
+
+    others = {"FindText": "autre", "MatchCase": False, "ReplaceWith": "Z"}
+    for case, call in {
+        "Find.Execute, Wrap refusé": lambda: execute(find, **others | {"Wrap": "abc"}),
+        "Find.Execute, ReplaceWith refusé": lambda: execute(find, **others | {"ReplaceWith": TOO_LONG}),
+        "Find.Execute, date impossible": lambda: replace_with_date(find, math.inf),
+        "Replacement.Text refusé": lambda: setattr(find.Replacement, "Text", TOO_LONG),
+        "Replacement.Text, date impossible": lambda: set_date_and_read(find.Replacement, math.inf),
+    }.items():
+        find = new_find()
+        program.ask(case, call)
+        program.ask(f"{case} : propriétés", lambda: state(find))
     program.close_all()
 
 
