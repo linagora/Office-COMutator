@@ -26,6 +26,8 @@ from word_layout import VALUES as LAYOUT_VALUES
 from word_layout import describe
 
 DOCX = 12
+# Le format par défaut de Word, qui est aussi un DOCX.
+DEFAULT_FORMAT = 16
 PDF = 17
 FIND_STOP = 0
 FIND_CONTINUE = 1

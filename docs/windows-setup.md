@@ -44,7 +44,7 @@ Le script refuse de démarrer si Word est ouvert : pywin32 se rattache à une in
 | `comportements.jsonl`, `limites.docx`, `suivi.docx` | Réponses de Word aux erreurs et aux cas particuliers |
 | `emplacements-N.docx`, `emplacements.jsonl` | Une valeur par document, à chaque emplacement possible d'un repère |
 | `ressemblances.json` | Caractères que Word trouve quand il en cherche un autre |
-| `objets.jsonl` | Ce que partagent deux demandes de `Word.Application`, façons d'ouvrir un modèle, noms relatifs |
+| `objets.jsonl` | Ce que partagent deux demandes de `Word.Application`, façons d'ouvrir et de remplir un modèle, noms relatifs |
 | `reponses.jsonl` | Réponses de Word à des valeurs, des noms et des appels inattendus, sans chemin ni message |
 
 Le script en tire quatre fichiers suivis par Git. Les tests comparent le service aux deux premiers, et l'adaptateur COM aux deux autres :
