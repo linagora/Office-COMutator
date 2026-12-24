@@ -35,7 +35,7 @@ Fermer Word dans la VM, puis depuis le Mac :
 scripts/phase1.sh
 ```
 
-Le script refuse de démarrer si Word est ouvert : pywin32 se rattache à une instance existante, et l'application cliente finirait par la fermer. Ne pas ouvrir Word non plus avant la fin, soit 4 à 13 minutes : le relevé ferme les fenêtres de question que Word affiche. Il écrit aussi un instant, sous un nom tiré au hasard, dans le dossier « Documents » du compte Windows, qui peut être celui du Mac. Résultat dans `artifacts/reference/` :
+Le script refuse de démarrer si Word est ouvert : pywin32 se rattache à une instance existante, et l'application cliente finirait par la fermer. Ne pas ouvrir Word non plus avant la fin, soit 4 à 13 minutes, ou 38 sur un Mac très chargé : le relevé ferme les fenêtres de question que Word affiche. Il écrit aussi un instant, sous un nom tiré au hasard, dans le dossier « Documents » du compte Windows, qui peut être celui du Mac. Résultat dans `artifacts/reference/` :
 
 | Fichier | Contenu |
 |---|---|
