@@ -12,7 +12,7 @@ sealed class WordError : Exception
 
     public const uint Closed = 0x80010108;
 
-    /// <summary>Une panne qui n'a pas d'équivalent chez Word.</summary>
+    /// <summary>Une panne. C'est aussi ce que Word répond quand il ne peut pas exporter un PDF.</summary>
     public const uint Failure = 0x80004005;
 
     /// <summary>Une demande refusée, faute de garantie d'un résultat identique à Word.</summary>

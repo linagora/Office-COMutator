@@ -218,7 +218,9 @@ public abstract class ComObject : IDispatch, ICustomQueryInterface
         }
     }
 
-    /// <summary>Donne leur nom aux arguments reçus. Un argument omis n'y figure pas.</summary>
+    /// <summary>
+    /// Donne leur nom aux arguments reçus, et convertit ceux qui ont un type imposé. Un argument omis n'y figure pas.
+    /// </summary>
     static Dictionary<string, object> NameArguments(MethodInfo method, object[] values, DISPPARAMS arguments)
     {
         ParameterInfo[] parameters = method.GetParameters();
@@ -230,19 +232,27 @@ public abstract class ComObject : IDispatch, ICustomQueryInterface
         for (int i = 0; i < values.Length; i++)
         {
             // Windows donne d'abord les arguments nommés, puis les autres, du dernier au premier.
-            int position = i < arguments.cNamedArgs
-                ? Marshal.ReadInt32(arguments.rgdispidNamedArgs, i * sizeof(int)) : values.Length - 1 - i;
-            if (values[i] != Type.Missing)
+            ParameterInfo parameter = parameters[i < arguments.cNamedArgs
+                ? Marshal.ReadInt32(arguments.rgdispidNamedArgs, i * sizeof(int)) : values.Length - 1 - i];
+            if (values[i] != Type.Missing || (IsTyped(parameter) && !parameter.IsOptional))
             {
-                named[parameters[position].Name] = values[i];
+                named[parameter.Name] = IsTyped(parameter)
+                    ? ConvertLikeWord(values[i], parameter.ParameterType, isTyped: true) : values[i];
             }
         }
         ParameterInfo missing = parameters.FirstOrDefault(one => !one.IsOptional && !named.ContainsKey(one.Name));
         if (missing != null)
         {
-            throw new WordError(0x8002000F, "Argument obligatoire absent : " + missing.Name + ".");
+            throw new WordError(
+                IsTyped(missing) ? 0x8002000E : 0x8002000F, "Argument obligatoire absent : " + missing.Name + ".");
         }
         return named;
+    }
+
+    /// <summary>Dit si Word impose le type d'un argument, au lieu d'en recevoir la valeur telle quelle.</summary>
+    static bool IsTyped(ParameterInfo parameter)
+    {
+        return !parameter.ParameterType.IsByRef;
     }
 
     /// <summary>

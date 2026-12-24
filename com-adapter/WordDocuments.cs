@@ -30,7 +30,7 @@ public sealed class WordDocuments : ComObject
             // Word non plus n'ouvre rien et ne rend pas d'erreur.
             return null;
         }
-        string path = Files.Resolve(name);
+        string path = Files.Resolve(name, WordError.Refused);
         WordDocument former = Find(path);
         if (former != null && !IsTrue(arguments, "Revert"))
         {
@@ -38,7 +38,7 @@ public sealed class WordDocuments : ComObject
         }
         byte[] template = Files.Read(path);
         former?.CloseWithoutSaving();
-        var document = new WordDocument(session, path, template);
+        var document = new WordDocument(this, session, path, IsTrue(arguments, "ReadOnly"), template);
         opened.RemoveAll(one => one.IsClosed);
         opened.Add(document);
         return document;
@@ -49,6 +49,13 @@ public sealed class WordDocuments : ComObject
     {
         return opened.Find(
             document => !document.IsClosed && document.FilePath.Equals(path, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Dit si un document ouvert vient de ce fichier, même sous un autre nom.</summary>
+    internal bool Hold(string path)
+    {
+        return Find(path) != null
+            || opened.Exists(document => !document.IsClosed && Files.AreSame(document.FilePath, path));
     }
 
     static bool IsTrue(Dictionary<string, object> arguments, string name)

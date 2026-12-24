@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
+using Microsoft.Win32.SafeHandles;
 
 namespace OfficeComutator;
 
@@ -26,16 +27,18 @@ static class Files
             ? (string)value : throw new WordError(0x80020005, argument + " n'est pas un texte.");
     }
 
-    /// <summary>Donne le chemin complet d'un fichier. Comme dans Word, un nom relatif part de « Documents ».</summary>
-    public static string Resolve(string name)
+    /// <summary>
+    /// Donne le chemin complet d'un fichier. Comme dans Word, un nom relatif part de « Documents », et l'extension
+    /// n'est ajoutée qu'à un nom sans aucun point.
+    /// </summary>
+    public static string Resolve(string name, uint error, string extension = "")
     {
         if (!plainName.IsMatch(name))
         {
-            throw new WordError(
-                WordError.Refused, "Nom de fichier vide, trop long, ou d'une forme jamais comparée à Word.");
+            throw new WordError(error, "Nom de fichier vide, trop long, ou d'une forme jamais comparée à Word.");
         }
-        return Path.GetFullPath(
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), name));
+        return Path.GetFullPath(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+            Path.GetFileName(name).Contains(".") ? name : name + extension));
     }
 
     /// <summary>Lit un modèle, même si un autre programme est en train de le modifier.</summary>
@@ -58,22 +61,68 @@ static class Files
     }
 
     /// <summary>Écrit un fichier en entier, ou laisse intact celui qu'il devait remplacer.</summary>
-    public static void Write(string name, byte[] content)
+    public static void Write(string path, byte[] content)
     {
-        string temporary = Path.Combine(
-            Path.GetDirectoryName(name), "~" + Path.ChangeExtension(Path.GetRandomFileName(), ".tmp"));
+        string folder = Path.GetDirectoryName(path);
+        string temporary = Path.Combine(folder, "~" + Path.ChangeExtension(Path.GetRandomFileName(), ".tmp"));
         try
         {
             File.WriteAllBytes(temporary, content);
-            if (!MoveFileEx(temporary, name, ReplaceExisting))
+            if (!MoveFileEx(temporary, path, ReplaceExisting))
             {
-                throw new IOException("Fichier impossible à remplacer.", Marshal.GetHRForLastWin32Error());
+                throw new FileInfo(path) switch
+                {
+                    { Exists: false } => Fail(path, 0x800A1424, 0x800A1771, "Fichier impossible à créer."),
+                    { IsReadOnly: true } =>
+                        Fail(path, 0x800A1423, 0x800A1771, "Le fichier à remplacer est en lecture seule."),
+                    _ => Busy(path),
+                };
             }
         }
-        catch
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw Directory.Exists(folder)
+                ? Fail(path, 0x800A1424, 0x800A1771, "Le dossier de sortie est plein, ou interdit en écriture.")
+                : new WordError(0x800A1420, "Le dossier de sortie est absent.");
+        }
+        finally
         {
             Discard(temporary);
-            throw;
+        }
+    }
+
+    /// <summary>L'erreur de Word quand le fichier à remplacer est ouvert, par lui ou par un autre programme.</summary>
+    public static WordError Busy(string path)
+    {
+        return Fail(path, 0x800A14E9, 0x800A1551, "Fichier impossible à remplacer : déjà ouvert, ou protégé.");
+    }
+
+    /// <summary>Dit si deux noms mènent au même fichier, comme un nom sur le disque et un nom sur un partage.</summary>
+    public static bool AreSame(string first, string second)
+    {
+        var identity = Identify(first);
+        return identity != null && identity == Identify(second);
+    }
+
+    /// <summary>Donne le volume et le numéro d'un fichier, ou null s'il n'est pas lisible ou pas numéroté.</summary>
+    static (uint Volume, ulong Number)? Identify(string path)
+    {
+        try
+        {
+            using FileStream file = OpenToRead(path);
+            // BY_HANDLE_FILE_INFORMATION, vu comme treize nombres.
+            var information = new uint[13];
+            if (!GetFileInformationByHandle(file.SafeFileHandle, information))
+            {
+                return null;
+            }
+            ulong number = (ulong)information[11] << 32 | information[12];
+            // Dans MS-FSCC (« 64-bit file ID »), ces deux valeurs disent que le fichier n'a pas de numéro unique.
+            return number is 0 or ulong.MaxValue ? null : (information[7], number);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return null;
         }
     }
 
@@ -91,7 +140,7 @@ static class Files
         return new WordError(isOnShare ? codeOnShare : code, message);
     }
 
-    /// <summary>Efface un fichier temporaire. S'il résiste, l'erreur utile reste celle qui l'a laissé là.</summary>
+    /// <summary>Efface ce qui reste d'un fichier temporaire. S'il résiste, l'erreur utile est celle d'avant.</summary>
     static void Discard(string temporary)
     {
         try
@@ -103,6 +152,9 @@ static class Files
         }
     }
 
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     static extern bool MoveFileEx(string source, string target, int options);
+
+    [DllImport("kernel32.dll")]
+    static extern bool GetFileInformationByHandle(SafeFileHandle file, [Out] uint[] information);
 }
