@@ -14,5 +14,6 @@ python3 -B tests/word_layout.py artifacts/reference
 cp artifacts/reference/ressemblances.json tests/word_lookalikes.json
 # Références de l'adaptateur COM : les appels de l'application cliente, et les réponses de Word.
 cp artifacts/reference/appels-com.jsonl tests/word_calls.jsonl
-cp artifacts/reference/reponses.jsonl tests/word_answers.jsonl
+# Sans les fins de ligne de Windows : Git verrait sinon un changement à chaque ligne.
+tr -d '\r' < artifacts/reference/reponses.jsonl > tests/word_answers.jsonl
 shasum -a 256 client/generate.py
