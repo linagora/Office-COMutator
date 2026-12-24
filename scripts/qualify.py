@@ -4,6 +4,7 @@ Usage : PYTHONPATH=tests python3 scripts/qualify.py DOSSIER onlyoffice|euro-offi
 Se lance avec scripts/phase4.sh, qui démarre le service. Écrit DOSSIER/releve.md, sans nom de document ni texte.
 """
 
+import contextlib
 import json
 import os
 import re
@@ -14,6 +15,7 @@ from datetime import datetime
 from pathlib import Path
 
 import check_documents
+import compare_errors
 import compare_to_word
 from client_calls import calls_at_once, open_at_first_quit, read_calls, working_seconds
 from phase1 import WORD_SERIES
@@ -62,22 +64,39 @@ class Report:
 class Service:
     """Le service que scripts/phase4.sh a démarré, et les problèmes relevés après chaque essai."""
 
-    def __init__(self):
-        self.problems = []
+    def __init__(self, output):
+        self.journal, self.problems = output / "journal.jsonl", []
 
     def measure(self, trial):
         """Donne la mémoire prise par chaque conteneur après un essai, et note ce qui reste ouvert."""
-        try:
+        figures = {}
+        with self.noting(f"{trial} : service impossible à mesurer"):
             self.problems += [f"{trial} : {problem}" for problem in find_leftovers()]
-            return read_memory()
+            figures = read_memory()
+        return figures
+
+    def stop(self):
+        with self.noting("service impossible à arrêter"):
+            compose("stop")
+
+    def restore(self):
+        """Rétablit le service, et garde le journal du proxy, qui disparaît avec son ancien conteneur."""
+        with self.noting("service impossible à rétablir"):
+            self.journal.write_text(compose("logs", "--no-log-prefix", "proxy"), encoding="utf-8")
+            # Dans un journal neuf, les sessions que l'arrêt a perdues ne passeront pas pour oubliées.
+            compose("up", "--detach", "--wait", "--force-recreate", timeout=240)
+
+    @contextlib.contextmanager
+    def noting(self, problem):
+        """Note une panne au lieu de s'interrompre : elle ne doit pas empêcher d'écrire le relevé."""
+        try:
+            yield
         except Exception as error:
-            # Un service arrêté ou trop lent ne doit pas empêcher d'écrire le relevé.
-            self.problems.append(f"{trial} : service impossible à mesurer ({type(error).__name__})")
-            return {}
+            self.problems.append(f"{problem} ({type(error).__name__})")
 
 
 def main(output, program, count, vm):
-    service = Service() if program != "word" else None
+    service = Service(output) if program != "word" else None
     report = Report(f"Qualification avec {program}")
     report.write(f"{conditions()} Les durées sont en secondes, pour trois patients.")
     if not run_in_vm(output, program, count, vm, service):
@@ -87,6 +106,7 @@ def main(output, program, count, vm):
         report_together(report, output / "ensemble", "Cinq applications à la fois", alone)
         report_together(report, output / "une-tuee", "Les mêmes, à côté d'une sixième qui est tuée", alone)
         report_killed(report, output / "une-tuee" / check_documents.KILLED.stem)
+        report_errors(report, output)
         report.failures += service.problems
     text = report.finish()
     (output / "releve.md").write_text(text, encoding="utf-8")
@@ -98,7 +118,7 @@ def main(output, program, count, vm):
 
 
 def run_in_vm(output, program, count, vm, service):
-    """Lance les essais dans la VM, et fait les mesures qu'elle demande. Dit si tous ont réussi."""
+    """Lance les essais dans la VM, et fait ce qu'elle demande au Mac. Dit si tous ont réussi."""
     command = ["scripts/run-in-vm.sh", vm, "phase4.py", str(output), program, str(count)]
     with subprocess.Popen(command, stdout=subprocess.PIPE, encoding="utf-8", errors="replace") as remote:
         for line in remote.stdout:
@@ -107,6 +127,11 @@ def run_in_vm(output, program, count, vm, service):
                     figures = {LOAD: os.getloadavg()[0]} | (service.measure(trial) if service else {})
                     text = json.dumps(figures, ensure_ascii=False)
                     (output / trial / "mesures.json").write_text(text, encoding="utf-8")
+                case ["ARRETER"]:
+                    service.stop()
+                case ["RETABLIR", trial]:
+                    service.restore()
+                    (output / trial / "retabli").touch()
                 case _:
                     print(line.rstrip(), flush=True)
     return remote.returncode == 0
@@ -138,11 +163,11 @@ def read_memory():
     return figures
 
 
-def compose(*arguments):
+def compose(*arguments, timeout=90):
     """Lance docker compose, et donne ce qu'il affiche."""
-    command = ["docker", "compose", *arguments]
+    command = ["docker", "compose", "--progress", "quiet", *arguments]
     # Une mesure en lance trois, et phase4.py ne l'attend que 300 s.
-    return subprocess.run(command, stdout=subprocess.PIPE, encoding="utf-8", check=True, timeout=90).stdout
+    return subprocess.run(command, stdout=subprocess.PIPE, encoding="utf-8", check=True, timeout=timeout).stdout
 
 
 def report_series(report, output, count, has_service):
@@ -204,6 +229,23 @@ def report_killed(report, folder):
     report.write(f"L'application tuée a laissé {len(left)} fichiers sur {len(defects)}. Conformes : {documents}.")
     if not 0 < len(left) < len(defects):
         report.failures.append(f"{trial} : la sixième application n'a pas été tuée en plein travail")
+
+
+def report_errors(report, output):
+    """Compare à celles de Word les réponses aux erreurs rejouées, et contrôle les documents produits malgré elles."""
+    files = sorted(output.glob("*/reponses.jsonl"))
+    answers = [json.loads(line) for file in files for line in file.read_text(encoding="utf-8").splitlines()]
+    report.write("## Erreurs")
+    report.write(*compare_errors.table(answers))
+    report.failures += compare_errors.find_problems(answers)
+    for folder, title in {
+        "fautes/SaveAs2": "malgré ces fautes, avec `SaveAs2` pour le PDF",
+        "fautes/ExportAsFixedFormat": "malgré ces fautes, avec `ExportAsFixedFormat` pour le PDF",
+        "relance": "d'une application relancée aussitôt après avoir été tuée",
+        "arret": "d'une application lancée après le retour du service",
+    }.items():
+        documents = report.add_documents(folder, check_documents.check(output / folder, with_pdf=True))
+        report.write(f"Fichiers conformes {title} : {documents}.")
 
 
 def conforming(defects):

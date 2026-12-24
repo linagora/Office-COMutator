@@ -132,7 +132,11 @@ Avec un moteur, la commande prépare et retire tout comme à la phase 3. Entre l
 
 1. lance l'application cliente dix fois de suite ;
 2. en lance cinq à la fois, chacune avec ses patients. La cinquième n'en a qu'un, pour quitter avant les autres ;
-3. recommence avec une sixième, qu'elle tue en plein travail.
+3. recommence avec une sixième, qu'elle tue en plein travail ;
+4. tue l'application cliente en plein travail, et la relance aussitôt ;
+5. avec `tests/replay_errors.py`, demande un modèle absent, puis produit les documents malgré des erreurs : texte introuvable dans le modèle, fichier de sortie verrouillé ;
+6. avec le même programme, enregistre sans relâche, arrête le service pendant ce temps, puis redemande `PocWord.Application` ;
+7. rétablit le service, et relance l'application cliente.
 
 Une fois l'adaptateur COM retiré, Word ouvre chaque DOCX des dix séries et en tire un PDF. Avec `word`, Word fait le travail de ces dix séries, sans que rien ne touche au registre : ses durées servent à comparer. Lancer les trois commandes sur un Mac au calme, l'une après l'autre.
 
@@ -143,7 +147,9 @@ La commande va au bout même si un essai échoue. Elle échoue ensuite si, une s
 - dans le PDF d'une série, ou dans celui que Word tire du DOCX, un mot n'est pas à la même page et à la même place que dans la référence, à 1 point près (0,35 mm) ;
 - un essai échoue pour l'une des autres raisons de la phase 3 ;
 - les applications lancées à la fois n'ont jamais quatre appels en cours au même moment, ou aucun document n'est ouvert quand la première quitte ;
-- la sixième a déjà fini quand elle doit être tuée, ou n'a encore rien produit ;
+- une application à tuer a déjà fini, ou n'a encore rien produit ;
+- l'adaptateur COM ne répond pas à ces erreurs comme Word à la même question (`tests/word_answers.jsonl`), ou le fichier verrouillé a changé ;
+- le service arrêté, un enregistrement laisse un fichier incomplet, ou la demande de `PocWord.Application` n'échoue pas en 30 à 60 secondes ;
 - un adaptateur COM tourne encore alors que toutes les applications sont arrêtées ;
 - après un essai, le service garde une session ou un document ouvert, ou ne répond plus.
 
@@ -153,11 +159,14 @@ La référence est la première série de la phase 1, dans `artifacts/reference/
 
 | Fichier | Contenu |
 |---|---|
-| `releve.md` | Nombre de fichiers conformes, plus grand écart de place d'un mot, durée de chaque application et de ses étapes, mémoire du service, charge du Mac. Ni nom de document, ni texte |
+| `releve.md` | Nombre de fichiers conformes, plus grand écart de place d'un mot, durée de chaque application et de ses étapes, mémoire du service, charge du Mac, réponses aux erreurs. Ni nom de document, ni texte |
 | `serie-N/` | Les documents, les appels COM (`appels-com.jsonl`), leur durée (`durees.jsonl`), la mémoire et la charge (`mesures.json`) |
 | `ensemble/`, `une-tuee/` | De même, avec un dossier par application : `1` à `4`, `breve` et `tuee`. Ceux de la dernière, tuée, sont incomplets ou manquent |
+| `relance/`, `arret/` | De même, pour l'application relancée aussitôt et pour celle qui travaille au retour du service |
+| `fautes/` | Les documents produits malgré les erreurs, avec un dossier par méthode qui enregistre le PDF : `SaveAs2` et `ExportAsFixedFormat` |
+| `fautes/reponses.jsonl`, `arret/reponses.jsonl` | Les réponses de l'adaptateur COM à ces erreurs, et leur durée |
 | `word/` | Ce que Word lit dans chaque DOCX des séries et de la référence (`lectures.jsonl`), et le PDF qu'il en tire |
-| `adapter.log`, `journal.jsonl` | Journaux de l'adaptateur COM et du proxy, pour tous les essais |
+| `adapter.log`, `journal.jsonl` | Journaux de l'adaptateur COM et du proxy, pour tous les essais. Après l'arrêt du service, le proxy numérote de nouveau ses sessions à partir de 1 |
 
 À côté de ces dossiers, une image par patient montre côte à côte le PDF de Word et ceux des moteurs déjà essayés.
 

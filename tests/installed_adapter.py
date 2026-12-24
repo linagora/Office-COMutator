@@ -80,6 +80,12 @@ def stop_adapters(seconds=10):
     return stopped
 
 
+def check_adapters_stopped():
+    """Interrompt un essai si un adaptateur COM ne s'est pas arrêté de lui-même."""
+    if not stop_adapters():
+        sys.exit("Un adaptateur COM tourne encore, alors qu'il devait s'arrêter.")
+
+
 def prepare_client_application(folder, calls, output, template=TEMPLATE, patients=PATIENTS):
     """Écrit dans ce dossier l'application cliente, où seul change le nom de l'objet qu'elle demande à Windows.
 

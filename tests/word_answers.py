@@ -2,7 +2,8 @@
 
 Usage : python word_answers.py NOM_DU_PROGRAMME DOSSIER_DES_MODELES
 Écrit une ligne JSON par question. Pour `Word.Application`, `seen` y ajoute ce que Word est seul à montrer.
-word_answers.jsonl garde les réponses de Word, et test_com.py leur compare celles de l'adaptateur COM.
+word_answers.jsonl garde les réponses de Word. Celles de l'adaptateur COM leur sont comparées par test_com.py, et par
+compare_errors.py quand il travaille avec un vrai moteur.
 """
 
 import contextlib

@@ -1,10 +1,11 @@
-"""Phase 4 : lance l'application cliente plusieurs fois de suite, puis plusieurs à la fois, dans la VM Windows.
+"""Phase 4 : dans la VM Windows, l'application cliente travaille dix fois, puis à côté d'autres, puis malgré des pannes.
 
 Usage : python phase4.py DOSSIER onlyoffice|euro-office|word SÉRIES
 Avec un moteur, inscrit l'adaptateur COM comme phase3.py, une seule fois pour tous les essais, puis retire tout et
 fait lire par Word les documents des séries. Avec « word », pilote Word plusieurs fois de suite : ses durées servent à
-comparer. Écrit chaque essai dans son dossier : DOSSIER/serie-N, DOSSIER/ensemble et DOSSIER/une-tuee. Se lance avec
-scripts/phase4.sh : sur le Mac, qualify.py mesure le service après chaque essai. Voir docs/windows-setup.md.
+comparer. Écrit chaque essai dans un dossier de DOSSIER, qui porte son nom. Se lance avec scripts/phase4.sh : sur le
+Mac, qualify.py mesure le service après chaque essai, l'arrête quand l'un d'eux le demande, puis le rétablit. Voir
+docs/windows-setup.md.
 """
 
 import contextlib
@@ -21,7 +22,7 @@ from phase3 import ClientApplication, com_adapter, produce, wait_without_word
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tests"))
 from check_documents import FOUR, KILLED, SHORT  # noqa: E402
-from installed_adapter import PATIENTS, ROOT, TEMPLATE, stop_adapters, wait_until  # noqa: E402
+from installed_adapter import PATIENTS, ROOT, TEMPLATE, check_adapters_stopped, wait_until  # noqa: E402
 
 
 def main(output, program, count):
@@ -30,7 +31,14 @@ def main(output, program, count):
         prepare, trials = word, dict.fromkeys(series, produce_with_word)
     else:
         prepare, trials = com_adapter, dict.fromkeys(series, produce)
-        trials |= {"ensemble": produce_together, "une-tuee": functools.partial(produce_together, killed=KILLED)}
+        trials |= {
+            "ensemble": produce_together,
+            "une-tuee": functools.partial(produce_together, killed=KILLED),
+            "relance": produce_after_a_kill,
+            "fautes": replay_errors,
+            # En dernier : il remplace le service, dont la mémoire est relevée après chaque essai.
+            "arret": produce_after_an_outage,
+        }
     failed = False
     with prepare(output) as folder:
         for name, trial in trials.items():
@@ -45,7 +53,7 @@ def main(output, program, count):
                 print(f"{name} : {failure}", file=sys.stderr, flush=True)
             # Resté ouvert, il arrête tout : l'application cliente suivante s'y rattacherait.
             wait_for_word_to_exit()
-            ask_for_measures(output / name)
+            ask_mac("MESURER", output / name / "mesures.json")
     if program != "word":
         # L'adaptateur COM est retiré : c'est bien Word qui lit. Sur un Mac très chargé, il met une minute par document.
         read_with_word = ROOT / "tests" / "read_with_word.py"
@@ -69,6 +77,12 @@ def produce_with_word(folder, output):
     trace, client = ROOT / "tests" / "trace_com.py", ROOT / "client" / "generate.py"
     arguments = output / "appels-com.jsonl", client, template, patients, folder / "documents"
     return run_and_keep_documents(folder, output, trace, *arguments)
+
+
+def replay_errors(folder, output, trial="fautes"):
+    """Rejoue avec l'adaptateur COM des erreurs relevées avec Word, et renvoie leur durée."""
+    script = ROOT / "tests" / "replay_errors.py"
+    return run_and_keep_documents(folder, output, script, trial, folder, output / "reponses.jsonl")
 
 
 def run_and_keep_documents(folder, output, *command):
@@ -107,8 +121,7 @@ def produce_together(folder, output, killed=None):
                 sys.exit("Les autres applications clientes avaient déjà fini quand la sixième a été tuée.")
         wait_without_word(lambda: all(application.has_finished() for application in applications))
         seconds = time.monotonic() - started
-    if not stop_adapters():
-        sys.exit("Un adaptateur COM reste ouvert alors que toutes les applications clientes sont arrêtées.")
+    check_adapters_stopped()
     for application in applications:
         application.check()
     return seconds
@@ -128,6 +141,26 @@ def start_together(signal, applications):
     signal.touch()
 
 
+def produce_after_a_kill(folder, output):
+    """Tue l'application cliente en plein travail, la relance aussitôt, et renvoie la durée de la seconde."""
+    with ClientApplication(folder, output) as application:
+        kill_at_work(application)
+        # Sans attendre que son adaptateur COM s'arrête.
+        seconds = produce(folder, output)
+    check_adapters_stopped()
+    return seconds
+
+
+def produce_after_an_outage(folder, output):
+    """Perd le service en plein travail. Une fois qu'il est revenu, lance une nouvelle application cliente."""
+    try:
+        seconds = replay_errors(folder, output, "arret")
+    finally:
+        # Même après un échec : la mesure qui suit a besoin du service.
+        ask_mac("RETABLIR", output / "retabli")
+    return seconds + produce(folder, output)
+
+
 def kill_at_work(application):
     """Tue une application cliente dès son premier PDF enregistré."""
     wait_without_word(lambda: any(application.documents.glob("*.pdf")) or application.has_finished())
@@ -136,11 +169,11 @@ def kill_at_work(application):
     application.kill()
 
 
-def ask_for_measures(output):
-    """Demande au Mac de relever la mémoire du service et sa propre charge, puis attend que ce soit fait."""
-    print("MESURER", output.name, flush=True)
+def ask_mac(order, answer):
+    """Demande au Mac de mesurer ou de rétablir le service, puis attend sa réponse, un fichier du dossier de l'essai."""
+    print(order, answer.parent.name, flush=True)
     # Sur un Mac très chargé, Docker met parfois plus de deux minutes à répondre.
-    if not wait_until((output / "mesures.json").exists, 300):
+    if not wait_until(answer.exists, 300):
         sys.exit("Le Mac ne répond plus.")
 
 
