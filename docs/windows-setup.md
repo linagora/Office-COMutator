@@ -42,9 +42,17 @@ Le script refuse de démarrer si Word est ouvert : pywin32 se rattache à une in
 | `comportements.jsonl`, `limites.docx`, `suivi.docx` | Réponses de Word aux erreurs et aux cas particuliers |
 | `emplacements-N.docx`, `emplacements.jsonl` | Une valeur par document, à chaque emplacement possible d'un repère |
 | `ressemblances.json` | Caractères que Word trouve quand il en cherche un autre |
-| `objets.jsonl` | Vie des objets de Word, de la demande de `Word.Application` à l'appel qui arrive après `Quit` |
+| `objets.jsonl` | Ce que partagent deux demandes de `Word.Application`, façons d'ouvrir un modèle, noms relatifs |
+| `reponses.jsonl` | Réponses de Word à des valeurs, des noms et des appels inattendus, sans chemin ni message |
 
-Le script en tire trois fichiers suivis par Git : `tests/word_layout.jsonl` et `tests/word_lookalikes.json`, auxquels les tests comparent le service, et `tests/word_calls.jsonl`, les appels de l'application cliente, référence de l'adaptateur COM. S'ils changent, la réponse de Word a changé : relire la différence avant de la verser.
+Le script en tire quatre fichiers suivis par Git. Les tests comparent le service aux deux premiers, et l'adaptateur COM aux deux autres :
+
+- `tests/word_layout.jsonl` ;
+- `tests/word_lookalikes.json` ;
+- `tests/word_calls.jsonl`, les appels de l'application cliente ;
+- `tests/word_answers.jsonl`, les réponses de Word aux questions de `tests/word_answers.py`.
+
+S'ils changent, la réponse de Word a changé : relire la différence avant de la verser.
 
 ## Retour arrière
 
