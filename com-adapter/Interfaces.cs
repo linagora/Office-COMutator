@@ -81,8 +81,35 @@ public interface Range
 [Guid("0B57A645-23A0-402E-8E2F-3217D7A7CF11"), InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]
 public interface Find
 {
+    [DispId(10)]
+    bool Forward { get; set; }
+
+    [DispId(13)]
+    bool MatchAllWordForms { get; set; }
+
+    [DispId(14)]
+    bool MatchCase { get; set; }
+
+    [DispId(15)]
+    bool MatchWildcards { get; set; }
+
+    [DispId(16)]
+    bool MatchSoundsLike { get; set; }
+
+    [DispId(17)]
+    bool MatchWholeWord { get; set; }
+
+    [DispId(22)]
+    string Text { get; set; }
+
     [DispId(25)]
     Replacement Replacement { get; }
+
+    [DispId(27)]
+    int Wrap { get; set; }
+
+    [DispId(28)]
+    bool Format { get; set; }
 
     [DispId(31)]
     void ClearFormatting();
@@ -100,6 +127,9 @@ public interface Find
 [Guid("A24F8440-FC5C-463A-A2A1-E8A4426DC142"), InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]
 public interface Replacement
 {
+    [DispId(15)]
+    string Text { get; set; }
+
     [DispId(20)]
     void ClearFormatting();
 }

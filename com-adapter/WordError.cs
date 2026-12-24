@@ -18,9 +18,16 @@ sealed class WordError : Exception
     public WordError(uint code, string message, Exception cause = null) : base(message, cause)
     {
         HResult = unchecked((int)code);
+        Direct = code == Gone || code >> 16 == 0x8002;
     }
 
     public uint Code => unchecked((uint)HResult);
+
+    /// <summary>
+    /// L'erreur est rendue telle quelle, et non dans une exception. Word le fait quand il a quitté et quand un
+    /// appel est mal formé (0x8002....).
+    /// </summary>
+    public bool Direct { get; set; }
 
     /// <summary>Fait de toute autre erreur une panne, qui garde l'erreur d'origine.</summary>
     public static WordError From(Exception exception)
@@ -29,13 +36,10 @@ sealed class WordError : Exception
             ?? new WordError(Failure, "Erreur imprévue de l'adaptateur COM : voir son journal.", exception);
     }
 
-    /// <summary>
-    /// Donne l'erreur comme Word : telle quelle s'il a quitté ou si l'appel est mal formé (0x8002....), sinon dans une
-    /// exception qui porte son code.
-    /// </summary>
+    /// <summary>Donne l'erreur telle quelle, ou remplit une exception qui porte son code.</summary>
     public int Report(IntPtr exception)
     {
-        if (Code == Gone || Code >> 16 == 0x8002)
+        if (Direct)
         {
             return HResult;
         }

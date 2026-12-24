@@ -49,7 +49,7 @@ flowchart LR
 
 ## Trajet d'un remplacement
 
-1. L'application cliente appelle `Find.Execute`. L'adaptateur COM envoie les arguments, avec le numéro d'opération suivant.
+1. L'application cliente appelle `Find.Execute`. L'adaptateur COM complète les arguments omis avec les propriétés du même `Find`, puis les envoie avec le numéro d'opération suivant.
 2. Le proxy vérifie le jeton, la session et le numéro, puis chaque argument. Une valeur jamais comparée à Word est refusée.
 3. Il traduit la demande en ordre littéral : les caractères acceptés à chaque position, et les paragraphes à écrire. Il ne reste aucun code `^` à interpréter.
 4. L'adaptateur moteur écrit l'ordre dans le dossier du document, où `docbuilder` l'attend.
