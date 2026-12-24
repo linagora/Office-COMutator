@@ -16,6 +16,7 @@ import subprocess
 import sys
 import threading
 import time
+import winreg
 from pathlib import Path
 
 import pythoncom
@@ -26,6 +27,7 @@ from probe_objects import OPEN, cancel_windows, count_words
 from probe_word import DEFAULT_FORMAT, DOCX, ENGLISH, EXECUTE, OMITTED, OPTIONS, PDF, code, execute, replace
 
 WORD = "Word.Application"
+ACCOUNT = "réglages du compte Windows"
 # Une valeur vide, comme celle d'une variable que VBScript n'a pas remplie. `pythoncom.Empty` omettrait l'argument.
 EMPTY = win32com.client.VARIANT(pythoncom.VT_EMPTY, None)
 VALUES = {
@@ -137,6 +139,13 @@ def name_each_way(files):
     names = {label: str(path) for label, path in files.items()}
     names |= {f"{label}, sur un partage": through_network(path) for label, path in files.items()}
     return names | {f"{label}, sur un lecteur réseau": through_drive(path) for label, path in files.items()}
+
+
+def read_account():
+    """Donne les réglages régionaux du compte Windows, dont dépend le texte d'une date ou d'un nombre."""
+    names = {"langue": "LocaleName", "date": "sShortDate", "heure": "sTimeFormat", "virgule": "sDecimal"}
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Control Panel\International") as key:
+        return {label: winreg.QueryValueEx(key, name)[0] for label, name in names.items()}
 
 
 def set_and_read(target, name, value):
@@ -632,6 +641,7 @@ def main(name, fixtures):
     threading.Thread(target=cancel_windows, args=(titles,), daemon=True).start()
     program = Program(name)
     try:
+        program.ask(ACCOUNT, read_account)
         ask_about_members(program, template)
         ask_wrong_calls(program, template)
         ask_about_find(program, template)

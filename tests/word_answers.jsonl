@@ -1,3 +1,4 @@
+{"case": "réglages du compte Windows", "result": {"langue": "fr-FR", "date": "dd/MM/yyyy", "heure": "HH:mm:ss", "virgule": ","}}
 {"case": "numéros de Application.Visible", "result": {"Visible": 23}}
 {"case": "numéros de Application.DisplayAlerts", "result": {"DisplayAlerts": 94}}
 {"case": "numéros de Application.Documents", "result": {"Documents": 6}}
