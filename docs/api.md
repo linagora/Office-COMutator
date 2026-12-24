@@ -168,7 +168,7 @@ Comme Word, l'adaptateur COM rend `0x80010108` et `0x800706BA` directement, comm
 
 **Connexion coupée, ou réponse qui tarde trop** : renvoyer la dernière demande avec le même numéro, le même chemin et le même contenu, octet pour octet. Elle n'est pas appliquée deux fois et reçoit la même réponse ; si la première s'exécute encore, elle l'attend. Seul un enregistrement est refait, sans effet sur le document : le fichier a le même contenu, mais pas les mêmes octets, car il porte l'heure de l'enregistrement. Renvoyé pendant que le premier s'exécute, il peut donc durer deux fois plus longtemps. Une demande plus ancienne est refusée. La fin d'une session peut être renvoyée pendant dix minutes.
 
-**Proxy injoignable** : renvoyer de même la demande pendant 30 secondes. Ensuite, l'adaptateur COM peut répondre `0x800706BA`, comme si Word s'était arrêté.
+**Proxy injoignable** : renvoyer de même la demande pendant 30 secondes. Ensuite, l'adaptateur COM répond `0x800706BA`, comme si Word s'était arrêté, et s'arrête lui aussi. Il fait de même pour la demande de `PocWord.Application`. Un réseau devenu muet ne se voit qu'après le délai d'attente d'une réponse, qui s'ajoute à ces 30 secondes.
 
 **Panne du moteur ou opération trop longue** : le document est perdu, et ses demandes suivantes reçoivent `unknown-document`. Les autres restent ouverts, et on peut en ouvrir un nouveau aussitôt.
 

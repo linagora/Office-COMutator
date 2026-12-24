@@ -2,7 +2,7 @@
 
 Faire tourner **sans Word** une application Windows qui pilote Word par COM : un adaptateur COM local transmet les appels à un proxy, qui produit les documents avec un moteur libre. L'application ne change que le nom qu'elle demande, `PocWord.Application` au lieu de `Word.Application` ([pourquoi](docs/adr/0004-nom-propre-a-l-adaptateur-com.md)).
 
-**État : phase 3 en cours.** Le proxy remplit un modèle et rend le DOCX et le PDF par son [API](docs/api.md), avec les deux moteurs. L'adaptateur COM fait de même pour l'application cliente de démonstration, erreurs de Word comprises, mais n'est essayé qu'avec un faux moteur. Bilan, constats et licences : [docs/findings.md](docs/findings.md). Architecture : [docs/architecture.md](docs/architecture.md).
+**État : phase 3 en cours.** Le proxy remplit un modèle et rend le DOCX et le PDF par son [API](docs/api.md), avec les deux moteurs. L'adaptateur COM fait de même pour l'application cliente de démonstration, erreurs de Word et coupures comprises, mais n'est essayé qu'avec un faux moteur. Bilan, constats et licences : [docs/findings.md](docs/findings.md). Architecture : [docs/architecture.md](docs/architecture.md).
 
 ## Principes
 

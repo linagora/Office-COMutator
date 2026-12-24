@@ -35,7 +35,7 @@ flowchart LR
 | `com-adapter/WordDocument.cs`, `WordRange.cs` | Objets `Document`, `Range`, `Find` et `Replacement` |
 | `com-adapter/Files.cs` | Noms, lecture et écriture des fichiers |
 | `com-adapter/Session.cs` | Opérations demandées au proxy |
-| `com-adapter/Transport.cs`, `Json.cs` | Envoi des demandes |
+| `com-adapter/Transport.cs`, `Json.cs` | Envoi des demandes, et renvoi après une coupure |
 | `com-adapter/Program.cs`, `Settings.cs`, `Journal.cs` | Démarrage et arrêt, réglages, journal |
 | `proxy/proxy.py` | API, sessions, règles de Word, journal |
 | `engine-adapter/engine_adapter.py` | Ordres du proxy, démarrage et arrêt des moteurs |

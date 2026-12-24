@@ -40,9 +40,10 @@ def call_engine(method, path, deadline, content=b""):
         case "check-printing":
             return b"[]"
     order = json.loads(content)
-    documents[document].append([action, order])
     if action == "save":
-        return json.dumps(documents[document]).encode() + EVERY_BYTE
+        # Enregistrer deux fois donne deux fois le même document, comme avec un vrai moteur.
+        return json.dumps([*documents[document], [action, order]]).encode() + EVERY_BYTE
+    documents[document].append([action, order])
     text = "".join(order["find"])
     if text == "{{panne}}":
         raise proxy.Refusal("engine-failure")
