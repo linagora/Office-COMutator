@@ -122,7 +122,7 @@ Avec lui, l'application cliente de démonstration, changée d'une seule ligne, f
 
 | | Windows Server 2025, x64 | Windows 11 25H2, ARM64 |
 |---|---|---|
-| Tests | 25/25 | 25/25 |
+| Tests | 56/56 | 56/56 |
 | Création de l'objet `Application` | 0,1 s | 0,3 à 0,5 s |
 | Lecture d'une propriété, journal compris | 0,4 ms | 0,4 à 0,9 ms |
 | Documents d'un patient, avec le faux moteur | 0,03 à 0,04 s | 0,05 à 0,15 s |
@@ -132,6 +132,7 @@ Avec lui, l'application cliente de démonstration, changée d'une seule ligne, f
 
 - **Son inscription n'ajoute que ses deux clés de registre et leurs sous-clés, et son retrait n'en laisse aucune.** Relevé de tout le registre du compte et des logiciels, soit près de 600 000 clés : les autres changements sont ceux que Windows y fait sans cesse.
 - VBScript et PowerShell, en 64 et en 32 bits, produisent les mêmes fichiers que l'application cliente, écrite avec pywin32. Les deux machines ont .NET Framework 4.8.1.
+- **Il répond comme Word ou refuse, sauf dans quelques cas que dit la [matrice](compatibility-matrix.md).** Word et lui ont reçu les mêmes 874 questions : valeurs vides ou d'un autre type, noms de fichiers, partages réseau, formats, fermetures. 556 réponses sont identiques, et 302 demandes sont refusées. Les 16 autres sont surtout des codes d'erreur, et des fenêtres que Word ouvre. Les réponses de Word sont dans `tests/word_answers.jsonl`, et un test les compare à celles de l'adaptateur COM à chaque PR.
 - **Compilé pour toutes les architectures (« AnyCPU »), il ne répond pas** : l'application cliente attendait encore au bout de 25 s, quand l'essai s'est arrêté. Ce programme s'annonce en 32 bits, s'exécute en 64, et Windows ne reconnaît pas celui qu'il a lancé. Compilé pour x86, il marche sur les deux machines ; compilé pour ARM64, il ne démarre pas sur x64.
 - Les SDK de .NET 8, 9, 10 et 11 le compilent. Le programme fait moins de 50 Ko.
 - Sans la description des types, pywin32 ne sait pas appeler `Quit`, ni celui de Word ni celui de l'adaptateur COM.
@@ -255,7 +256,7 @@ L'ajout de ces polices ne change pas les 8 646 autres caractères essayés, dans
 | Hôte | macOS 27.2.1 arm64, Parallels 27.1.0 Pro |
 | Docker | Desktop 4.102.0, Engine 29.10.1, Compose 5.8.1 |
 | VM | Windows 11 26H2 ARM64 (26300.9974) |
-| Word | 16.0.20625.20142, x64, `Word.Application` enregistré par Office |
+| Word | 16.0.20625.20142, x64, `Word.Application` enregistré par Office. Mis à jour en 16.0.20625.20254 le 24 décembre 2026, avec les mêmes réponses |
 | Python et pywin32 | 3.13.17 x64 et 312, installés après un snapshot |
 | .NET Framework | 4.8 (4.8.10008), compilateur `csc.exe` compris, déjà présent dans Windows |
 
