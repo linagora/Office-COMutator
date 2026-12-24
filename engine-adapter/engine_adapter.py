@@ -25,6 +25,7 @@ from socketserver import ThreadingMixIn, UnixStreamServer
 from checks import TooLarge, Unsupported, is_sound_docx, is_sound_pdf
 from fields import NOT_IN_DATES, body_dates, expand_simple_fields
 from fonts import check_characters, read_index
+from parts import with_parts
 from printing import check_template
 
 
@@ -78,7 +79,7 @@ class Document:
 
     def open(self, template):
         script = self.folder / "script"
-        self.template.write_bytes(expand_simple_fields(template))
+        self.template.write_bytes(with_parts(template, expand_simple_fields(template)))
         parameters = ", ".join(map(json.dumps, (str(self.folder), body_dates(template), NOT_IN_DATES)))
         script.write_text(f'builder.OpenFile("{self.template}", "");\n{LOOP}({parameters});\n', encoding="utf-8")
         # Si le document est fermé avant ce lancement, son dossier n'existe plus, et le lancement échoue.
