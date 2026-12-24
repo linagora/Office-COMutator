@@ -50,6 +50,7 @@ public sealed class WordApplication : ComObject
 
     public void Quit(Dictionary<string, object> arguments)
     {
+        WordDocument.CompleteSaveChanges(arguments, Documents.IsModified);
         session.Quit(arguments);
         Program.Ended.Set();
     }
