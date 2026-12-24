@@ -267,22 +267,57 @@
     return ofList || ofMark || ofStyle();
   };
 
-  /* Caractères de tout le document, puces, en-têtes et notes compris, par police des lettres latines. */
-  const charactersByFont = () => {
-    const found = {};
-    const add = (font, text) => {
-      if (text) {
-        found[font] = [...new Set((found[font] || "") + text)].join("");
+  /* Grandes, puis petites majuscules : true, false, ou undefined si rien n'est dit ou si seule une partie en a. */
+  const capitals = (one) => [one.GetTextPr().GetCaps(), one.GetTextPr().GetSmallCaps()];
+
+  /* Dit si un morceau de texte est en majuscules, style compris. Seule une plage le sait, et chaque plage créée
+     ralentit les suivantes : `cache` garde donc leurs réponses. Hors d'un tableau, le style suffit à distinguer deux
+     morceaux. Dans un tableau, chaque case peut différer : on ne lit ses morceaux un à un que s'il a des majuscules. */
+  const isInCapitals = (run, paragraph, cache) => {
+    const readRange = (one, key) => {
+      if (!cache.has(key)) {
+        cache.set(key, capitals(one.GetRange()));
       }
+      return cache.get(key);
     };
+    const table = run.GetParentTable();
+    if (table && readRange(table, table.GetInternalId()).every((one) => one === false)) {
+      return false;
+    }
+    const styles = [paragraph, run].map((one) => one.GetStyle() && one.GetStyle().GetName());
+    return readRange(run, table ? run : JSON.stringify([styles, capitals(run)])).includes(true);
+  };
+
+  /* De même pour une puce, dans le doute si une partie du paragraphe est en majuscules. */
+  const isNumberInCapitals = (paragraph, level) => capitals(level).includes(true)
+    || capitals(paragraph.GetRange()).some((one) => one !== false);
+
+  /* Caractères de tout le document, puces, en-têtes et notes compris, par police des lettres latines.
+     Renvoie plutôt la raison de ne pas l'imprimer si les majuscules en changeraient un symbole. */
+  const charactersByFont = (symbolFonts) => {
+    const found = {};
+    const cache = new Map();
     for (const paragraph of doc.GetAllParagraphs()) {
-      for (const run of textRuns(paragraph)) {
-        add(run.GetFontNames()[0], run.GetText());
-      }
+      const pieces = textRuns(paragraph).map((run) => ({
+        font: run.GetFontNames()[0],
+        text: run.GetText(),
+        inCapitals: () => isInCapitals(run, paragraph, cache),
+      }));
       const level = paragraph.GetNumbering();
       if (level) {
         const [numbered, bare] = [true, false].map((Numbering) => paragraph.GetText({Numbering}));
-        add(numberFont(paragraph, level), numbered.slice(0, numbered.length - bare.length));
+        pieces.push({
+          font: numberFont(paragraph, level),
+          text: numbered.slice(0, numbered.length - bare.length),
+          inCapitals: () => isNumberInCapitals(paragraph, level),
+        });
+      }
+      for (const {font, text, inCapitals} of pieces.filter((piece) => piece.text)) {
+        found[font] = [...new Set((found[font] || "") + text)].join("");
+        /* Un symbole a souvent le code d'une lettre, comme « ü » pour ✓ en Wingdings. */
+        if (symbolFonts.includes(font.toLowerCase()) && text !== text.toUpperCase() && inCapitals()) {
+          return "PDF d'un symbole en majuscules, que le moteur remplace par un autre";
+        }
       }
     }
     return found;

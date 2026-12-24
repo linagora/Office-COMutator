@@ -46,6 +46,8 @@ from unsupported_docx import (
     with_part,
     with_properties,
     with_settings,
+    with_style,
+    with_table,
     with_xml_data,
 )
 from word_layout import LAYOUT, VALUES, describe
@@ -1019,6 +1021,31 @@ class ApiTest(ServiceTest):
                 document = self.session().open(with_body(TEMPLATE, f"<w:p>{run}</w:p>"))
                 with self.assertRefused("not-compared", f"PDF d'un texte en {font} qui contient {code}, que le moteur"):
                     document.export()
+
+    def test_refuses_the_pdf_of_a_symbol_in_capitals(self):
+        """Les moteurs mettent aussi son code en majuscules : ✓, qui a celui de « ü », devient le symbole de « Ü »."""
+        tick, in_capitals = symbol("Wingdings", "F0FC"), "<w:rPr><w:caps/></w:rPr>"
+        printed = with_body(TEMPLATE, f"<w:p>{tick}</w:p>")
+        title = f'<w:p><w:pPr><w:pStyle w:val="Titre"/></w:pPr>{tick}</w:p>'
+        for place, template in {
+            "texte": with_body(TEMPLATE, f"<w:p>{symbol('Wingdings', 'F0FC', '<w:caps/>')}</w:p>"),
+            "pied de page": with_footer(TEMPLATE, f"<w:p>{text_in('Wingdings', 'q', '<w:smallCaps/>')}</w:p>"),
+            "style": with_style(with_body(printed, title), "paragraph", "Titre", in_capitals),
+            "style de tableau": with_table(printed, tick),
+            "puce": with_bullet(TEMPLATE, "Wingdings", "v", "<w:caps/>"),
+            "marque de paragraphe": with_bullet(TEMPLATE, "Wingdings", "v", mark=in_capitals),
+        }.items():
+            document = self.session().open(template)
+            with self.subTest(place), self.assertRefused("not-compared", "PDF d'un symbole en majuscules"):
+                document.export()
+
+    def test_prints_thousands_of_symbols_in_time(self):
+        """Lire les majuscules de chaque symbole à part prendrait plus d'une minute."""
+        tick = f"<w:p>{symbol('Wingdings', 'F0FC')}</w:p>"
+        document = self.session().open(with_body(TEMPLATE, tick * 3000))
+        started = time.monotonic()
+        document.export()
+        self.assertLess(time.monotonic() - started, 10)
 
     def test_prints_the_symbols_that_the_engine_draws_without_their_font(self):
         drawn = [*(symbol("Symbol", f"F0{code}") for code in ("B7", "A8")), symbol("Wingdings", "00FC")]

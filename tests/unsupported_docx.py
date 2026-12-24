@@ -61,16 +61,16 @@ def simple_field(code, attributes="", result=RUN):
     return f'<w:fldSimple w:instr="{code}"{attributes}>{result}</w:fldSimple>'
 
 
-def in_font(name):
-    return f'<w:rPr><w:rFonts w:ascii="{name}" w:hAnsi="{name}"/></w:rPr>'
+def in_font(name, capitals=""):
+    return f'<w:rPr><w:rFonts w:ascii="{name}" w:hAnsi="{name}"/>{capitals}</w:rPr>'
 
 
-def text_in(font, text="Bonjour"):
-    return f"<w:r>{in_font(font)}<w:t>{text}</w:t></w:r>"
+def text_in(font, text="Bonjour", capitals=""):
+    return f"<w:r>{in_font(font, capitals)}<w:t>{text}</w:t></w:r>"
 
 
-def symbol(font, code):
-    return f'<w:r><w:sym w:font="{font}" w:char="{code}"/></w:r>'
+def symbol(font, code, capitals=""):
+    return f'<w:r><w:rPr>{capitals}</w:rPr><w:sym w:font="{font}" w:char="{code}"/></w:r>'
 
 
 # Motif du refus, et contenu à ajouter au corps.
@@ -268,6 +268,14 @@ def with_style(template, kind, name, content):
     return damaged(template, "word/styles.xml", lambda part: part.replace(end, style + end))
 
 
+def with_table(template, *rows):
+    """Ajoute un tableau d'une colonne, dont le style met la première ligne en majuscules."""
+    title = '<w:tblStylePr w:type="firstRow"><w:rPr><w:caps/></w:rPr></w:tblStylePr>'
+    table = OPEN_TABLE.replace("<w:tblPr/>", '<w:tblPr><w:tblStyle w:val="T"/><w:tblLook w:firstRow="1"/></w:tblPr>')
+    cells = "".join(f"<w:tr>{CELL.replace(RUN, content)}</w:tr>" for content in rows)
+    return with_body(with_style(template, "table", "T", title), f"{table}{cells}</w:tbl>")
+
+
 def with_list(template, level, content, style="", mark=""):
     """Ajoute à un DOCX sans liste un paragraphe précédé d'une puce ou d'un numéro."""
     definition = f'<w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0">{level}</w:lvl></w:abstractNum>'
@@ -277,8 +285,9 @@ def with_list(template, level, content, style="", mark=""):
     return with_body(template, f"<w:p><w:pPr>{style}{in_list}{mark}</w:pPr>{content}</w:p>")
 
 
-def with_bullet(template, font, bullet):
-    return with_list(template, f'<w:numFmt w:val="bullet"/><w:lvlText w:val="{bullet}"/>{in_font(font)}', RUN)
+def with_bullet(template, font, bullet, capitals="", mark=""):
+    level = f'<w:numFmt w:val="bullet"/><w:lvlText w:val="{bullet}"/>{in_font(font, capitals)}'
+    return with_list(template, level, RUN, mark=mark)
 
 
 def with_number(template, *fonts):
