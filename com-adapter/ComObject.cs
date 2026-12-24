@@ -42,8 +42,19 @@ public abstract class ComObject : IDispatch, ICustomQueryInterface
     const int Ok = 0;
     const int BadIndex = unchecked((int)0x8002000B);
     const short BooleansAsWords = 2;
+    // Un VARIANT : son type, puis sa valeur, qui occupe jusqu'à deux pointeurs.
+    const int ValueOffset = 8;
+    static readonly int variantSize = ValueOffset + 2 * IntPtr.Size;
 
     static readonly object turn = new object();
+
+    // Les types de valeurs que Word a reçus pendant les essais.
+    static readonly VarEnum[] comparedTypes =
+    {
+        VarEnum.VT_EMPTY, VarEnum.VT_NULL, VarEnum.VT_BOOL, VarEnum.VT_I2, VarEnum.VT_I4, VarEnum.VT_I8, VarEnum.VT_R8,
+        VarEnum.VT_BSTR,
+    };
+
     static readonly Dictionary<Type, VarEnum> comTypes = new Dictionary<Type, VarEnum>
     {
         [typeof(bool)] = VarEnum.VT_BOOL,
@@ -165,8 +176,7 @@ public abstract class ComObject : IDispatch, ICustomQueryInterface
             throw new WordError(WordError.Gone, "L'application a été quittée.");
         }
         CheckAlive();
-        object[] values = arguments.cArgs == 0
-            ? new object[0] : Marshal.GetObjectsForNativeVariants(arguments.rgvarg, arguments.cArgs);
+        object[] values = ReadValues(arguments);
         bool asMethod = kind.HasFlag(INVOKEKIND.INVOKE_FUNC), asRead = kind.HasFlag(INVOKEKIND.INVOKE_PROPERTYGET);
         switch (member)
         {
@@ -216,6 +226,33 @@ public abstract class ComObject : IDispatch, ICustomQueryInterface
             ExceptionDispatchInfo.Capture(exception.InnerException).Throw();
             throw;
         }
+    }
+
+    /// <summary>Lit les valeurs reçues. Une date, un montant, une liste, un objet ou une erreur est refusé.</summary>
+    static object[] ReadValues(DISPPARAMS arguments)
+    {
+        object[] values = arguments.cArgs == 0
+            ? new object[0] : Marshal.GetObjectsForNativeVariants(arguments.rgvarg, arguments.cArgs);
+        for (int i = 0; i < values.Length; i++)
+        {
+            VarEnum type = TypeOf(arguments.rgvarg + i * variantSize);
+            if (values[i] != Type.Missing && !comparedTypes.Contains(type))
+            {
+                throw new WordError(WordError.Refused, "Type jamais comparé à Word : " + type + ".");
+            }
+        }
+        return values;
+    }
+
+    /// <summary>
+    /// Donne le type d'une valeur telle que Windows l'a transmise, car .NET fait un nombre de l'erreur d'une cellule
+    /// Excel.
+    /// </summary>
+    static VarEnum TypeOf(IntPtr variant)
+    {
+        var type = (VarEnum)Marshal.ReadInt16(variant);
+        return type == (VarEnum.VT_BYREF | VarEnum.VT_VARIANT)
+            ? TypeOf(Marshal.ReadIntPtr(variant, ValueOffset)) : type & ~VarEnum.VT_BYREF;
     }
 
     /// <summary>

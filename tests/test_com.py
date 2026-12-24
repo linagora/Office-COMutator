@@ -7,6 +7,8 @@ Le proxy est le vrai, devant un faux moteur.
 
 import contextlib
 import csv
+import datetime
+import decimal
 import json
 import os
 import secrets
@@ -93,6 +95,18 @@ Call $document "SaveAs2" ([ordered]@{ FileFormat = 12; FileName = "$output.docx"
 Call $document "ExportAsFixedFormat" ([ordered]@{ ExportFormat = 17; OutputFileName = "$output.pdf" })
 Call $document "Close" @{ SaveChanges = 0 }
 Call $word "Quit" @{ SaveChanges = 0 }
+"""
+# Il sait aussi donner la valeur d'une cellule Excel qui affiche #N/A. pywin32 en ferait un argument omis.
+EXECUTE_WITH_AN_ERROR = """
+param($template)
+$word = New-Object -ComObject PocWord.Application
+$document = $word.Documents.Open($template, $false, $true)
+$cell = [System.Runtime.InteropServices.ErrorWrapper]::new(-2146826246)
+$values, $names = @(2, $cell, "{{nom}}"), @("Replace", "ReplaceWith", "FindText")
+$find = $document.Content.Find
+try { [System.__ComObject].InvokeMember("Execute", "InvokeMethod", $null, $find, $values, $null, $null, $names) }
+catch { $cause = $_.Exception.GetBaseException(); "{0:X} {1}" -f $cause.HResult, $cause.Message }
+$word.Quit(0)
 """
 
 # Les mêmes appels que client/generate.py, dans ces deux langages.
@@ -964,6 +978,65 @@ class LeaveTest(FolderTest):
                 getattr(part, member)
         with self.assertFails(0x80020009, 0x800A16C1):
             execute_only(find, FindText="{{nom}}", ReplaceWith="Dupont", Replace=WD_REPLACE_ALL)
+
+
+class StrangeValueTest(FolderTest):
+    """Des valeurs jamais comparées à Word, que l'adaptateur COM refuse sans rien envoyer au proxy."""
+
+    def setUp(self):
+        super().setUp()
+        self.output = str(self.folder / "a.docx")
+
+    @contextlib.contextmanager
+    def sending_nothing(self):
+        """Ouvre un document, et vérifie que le proxy ne reçoit rien d'autre avant Quit."""
+        with SERVICE.operations() as operations:
+            word = self.start()
+            document = word.Documents.Open(str(TEMPLATE), False, True)
+            yield word, document, document.Content.Find
+            word.Quit(0)
+        self.assertEqual([one["operation"] for one in operations], ["create", "open", "quit"])
+        self.assertEqual(list(self.folder.iterdir()), [])
+
+    def assertRefuses(self, value, calls):
+        for name, call in calls.items():
+            with self.subTest(name, value=value), self.assertFails(0x80020009, 0x80004001):
+                call(value)
+
+    def test_refuses_a_date_an_amount_a_list_and_an_object(self):
+        date = datetime.datetime(2026, 12, 23, tzinfo=datetime.UTC)
+        with self.sending_nothing() as (word, document, find):
+            calls = {
+                "Visible": lambda value: setattr(word, "Visible", value),
+                "Open": word.Documents.Open,
+                "Text": lambda value: setattr(find, "Text", value),
+                "Execute": lambda value: execute_only(find, FindText="a", ReplaceWith=value, Replace=WD_REPLACE_ALL),
+                "SaveAs2": lambda value: document.SaveAs2(self.output, value),
+                "Close": document.Close,
+                "Quit": word.Quit,
+            }
+            for value in (date, decimal.Decimal("12.5"), (1, 2), document):
+                self.assertRefuses(value, calls)
+
+    def test_refuses_the_error_of_an_excel_cell(self):
+        with SERVICE.operations() as operations:
+            answer = run_script("System32", "ps1", EXECUTE_WITH_AN_ERROR, TEMPLATE)
+        self.assertEqual([one["operation"] for one in operations], ["create", "open", "quit"])
+        self.assertEqual(len(answer), 1)
+        self.assertRegex(answer[0], r"^80004001 .* VT_ERROR\.$")
+
+    def test_refuses_an_empty_value_as_an_argument(self):
+        """Le proxy la prendrait pour un argument omis. Word, non : un Replace vide ne remplace rien."""
+        with self.sending_nothing() as (word, document, find):
+            calls = {
+                "Replace": lambda value: execute_only(find, FindText="{{nom}}", ReplaceWith="Dupont", Replace=value),
+                "FileFormat": lambda value: document.SaveAs2(self.output, value),
+                "Password": lambda value: document.SaveAs2(self.output, WD_FORMAT_XML_DOCUMENT, False, value),
+                "Close": document.Close,
+                "Quit": word.Quit,
+            }
+            for value in (EMPTY, None):
+                self.assertRefuses(value, calls)
 
 
 class DocumentTest(FolderTest):

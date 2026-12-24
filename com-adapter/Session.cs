@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -47,7 +48,7 @@ sealed class Session
     /// <summary>Remplace dans le corps d'un document, et dit si le texte cherché a été trouvé.</summary>
     public bool Replace(string document, Dictionary<string, object> arguments)
     {
-        byte[] answer = Perform("documents/" + document + "/replace", WriteJson(arguments));
+        byte[] answer = Perform("documents/" + document + "/replace", WriteArguments(arguments));
         return (bool)ReadJson<Dictionary<string, object>>(answer)["found"];
     }
 
@@ -55,17 +56,25 @@ sealed class Session
     public byte[] Save(string document, string method, Dictionary<string, object> arguments)
     {
         arguments["method"] = method;
-        return Perform("documents/" + document + "/save", WriteJson(arguments));
+        return Perform("documents/" + document + "/save", WriteArguments(arguments));
     }
 
     public void Close(string document, Dictionary<string, object> arguments)
     {
-        Perform("documents/" + document + "/close", WriteJson(arguments));
+        Perform("documents/" + document + "/close", WriteArguments(arguments));
     }
 
     public void Quit(Dictionary<string, object> arguments)
     {
-        Perform("quit", WriteJson(arguments));
+        Perform("quit", WriteArguments(arguments));
+    }
+
+    /// <summary>Refuse une valeur vide : le proxy la prendrait pour un argument omis, et Word non.</summary>
+    static byte[] WriteArguments(Dictionary<string, object> arguments)
+    {
+        string empty = arguments.Keys.FirstOrDefault(name => arguments[name] is null or DBNull);
+        return empty == null
+            ? WriteJson(arguments) : throw new WordError(WordError.Refused, empty + " a une valeur vide : l'omettre.");
     }
 
     static T ReadJson<T>(byte[] answer)
