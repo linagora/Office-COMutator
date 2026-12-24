@@ -5,20 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# L'adresse du Mac dans le réseau de Parallels : le service ne s'ouvre pas au réseau local.
-address="$(prlsrvctl net info Shared | awk '/IPv4 address/ { print $3; exit }')"
-source scripts/start-service.sh phase3 "${1:?Usage : scripts/phase3.sh onlyoffice|euro-office [NOM_DE_LA_VM]}" \
-  "${address:?Réseau partagé de Parallels introuvable}"
-
-output="artifacts/phase3/$COMUTATOR_ENGINE"
-mkdir -p "$output"
-rm -f "$output"/*
-# Par un fichier : dans une commande, tous les programmes du poste verraient le jeton.
-(
-  umask 077
-  printf 'COMUTATOR_URL=http://%s\nCOMUTATOR_TOKEN=%s\n' "$(docker compose port proxy 8080)" "$COMUTATOR_TOKEN" \
-    > "$output/adapter.env"
-)
+source scripts/start-service-for-vm.sh phase3 "${1:?Usage : scripts/phase3.sh onlyoffice|euro-office [NOM_DE_LA_VM]}"
 code=0
 scripts/run-in-vm.sh "${2:-Windows 11}" phase3.py "$output" || code=$?
 rm "$output/adapter.env"

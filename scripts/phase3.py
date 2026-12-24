@@ -6,6 +6,7 @@ retire tout. Lit les réglages dans DOSSIER/adapter.env. Écrit dans DOSSIER les
 l'application cliente et le journal de l'adaptateur COM. Voir docs/windows-setup.md.
 """
 
+import contextlib
 import shutil
 import subprocess
 import sys
@@ -32,6 +33,13 @@ from installed_adapter import (  # noqa: E402
 
 
 def main(output):
+    with com_adapter(output) as folder:
+        produce(folder, output)
+
+
+@contextlib.contextmanager
+def com_adapter(output):
+    """Inscrit l'adaptateur COM le temps d'un essai, donne un dossier temporaire, puis retire tout."""
     refuse_if_installed()
     if word_is_running():
         sys.exit("Fermer Word avant de lancer ce script.")
@@ -42,7 +50,7 @@ def main(output):
         adapter = shutil.copytree(COMPILED_ADAPTER, folder / "com-adapter")
         try:
             install(adapter, output)
-            produce(folder, output)
+            yield folder
         finally:
             problems = remove(adapter, output)
             # Affichés ici : après un échec de l'essai, la suite n'est pas exécutée.
