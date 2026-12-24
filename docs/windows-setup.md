@@ -1,6 +1,6 @@
 # Préparer la VM Windows
 
-Pour produire la référence avec Word (phase 1). Office et le registre COM ne sont pas modifiés.
+Pour produire la référence avec Word (phase 1), puis les mêmes documents avec l'adaptateur COM (phase 3). Office n'est pas modifié. Seule la phase 3 ajoute des clés de registre, et elle les retire à la fin.
 
 Il faut une VM Parallels avec Windows 11 et Word pour Windows, et le dossier personnel du Mac partagé avec la VM (`\\Mac\Home`). Le nom de la VM est ici `Windows 11`.
 
@@ -54,9 +54,81 @@ Le script en tire quatre fichiers suivis par Git. Les tests comparent le service
 
 S'ils changent, la réponse de Word a changé : relire la différence avant de la verser.
 
+## 4. Produire les documents avec l'adaptateur COM
+
+Prendre un autre snapshot depuis le Mac, car cette étape touche au registre :
+
+```bash
+prlctl snapshot "Windows 11" --name "Avant PocWord"
+```
+
+Mettre l'adaptateur COM compilé dans `artifacts/com-adapter/`. Pour ne pas installer le SDK de .NET dans la VM, prendre celui que GitHub a compilé et essayé pour le même commit :
+
+```bash
+run="$(gh run list --workflow tests.yml --commit "$(git rev-parse HEAD)" --status success --limit 1 --json databaseId --jq '.[].databaseId')"
+rm -rf artifacts/com-adapter
+gh run download "${run:?Aucun essai réussi pour ce commit}" --name com-adapter --dir artifacts/com-adapter
+```
+
+Ne pas lancer la dernière commande sans numéro : `gh` prendrait alors le dernier programme publié, quelle que soit sa branche.
+
+Fermer Word dans la VM, puis :
+
+```bash
+scripts/phase3.sh onlyoffice
+scripts/phase3.sh euro-office
+```
+
+Chaque commande démarre un service neuf sur le Mac, qui n'écoute que dans le réseau de Parallels, et l'arrête à la fin. Dans la VM, elle :
+
+1. ajoute deux clés de registre et leurs sous-clés, pour le compte Windows courant seulement :
+
+   ```text
+   HKEY_CURRENT_USER\Software\Classes\PocWord.Application
+   HKEY_CURRENT_USER\Software\Classes\CLSID\{1762140F-8029-4FD8-AB7F-DADEFFE8C068}
+   ```
+
+2. écrit l'adresse et le jeton du service dans `%LOCALAPPDATA%\Office-COMutator\adapter.env` ;
+3. lance l'application cliente de la phase 1, dont une seule ligne change : le nom de l'objet demandé ;
+4. retire tout, même après un échec.
+
+Elle échoue si :
+
+- Word démarre ;
+- l'application cliente ne fait pas les mêmes appels qu'à la phase 1 ;
+- un document n'est pas conforme à la référence ;
+- l'inscription ou le retrait change une autre clé, parmi celles où COM cherche les objets de ce compte (`HKEY_CURRENT_USER\Software\Classes`).
+
+Windows change parfois d'autres clés de lui-même pendant l'essai. Elle les affiche alors, sans échouer.
+
+Résultat dans `artifacts/phase3/`, un dossier par moteur :
+
+| Fichier | Contenu |
+|---|---|
+| `*.docx`, `*.pdf` | Les documents des trois patients |
+| `appels-com.jsonl` | Appels de l'application cliente, sans chemin ni valeur |
+| `adapter.log`, `journal.jsonl` | [Journaux](../README.md#lire-le-journal) de l'adaptateur COM et du proxy |
+
+Enfin, vérifier que Word répond comme avant. La première commande doit passer, et la seconde ne rien afficher :
+
+```bash
+scripts/phase1.sh
+git diff --stat tests/
+```
+
 ## Retour arrière
 
 - **Complet** : `prlctl snapshot-list "Windows 11"` donne l'identifiant, puis `prlctl snapshot-switch "Windows 11" --id <identifiant>`. Attention, tout ce qui a changé dans la VM depuis le snapshot est perdu.
+- **Limité à l'adaptateur COM** : `scripts/phase3.sh` le retire lui-même. Après une interruption nette, il refuse de repartir et dit ce qui reste. Le retirer alors dans la VM :
+
+  ```bat
+  reg delete "HKCU\Software\Classes\PocWord.Application" /f
+  reg delete "HKCU\Software\Classes\CLSID\{1762140F-8029-4FD8-AB7F-DADEFFE8C068}" /f
+  del "%LOCALAPPDATA%\Office-COMutator\adapter.*"
+  ```
+
+  Il peut aussi rester un dossier temporaire dans `%TEMP%`, sans effet.
+
 - **Limité à ce projet** : `winget uninstall --id Python.Python.3.13`, puis supprimer `%LOCALAPPDATA%\Office-COMutator`.
 
-Aucune des deux procédures n'a encore été exécutée.
+Ni le retour à un snapshot, ni la désinstallation de Python n'ont encore été essayés.
