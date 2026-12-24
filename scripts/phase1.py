@@ -15,6 +15,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 REFERENCE = REPO / "artifacts" / "reference"
+# La série à laquelle se comparent les documents d'un moteur.
+WORD_SERIES = REFERENCE / "serie-1"
 # Les questions à Word ont pris plus de dix minutes sur un Mac très chargé.
 TIMEOUT_SECONDS = 1800
 
@@ -32,9 +34,9 @@ def wait_for_word_to_exit():
         time.sleep(0.5)
 
 
-def run(name, *command, stdout=None):
+def run(name, *command, stdout=None, timeout=TIMEOUT_SECONDS):
     started = time.monotonic()
-    subprocess.run([sys.executable, "-B", *map(str, command)], check=True, timeout=TIMEOUT_SECONDS, stdout=stdout)
+    subprocess.run([sys.executable, "-B", *map(str, command)], check=True, timeout=timeout, stdout=stdout)
     print(f"{name} : {time.monotonic() - started:.1f} s", flush=True)
     wait_for_word_to_exit()
 

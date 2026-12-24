@@ -1,9 +1,10 @@
 """Phase 4 : lance plusieurs fois de suite l'application cliente, dans la VM Windows.
 
 Usage : python phase4.py DOSSIER onlyoffice|euro-office|word SÉRIES
-Avec un moteur, inscrit l'adaptateur COM comme phase3.py, une seule fois pour toutes les séries, puis retire tout. Avec
-« word », pilote Word, dont les durées servent à comparer. Écrit chaque série dans DOSSIER/serie-N. Se lance avec
-scripts/phase4.sh : sur le Mac, qualify.py mesure le service après chaque série. Voir docs/windows-setup.md.
+Avec un moteur, inscrit l'adaptateur COM comme phase3.py, une seule fois pour toutes les séries, puis retire tout et
+fait lire les documents par Word. Avec « word », pilote Word, dont les durées servent à comparer. Écrit chaque série
+dans DOSSIER/serie-N. Se lance avec scripts/phase4.sh : sur le Mac, qualify.py mesure le service après chaque série.
+Voir docs/windows-setup.md.
 """
 
 import contextlib
@@ -14,7 +15,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from phase1 import TIMEOUT_SECONDS, wait_for_word_to_exit, word_is_running
+from phase1 import TIMEOUT_SECONDS, WORD_SERIES, run, wait_for_word_to_exit, word_is_running
 from phase3 import com_adapter, produce
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tests"))
@@ -39,6 +40,10 @@ def main(output, program, count):
             # Resté ouvert, il arrête tout : l'application cliente suivante s'y rattacherait.
             wait_for_word_to_exit()
             ask_for_measures(output / name)
+    if program != "word":
+        # L'adaptateur COM est retiré : c'est bien Word qui lit. Sur un Mac très chargé, il met une minute par document.
+        read_with_word = ROOT / "tests" / "read_with_word.py"
+        run("lecture par Word", read_with_word, output, WORD_SERIES, timeout=2 * TIMEOUT_SECONDS)
     if failed:
         sys.exit(1)
 

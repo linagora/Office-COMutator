@@ -128,23 +128,28 @@ scripts/phase4.sh euro-office
 scripts/phase4.sh word
 ```
 
-Avec un moteur, la commande prépare et retire tout comme à la phase 3, mais lance l'application cliente dix fois de suite avec le même service. Avec `word`, Word fait le même travail, sans que rien ne touche au registre : ses durées servent à comparer. Lancer les trois sur un Mac au calme, l'une après l'autre.
+Avec un moteur, la commande prépare et retire tout comme à la phase 3, mais lance l'application cliente dix fois de suite avec le même service. Une fois l'adaptateur COM retiré, Word ouvre chaque DOCX et en tire un PDF. Avec `word`, Word fait le travail de l'application cliente, sans que rien ne touche au registre : ses durées servent à comparer. Lancer les trois sur un Mac au calme, l'une après l'autre.
 
 La commande va au bout même si une série échoue. Elle échoue ensuite si, une seule fois :
 
-- un document n'est pas conforme à la référence ;
+- le texte d'un document n'est pas celui du modèle rempli, ou une partie manque dans un DOCX ;
+- Word n'ouvre pas un DOCX, ou n'y lit pas le même texte et le même nombre de pages que dans la référence ;
+- dans le PDF du moteur, ou dans celui que Word tire du DOCX, un mot n'est pas à la même page et à la même place que dans la référence, à 1 point près (0,35 mm) ;
 - une série échoue pour l'une des autres raisons de la phase 3 ;
 - après une série, le service garde une session ou un document ouvert, ou ne répond plus.
 
 Seul un Word resté ouvert l'arrête aussitôt : l'application cliente suivante s'y rattacherait.
 
-Résultat dans `artifacts/phase4/`, un dossier par moteur et un pour Word :
+La référence est la première série de la phase 1, dans `artifacts/reference/serie-1/`. Résultat dans `artifacts/phase4/`, un dossier par moteur et un pour Word :
 
 | Fichier | Contenu |
 |---|---|
-| `releve.md` | Nombre de fichiers conformes, durée de chaque série et de ses étapes, mémoire du service, charge du Mac. Ni nom de document, ni texte |
+| `releve.md` | Nombre de fichiers conformes, plus grand écart de place d'un mot, durée de chaque série et de ses étapes, mémoire du service, charge du Mac. Ni nom de document, ni texte |
 | `serie-N/` | Les documents, les appels COM (`appels-com.jsonl`), leur durée (`durees.jsonl`), la mémoire et la charge (`mesures.json`) |
+| `word/` | Ce que Word lit dans chaque DOCX, ceux du moteur et ceux de la référence (`lectures.jsonl`), et le PDF qu'il en tire |
 | `adapter.log`, `journal.jsonl` | Journaux de l'adaptateur COM et du proxy, pour toutes les séries |
+
+À côté de ces dossiers, une image par patient montre côte à côte le PDF de Word et ceux des moteurs déjà essayés.
 
 Les durées sont prises dans l'application cliente, autour de chaque appel COM. Elles comprennent donc tout ce qu'elle attend, avec Word comme avec un moteur.
 

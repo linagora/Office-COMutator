@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
 # Phase 4 : dans la VM Parallels, l'application cliente, changée d'une ligne, produit dix séries de documents de suite
-# avec le même service. Tous sont contrôlés, et chaque série est mesurée (macOS). Avec « word », Word donne les durées à
-# comparer.
+# avec le même service. Tous sont comparés à la référence, et chaque série est mesurée (macOS). Avec « word », Word
+# donne les durées à comparer.
 # Usage : scripts/phase4.sh onlyoffice|euro-office|word [NOM_DE_LA_VM]. Préparer d'abord la VM : docs/windows-setup.md
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 program="${1:?Usage : scripts/phase4.sh onlyoffice|euro-office|word [NOM_DE_LA_VM]}"
+if [ ! -d artifacts/reference/serie-1 ]; then
+  echo "Produire d'abord la référence avec Word : scripts/phase1.sh" >&2
+  exit 1
+fi
 if [ "$program" = word ]; then
   output=artifacts/phase4/word
   rm -rf "$output"

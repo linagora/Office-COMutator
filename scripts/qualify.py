@@ -14,7 +14,9 @@ from datetime import datetime
 from pathlib import Path
 
 import check_documents
+import compare_to_word
 from client_calls import read_calls
+from phase1 import WORD_SERIES
 
 # Pour chaque étape, le nom de l'appel qui la fait. `Dispatch` est celui de pywin32 pour créer l'objet `Application`.
 STEPS = {
@@ -77,13 +79,15 @@ def main(output, program, count, vm):
     report = Report(f"Qualification avec {program}")
     report.write(f"{conditions()} Les durées sont en secondes, pour trois patients.")
     if not run_in_vm(output, program, count, vm, service):
-        report.failures.append("une série au moins a échoué dans la VM")
+        report.failures.append("une série au moins, ou la lecture par Word, a échoué dans la VM")
     report_series(report, output, count, has_service=bool(service))
     if service:
         report.failures += service.problems
     text = report.finish()
     (output / "releve.md").write_text(text, encoding="utf-8")
     print(text)
+    if service:
+        compare_to_word.draw_side_by_side(output.parent, WORD_SERIES)
     if report.failures:
         sys.exit(1)
 
@@ -138,15 +142,23 @@ def compose(*arguments):
 
 def report_series(report, output, count, has_service):
     """Contrôle les documents des séries faites l'une après l'autre, et donne leurs mesures."""
+    compared = compare_to_word.compare(output, WORD_SERIES, with_docx=has_service)
     rows = {}
     for number in range(1, count + 1):
         folder = output / f"serie-{number}"
         defects = check_documents.check(folder, with_pdf=True)
+        for name in defects:
+            defects[name] += compared.get(f"{folder.name}/{name}", ([], None))[0]
         rows[number] = report.add_documents(folder.name, defects), read_durations(folder) | read_measures(folder)
     report.write(f"## {count} séries de suite")
     columns = ["Total", *STEPS, *([ENGINE, PROXY] if has_service else []), LOAD]
     medians = " | ".join(show(median(column, rows)) for column in columns)
     report.write(*table("Série", columns, rows), f"| Médiane | | {medians} |")
+    for suffix, pdfs in {".pdf": "PDF produits", ".docx": "PDF que Word tire des DOCX"}.items():
+        gaps = [gap for name, (_, gap) in compared.items() if name.endswith(suffix) and gap is not None]
+        if gaps:
+            gap = show(max(gaps))
+            report.write(f"Dans {len(gaps)} {pdfs}, un mot est au plus à {gap} pt de sa place dans la référence.")
 
 
 def conforming(defects):
