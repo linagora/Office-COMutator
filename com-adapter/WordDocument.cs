@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
@@ -10,11 +11,14 @@ public sealed class WordDocument : ComObject
     readonly Session session;
     readonly string identifier;
 
-    internal WordDocument(Session session, byte[] template) : base(typeof(_Document))
+    internal WordDocument(Session session, string path, byte[] template) : base(typeof(_Document))
     {
         this.session = session;
+        FilePath = path;
         identifier = session.Open(template);
     }
+
+    internal string FilePath { get; }
 
     internal bool IsClosed { get; private set; }
 
@@ -33,13 +37,22 @@ public sealed class WordDocument : ComObject
 
     public void Close(Dictionary<string, object> arguments)
     {
-        session.Close(identifier, arguments);
+        Ask<object>(() =>
+        {
+            session.Close(identifier, arguments);
+            return null;
+        });
         IsClosed = true;
+    }
+
+    internal void CloseWithoutSaving()
+    {
+        Close(new Dictionary<string, object> { ["SaveChanges"] = 0 });
     }
 
     internal bool Replace(Dictionary<string, object> arguments)
     {
-        return session.Replace(identifier, arguments);
+        return Ask(() => session.Replace(identifier, arguments));
     }
 
     protected override void CheckAlive()
@@ -55,6 +68,23 @@ public sealed class WordDocument : ComObject
     {
         var name = (string)arguments[nameArgument];
         arguments.Remove(nameArgument);
-        Files.Write(name, session.Save(identifier, method, arguments));
+        Files.Write(name, Ask(() => session.Save(identifier, method, arguments)));
+    }
+
+    /// <summary>
+    /// Fait une demande au proxy. S'il a perdu le document, celui-ci est fermé ici aussi : le même fichier peut alors
+    /// être ouvert de nouveau.
+    /// </summary>
+    T Ask<T>(Func<T> request)
+    {
+        try
+        {
+            return request();
+        }
+        catch (WordError failure) when (failure.LosesDocument)
+        {
+            IsClosed = true;
+            throw;
+        }
     }
 }

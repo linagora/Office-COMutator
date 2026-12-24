@@ -1,5 +1,6 @@
+using System;
 using System.Collections.Generic;
-using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 
 namespace OfficeComutator;
@@ -8,14 +9,66 @@ namespace OfficeComutator;
 public sealed class WordDocuments : ComObject
 {
     readonly Session session;
+    readonly List<WordDocument> opened = new List<WordDocument>();
 
     internal WordDocuments(Session session) : base(typeof(Documents))
     {
         this.session = session;
     }
 
+    /// <summary>Ouvre un document. Rend celui qui est déjà ouvert si c'est le même fichier.</summary>
     public WordDocument Open(Dictionary<string, object> arguments)
     {
-        return new WordDocument(session, File.ReadAllBytes((string)arguments["FileName"]));
+        string name = Files.TakeName(arguments, "FileName");
+        string unknown = arguments.Keys.FirstOrDefault(argument => !WasCompared(argument, arguments[argument]));
+        if (unknown != null)
+        {
+            throw new WordError(WordError.Refused, unknown + " a une valeur jamais comparée à Word.");
+        }
+        if (name == "")
+        {
+            // Word non plus n'ouvre rien et ne rend pas d'erreur.
+            return null;
+        }
+        string path = Files.Resolve(name);
+        WordDocument former = Find(path);
+        if (former != null && !IsTrue(arguments, "Revert"))
+        {
+            return former;
+        }
+        byte[] template = Files.Read(path);
+        former?.CloseWithoutSaving();
+        var document = new WordDocument(session, path, template);
+        opened.RemoveAll(one => one.IsClosed);
+        opened.Add(document);
+        return document;
+    }
+
+    /// <summary>Renvoie le document ouvert depuis ce fichier, ou enregistré dedans. Null s'il n'y en a pas.</summary>
+    internal WordDocument Find(string path)
+    {
+        return opened.Find(
+            document => !document.IsClosed && document.FilePath.Equals(path, StringComparison.OrdinalIgnoreCase));
+    }
+
+    static bool IsTrue(Dictionary<string, object> arguments, string name)
+    {
+        return arguments.TryGetValue(name, out object value) && Convert.ToBoolean(value);
+    }
+
+    /// <summary>Dit si probe_objects.py a relevé dans Word l'effet de cette valeur sur le document.</summary>
+    static bool WasCompared(string argument, object value)
+    {
+        object[] compared = argument switch
+        {
+            "ReadOnly" or "AddToRecentFiles" or "Visible" or "NoEncodingDialog" =>
+                new object[] { true, false, -1, 0, 1 },
+            "Revert" => new object[] { true, false, 0, 1 },
+            "ConfirmConversions" or "OpenAndRepair" => new object[] { false, 0 },
+            "Format" or "Encoding" or "DocumentDirection" => new object[] { 0 },
+            _ => new object[] { "" },
+        };
+        // VBScript donne ses nombres sur seize bits.
+        return compared.Contains(value is short number ? (int)number : value);
     }
 }

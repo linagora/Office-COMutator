@@ -129,6 +129,9 @@ sealed class Session
             return new WordError(WordError.Failure, "Ce n'est pas le proxy qui répond à l'adresse COMUTATOR_URL.");
         }
         Dictionary<string, string> error = ReadJson<Dictionary<string, Dictionary<string, string>>>(answer)["error"];
-        return new WordError(Convert.ToUInt32(error["code"], 16), error["message"]);
+        return new WordError(Convert.ToUInt32(error["code"], 16), error["message"])
+        {
+            LosesDocument = error["id"] is "unknown-document" or "engine-failure" or "operation-timeout",
+        };
     }
 }

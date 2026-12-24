@@ -20,12 +20,18 @@ documents = {}
 
 
 def call_engine(method, path, deadline, content=b""):
-    """Remplace l'appel au moteur : note chaque ordre sans l'exécuter. Seul le repère {{absent}} n'est pas trouvé."""
+    """Remplace l'appel au moteur : note chaque ordre sans l'exécuter.
+
+    Tous les repères sont trouvés, sauf {{absent}}. Le repère {{panne}} arrête le moteur, et {{erreur}} provoque dans
+    le proxy une erreur imprévue.
+    """
     if method != "POST":
         return b""
     _, document, action = path.split("/")
     match action:
         case "open":
+            if not content.startswith(b"PK"):
+                raise proxy.Refusal("corrupted-template")
             documents[document] = [["open", hashlib.sha256(content).hexdigest()]]
             return b""
         case "close":
@@ -37,7 +43,12 @@ def call_engine(method, path, deadline, content=b""):
     documents[document].append([action, order])
     if action == "save":
         return json.dumps(documents[document]).encode() + EVERY_BYTE
-    return b"0" if "".join(order["find"]) == "{{absent}}" else b"1"
+    text = "".join(order["find"])
+    if text == "{{panne}}":
+        raise proxy.Refusal("engine-failure")
+    if text == "{{erreur}}":
+        raise RuntimeError
+    return b"0" if text == "{{absent}}" else b"1"
 
 
 if __name__ == "__main__":

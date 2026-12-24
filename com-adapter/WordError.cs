@@ -15,6 +15,9 @@ sealed class WordError : Exception
     /// <summary>Une panne qui n'a pas d'équivalent chez Word.</summary>
     public const uint Failure = 0x80004005;
 
+    /// <summary>Une demande refusée, faute de garantie d'un résultat identique à Word.</summary>
+    public const uint Refused = 0x80004001;
+
     const int ExceptionOccurred = unchecked((int)0x80020009);
 
     public WordError(uint code, string message, Exception cause = null) : base(message, cause)
@@ -30,6 +33,9 @@ sealed class WordError : Exception
     /// est fermé et quand un appel est mal formé (0x8002....).
     /// </summary>
     public bool Direct { get; set; }
+
+    /// <summary>Le proxy a fermé le document, ou ne le connaît plus.</summary>
+    public bool LosesDocument { get; set; }
 
     /// <summary>Fait de toute autre erreur une panne, qui garde l'erreur d'origine.</summary>
     public static WordError From(Exception exception)

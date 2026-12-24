@@ -237,6 +237,11 @@ public abstract class ComObject : IDispatch, ICustomQueryInterface
                 named[parameters[position].Name] = values[i];
             }
         }
+        ParameterInfo missing = parameters.FirstOrDefault(one => !one.IsOptional && !named.ContainsKey(one.Name));
+        if (missing != null)
+        {
+            throw new WordError(0x8002000F, "Argument obligatoire absent : " + missing.Name + ".");
+        }
         return named;
     }
 
