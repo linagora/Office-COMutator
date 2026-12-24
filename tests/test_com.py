@@ -629,6 +629,22 @@ class FindTest(FolderTest):
                 self.assertEqual(find.Replacement.Text, "")
 
 
+class LeaveTest(FolderTest):
+    """Fermer un document, et quitter."""
+
+    def test_the_parts_of_a_closed_document_are_dead(self):
+        document = self.open()
+        area = document.Content
+        find = area.Find
+        replacement = find.Replacement
+        document.Close(0)
+        for part, member in ((area, "Find"), (find, "Text"), (find, "Replacement"), (replacement, "Text")):
+            with self.subTest(member), self.assertFails(0x80020009, 0x800A16C1):
+                getattr(part, member)
+        with self.assertFails(0x80020009, 0x800A16C1):
+            execute_only(find, FindText="{{nom}}", ReplaceWith="Dupont", Replace=WD_REPLACE_ALL)
+
+
 class DocumentTest(FolderTest):
     maxDiff = None
 

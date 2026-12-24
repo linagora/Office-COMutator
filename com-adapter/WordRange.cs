@@ -1,12 +1,32 @@
+using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
 namespace OfficeComutator;
 
-[ClassInterface(ClassInterfaceType.None)]
-public sealed class WordRange : ComObject
+/// <summary>Un objet rendu par un document, inutilisable une fois celui-ci fermé.</summary>
+public abstract class DocumentPart : ComObject
 {
-    internal WordRange(WordDocument document) : base(typeof(Range))
+    readonly WordDocument document;
+
+    internal DocumentPart(Type description, WordDocument document) : base(description)
+    {
+        this.document = document;
+    }
+
+    protected override void CheckAlive()
+    {
+        if (document.IsClosed)
+        {
+            throw new WordError(0x800A16C1, "Le document est fermé.");
+        }
+    }
+}
+
+[ClassInterface(ClassInterfaceType.None)]
+public sealed class WordRange : DocumentPart
+{
+    internal WordRange(WordDocument document) : base(typeof(Range), document)
     {
         Find = new WordFind(document);
     }
@@ -15,7 +35,7 @@ public sealed class WordRange : ComObject
 }
 
 [ClassInterface(ClassInterfaceType.None)]
-public sealed class WordFind : ComObject
+public sealed class WordFind : DocumentPart
 {
     // Les arguments d'Execute qui sont aussi des propriétés, dans l'ordre où Word les lit.
     static readonly string[] settings =
@@ -27,9 +47,10 @@ public sealed class WordFind : ComObject
     readonly WordDocument document;
     int wrap;
 
-    internal WordFind(WordDocument document) : base(typeof(Find))
+    internal WordFind(WordDocument document) : base(typeof(Find), document)
     {
         this.document = document;
+        Replacement = new WordReplacement(document);
     }
 
     public string Text { get; set; } = "";
@@ -55,7 +76,7 @@ public sealed class WordFind : ComObject
 
     public bool Format { get; set; }
 
-    public WordReplacement Replacement { get; } = new WordReplacement();
+    public WordReplacement Replacement { get; }
 
     public void ClearFormatting(Dictionary<string, object> arguments)
     {
@@ -80,11 +101,11 @@ public sealed class WordFind : ComObject
 }
 
 [ClassInterface(ClassInterfaceType.None)]
-public sealed class WordReplacement : ComObject
+public sealed class WordReplacement : DocumentPart
 {
     string text = "";
 
-    internal WordReplacement() : base(typeof(Replacement))
+    internal WordReplacement(WordDocument document) : base(typeof(Replacement), document)
     {
     }
 
