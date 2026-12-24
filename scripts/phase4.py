@@ -65,16 +65,21 @@ def word(output):
 
 def produce_with_word(folder, output):
     """Fait la même chose que `produce`, avec Word et l'application cliente d'origine."""
-    documents = folder / "documents"
     template, patients = shutil.copy(TEMPLATE, folder), shutil.copy(PATIENTS, folder)
     trace, client = ROOT / "tests" / "trace_com.py", ROOT / "client" / "generate.py"
-    command = [sys.executable, "-B", "-X", "utf8", trace, output / "appels-com.jsonl"]
+    arguments = output / "appels-com.jsonl", client, template, patients, folder / "documents"
+    return run_and_keep_documents(folder, output, trace, *arguments)
+
+
+def run_and_keep_documents(folder, output, *command):
+    """Exécute un script Python et renvoie sa durée. Garde ce qu'il a mis dans documents/, même après un échec."""
     started = time.monotonic()
     try:
-        subprocess.run([*command, client, template, patients, documents], check=True, timeout=TIMEOUT_SECONDS)
+        command = [sys.executable, "-B", "-X", "utf8", *command]
+        subprocess.run(command, check=True, timeout=TIMEOUT_SECONDS)
         return time.monotonic() - started
     finally:
-        if documents.exists():
+        if (documents := folder / "documents").exists():
             shutil.copytree(documents, output, dirs_exist_ok=True)
 
 
