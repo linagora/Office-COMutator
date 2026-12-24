@@ -15,7 +15,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 REFERENCE = REPO / "artifacts" / "reference"
-TIMEOUT_SECONDS = 600
+# Les questions à Word ont pris plus de dix minutes sur un Mac très chargé.
+TIMEOUT_SECONDS = 1800
 
 
 def word_is_running():
