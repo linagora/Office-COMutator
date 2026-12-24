@@ -986,17 +986,18 @@ class ApiTest(ServiceTest):
                 self.assertIn(text.encode(), core)
 
     def test_refuses_the_pdf_of_a_symbol_that_the_engine_cannot_draw(self):
-        """Sans les polices de symboles de Windows, le moteur imprime une lettre ou rien. Carlito, livrée avec lui, n'a
-        aucun symbole. Le DOCX reste possible."""
+        """Les polices de Wine n'ont pas tous les symboles de Word. Elles en dessinent quelques-uns autrement, dont ′ et
+        les morceaux de grandes parenthèses. Carlito, livrée avec le moteur, n'en a aucun. Le DOCX reste possible."""
         session = self.session()
         in_link = symbol("Wingdings 3", "F0E0")
         for font, template in (
-            ("Wingdings", with_body(TEMPLATE, f"<w:p>{symbol('Wingdings', 'F0FE')}</w:p>")),
+            ("Wingdings", with_body(TEMPLATE, f"<w:p>{symbol('Wingdings', 'F047')}</w:p>")),
             ("Wingdings", with_body(TEMPLATE, f"<w:p>{symbol('Wingdings', 'F085')}</w:p>")),
             ("Wingdings", with_body(TEMPLATE, f"<w:p>{text_in('Wingdings', 'J')}</w:p>")),
-            ("wingdings", with_footer(TEMPLATE, f"<w:p>{symbol('wingdings', 'F0FC')}</w:p>")),
+            ("wingdings", with_footer(TEMPLATE, f"<w:p>{symbol('wingdings', 'F028')}</w:p>")),
             ("Wingdings 2", with_body(TEMPLATE, control(f"<w:p>{symbol('Wingdings 2', 'F052')}</w:p>"))),
-            ("Symbol", with_body(TEMPLATE, f"<w:p>{symbol('Symbol', 'F061')}</w:p>")),
+            ("Symbol", with_body(TEMPLATE, f"<w:p>{symbol('Symbol', 'F0A2')}</w:p>")),
+            ("SYMBOL", with_body(TEMPLATE, f"<w:p>{text_in('SYMBOL', '\uf0e6')}</w:p>")),
             ("Webdings", with_bullet(TEMPLATE, "Webdings", "\uf061")),
             ("Inconnue", with_body(TEMPLATE, f"<w:p>{text_in('Inconnue', '\uf041')}</w:p>")),
             ("Calibri", with_body(TEMPLATE, f"<w:p>{text_in('Calibri', '\ue000')}</w:p>")),
@@ -1047,12 +1048,32 @@ class ApiTest(ServiceTest):
         document.export()
         self.assertLess(time.monotonic() - started, 10)
 
-    def test_prints_the_symbols_that_the_engine_draws_without_their_font(self):
-        drawn = [*(symbol("Symbol", f"F0{code}") for code in ("B7", "A8")), symbol("Wingdings", "00FC")]
+    def test_prints_ticked_boxes_arrows_and_bullets(self):
+        """Word écrit un symbole de plusieurs façons. Le journal ne dit pas ces polices manquantes."""
+        ticked = (
+            symbol("Wingdings", "F0FE")
+            + symbol("WINGDINGS", "00FC")
+            + text_in("Wingdings", "o ü")
+            + text_in("Wingdings", "\uf0fc", "<w:caps/>")
+        )
+        arrows = symbol("Symbol", "F0AE") + text_in("symbol", "\uf0de") + symbol("Webdings", "F034")
+        for fonts, template in (
+            ({"Wingdings"}, with_body(TEMPLATE, f"<w:p>{ticked}</w:p>")),
+            ({"Symbol", "Webdings"}, with_body(TEMPLATE, f"<w:p>{arrows}</w:p>")),
+            ({"Wingdings"}, with_table(TEMPLATE, "<w:r><w:t>Titre</w:t></w:r>", ticked)),
+            ({"Symbol"}, with_bullet(TEMPLATE, "Symbol", "\uf0b7")),
+            ({"Wingdings"}, with_bullet(TEMPLATE, "Wingdings", "v")),
+        ):
+            with self.subTest(fonts):
+                document = self.session().open(template)
+                skipped = len(read_log("proxy"))
+                self.assertLessEqual(fonts, font_names(document.export()))
+                (saved,) = read_log("proxy", skipped, 1)
+                self.assertEqual(saved["missing_fonts"], [])
+
+    def test_prints_the_symbols_that_a_text_font_lacks(self):
         for template in (
-            with_body(TEMPLATE, f"<w:p>{''.join(drawn)}{text_in('Wingdings', 'ü ü')}</w:p>"),
             with_body(TEMPLATE, f"<w:p>{text_in('Calibri', '\U0001f600 ☒ ✓')}</w:p>"),
-            with_bullet(TEMPLATE, "Wingdings", "\uf0d8"),
             with_bullet(TEMPLATE, "Courier New", "o"),
         ):
             self.assertEqual(count_pages(self.session().open(template).export()), 1)
@@ -1080,7 +1101,7 @@ class ApiTest(ServiceTest):
 
     def test_logs_the_missing_fonts_that_make_a_pdf_refused(self):
         """L'administrateur sait ainsi lesquelles ajouter."""
-        content = text_in("Aptos") + symbol("Wingdings", "F0FE") + symbol("Webdings", "F061")
+        content = text_in("Aptos") + symbol("Wingdings", "F04A") + symbol("Webdings", "F061") + symbol("Symbol", "F0B7")
         document = self.session().open(with_body(TEMPLATE, f"<w:p>{content}</w:p>"))
         skipped = len(read_log("proxy"))
         with self.assertRefused("not-compared", "PDF d'un symbole en Wingdings que le moteur ne sait pas dessiner"):
@@ -1629,7 +1650,7 @@ with socket.socket(socket.AF_UNIX) as fake:
 
     def test_prints_with_the_fonts_of_the_site_after_a_restart(self):
         """Les polices d'essai sont livrées avec les deux moteurs. Carlito prend un nom inventé, et Open Sans celui de
-        Wingdings."""
+        Wingdings, à la place de la police de Wine."""
         template = damaged(TEMPLATE, "word/styles.xml", lambda part: part.replace(b"Calibri", b"Xarlito"))
         lacking, hidden = (with_body(TEMPLATE, f"<w:p>{symbol('Wingdings', code)}</w:p>") for code in ("F04A", "F0A0"))
 

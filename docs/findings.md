@@ -185,13 +185,34 @@ Le service s'arrête à la première cause qu'il trouve. Un même modèle peut d
 - **API HTTP `/docbuilder` du Document Server** : elle fonctionne, mais impose de faire tourner tout le serveur, un jeton JWT et un serveur de fichiers.
 - **LibreOffice UNO** : solution de repli du PRD, inutile puisque G0 passe.
 
+## Polices de symboles
+
+Les polices du projet Wine 11.0 ont été comparées à celles de Windows, que Word met dans ses PDF. Les dessins ont été regardés côte à côte, leurs largeurs et leurs contours mesurés. Windows Server 2025 en x64 et Windows 11 en ARM64, sur les machines de GitHub, ont les mêmes fichiers.
+
+| Police | Symboles chez Windows | Chez Wine | Gardés | Écartés |
+|---|---|---|---|---|
+| Symbol | 187 | 188 | 163 | ν et ′ (110, 162), d'une autre largeur ; la pomme (240), absente de Windows ; les morceaux de grands signes, comme les accolades (230 à 239, 243 à 254), souvent décalés |
+| Wingdings | 222 | 48 | 47 | la main (71), pleine au lieu de blanche |
+| Webdings | 222 | 7 | 7 | |
+
+Les symboles gardés sont les mêmes, avec la même largeur. Leur place est la même à un vingtième de la taille du texte près, sauf pour ceux-ci :
+
+- Webdings : les sept sont plus hauts, de 0,22 fois la taille du texte. Trois sont aussi un peu plus à gauche.
+- Symbol : ⇔ ⇐ ⇒ sont plus hauts, de 0,2 fois la taille du texte, et θ plus bas d'autant. ∼ est plus haut de 0,1. Les crochets sont plus courts en bas, de 0,2.
+
+Autres différences : les horloges de Wingdings (183 à 194) donnent la même heure avec 4 graduations au lieu de 12, et l'espace de Webdings est deux fois plus étroite. Le gras et l'italique n'ont pas été comparés.
+
+L'ajout de ces polices ne change pas les 8 646 autres caractères essayés, dans trois polices de texte. Seuls changent les caractères privés d'Unicode, de U+F020 à U+F0FF : les moteurs les prennent désormais dans Symbol ou Wingdings. L'adaptateur moteur refuse d'imprimer un caractère privé dans une police de texte, sauf si le site a ajouté cette police.
+
 ## Licences
 
 - L'image officielle d'ONLYOFFICE contient 79 polices propriétaires de Microsoft et Monotype (Calibri, Arial...). Celle d'Euro-Office n'en contient pas.
-- Notre image ne reprend que `docbuilder` et des polices libres : 188 polices, toutes avec une licence libre dans le fichier ou dans leur dossier. `ASC.ttf`, sans licence déclarée, est retirée.
+- Notre image ne reprend du moteur que `docbuilder` et 188 polices, toutes avec une licence libre dans le fichier ou dans leur dossier. `ASC.ttf`, sans licence déclarée, est retirée.
 - Six polices de Word sont remplacées dans le PDF par des polices libres de mêmes largeurs : Calibri par Carlito, Cambria par Caladea, Arial, Arial Narrow, Times New Roman et Courier New par la famille Liberation. Le moteur n'en reconnaît que le nom exact : « CALIBRI » devient Liberation Sans, plus large. Aptos, la police des documents neufs de Word, n'a pas d'équivalent.
-- Symbol, Wingdings et Webdings n'ont pas non plus d'équivalent dans l'image. Le projet Wine en publie des versions libres (LGPL 2.1), que les deux moteurs ont lues lors d'un essai à la main.
-- Redistribuer nos images oblige à respecter l'AGPL et les termes additionnels de chaque moteur (mentions, marques). Les fichiers de licence sont dans `/opt/engine`.
+- [Symbol, Wingdings et Webdings](#polices-de-symboles) viennent du projet Wine, sous LGPL 2.1 ou plus récente. L'image contient aussi leur licence et leur adresse d'origine, dans `/usr/share/fonts/wine`.
+- À faire confirmer : un PDF contient les dessins qu'il emploie. Les trois fichiers de Wine le permettent (`fsType` 0), mais leur licence n'en dit rien.
+- Microsoft [ne permet pas](https://learn.microsoft.com/en-us/typography/fonts/font-faq) de copier les polices de Windows sur un serveur.
+- Redistribuer nos images oblige à respecter l'AGPL et les termes additionnels de chaque moteur (mentions, marques), et la LGPL des polices de Wine. Les licences des moteurs sont dans `/opt/engine`.
 - À faire confirmer avant un usage commercial : ONLYOFFICE présente son « Document Builder Service » comme une fonction de l'offre payante Docs Developer. Le binaire utilisé ici vient de l'image Community, sans limitation constatée.
 
 ## Sécurité

@@ -276,7 +276,7 @@ Les moteurs impriment le document tel qu'il est enregistré. Word en recalcule u
 | Commentaire | bulles avec `SaveAs2` seulement ; refusé avec les deux méthodes |
 | Texte masqué, même si seul un style inutilisé le demande | texte absent ; les moteurs l'impriment |
 | Champ recalculé à l'ouverture ou à l'impression, comme `DATE`, `TIME`, `REF`, `PAGEREF`, `SEQ`, `STYLEREF` ou `PRINTDATE` | valeur du moment |
-| Symbole dont la police manque au moteur, comme une case cochée en Wingdings | le symbole ; les moteurs impriment une lettre, un autre signe ou rien |
+| [Symbole](#symboles) que le moteur ne sait pas dessiner comme Word | le symbole ; les moteurs impriment un autre signe ou rien |
 | Symbole mis en majuscules ou en petites majuscules, comme ✓ en Wingdings dans un titre | non essayé ; les moteurs impriment un autre signe ou rien |
 | Symbole de code 160, comme le plus petit carré de Wingdings, sauf dans une puce, et ↑ en Symbol (code 173), même si la police est ajoutée | le symbole ; les moteurs n'impriment rien |
 | Caractère U+00AD, U+2028 ou U+2029, même dans une valeur | trait d'union ou blanc ; les moteurs n'impriment rien |
@@ -291,10 +291,6 @@ Les champs acceptés dans le corps, les notes et les zones de texte sont ceux do
 
 Dans un en-tête ou un pied de page, où Word recalcule presque tout, seuls sont acceptés `HYPERLINK`, `PAGE` et `NUMPAGES`, sans option ou avec `\* MERGEFORMAT`, `\* Arabic` ou `\* ROMAN`. Dans le corps, `PAGE` et `NUMPAGES` sont refusés.
 
-Sans les polices de symboles de Windows, les moteurs dessinent tout de même les puces courantes : • et ♦ en Symbol (codes 183 et 168), ▪ ➢ ✓ ❖ ⬥ ● ■ □ ❑ ○ en Wingdings (167, 216, 252, 118, 119, 108, 110, 111, 113, 161). Pour les autres symboles, [ajouter la police](../README.md#ajouter-des-polices). Il en va de même pour un caractère privé d'Unicode (U+E000 à U+F0FF) dans une police de texte, même livrée avec le moteur.
-
-Ni un symbole mal dessiné ni une police absente ne sont détectés dans des lettres accentuées qui n'ont pas la même police que les autres (`w:hAnsi` différent de `w:ascii`).
-
 Le texte du PDF est celui de Word, mais pas toujours sa présentation :
 
 - Une police absente et sans [équivalent de mêmes largeurs](findings.md#licences) est remplacée par une autre : les lignes ne finissent pas au même endroit. Le journal la nomme.
@@ -303,6 +299,20 @@ Le texte du PDF est celui de Word, mais pas toujours sa présentation :
 - La mise en forme que les moteurs [perdent](#mise-en-forme-perdue-par-les-moteurs) manque aussi dans le PDF.
 - Word ne tire des titres un plan de navigation qu'avec `SaveAs2`. ONLYOFFICE en met un dans tous les PDF, Euro-Office dans aucun.
 - Euro-Office n'y met pas les balises d'accessibilité, que Word et ONLYOFFICE écrivent toujours.
+
+### Symboles
+
+Le moteur dessine les symboles suivants avec des polices du projet Wine. Ce sont les mêmes que dans Word, avec la même largeur. Mais ceux de Webdings, et ⇔ ⇐ ⇒ en Symbol, sont plus hauts d'un cinquième de la taille du texte, et les horloges de Wingdings ont moins de graduations ([détail](findings.md#polices-de-symboles)).
+
+| Police | Codes | Dont |
+|---|---|---|
+| Symbol | 33 à 126 sauf 110, 161 à 229 sauf 162 et 173, 241, 242 | lettres grecques, • (183), ← → ↓ (172, 174, 175), ≤ ≥ ≠ (163, 179, 185) |
+| Wingdings | 108, 110 à 119, 158 à 165 (160 dans une puce seulement), 167, 168, 183 à 194, 215 à 218, 223 à 226, 231 à 234, 252, 254 | ☐ (168), ☑ (254), ✓ (252), ● (108), ■ (110), □ (111), ❑ (113), ❖ (118), ○ (161), ▪ (167), ➢ (216), ← → ↑ ↓ (223 à 226) |
+| Webdings | 48 à 54 | ◀ ▶ ▲ ▼ (51 à 54) |
+
+Les autres symboles de ces polices, comme ☒ en Wingdings (253), et tous ceux de Wingdings 2, Wingdings 3, Marlett et MT Extra, font refuser le PDF tant que [leur police n'est pas ajoutée](../README.md#ajouter-des-polices). Une fois ajoutée, elle remplace celle de Wine. Il en va de même pour un caractère privé d'Unicode (U+E000 à U+F0FF) dans une police de texte, même livrée avec le moteur.
+
+Ni un symbole mal dessiné ni une police absente ne sont détectés dans des lettres accentuées qui n'ont pas la même police que les autres (`w:hAnsi` différent de `w:ascii`).
 
 ## Modèles refusés à l'ouverture
 
