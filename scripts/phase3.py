@@ -34,7 +34,7 @@ from installed_adapter import (  # noqa: E402
 
 def main(output):
     with com_adapter(output) as folder:
-        produce(folder, output)
+        print(f"documents produits en {produce(folder, output):.1f} s", flush=True)
 
 
 @contextlib.contextmanager
@@ -90,7 +90,10 @@ def remove(adapter, output):
 
 
 def produce(folder, output):
-    """Lance l'application cliente et garde ses documents. Les appels doivent être ceux que Word a reçus."""
+    """Lance l'application cliente, garde ses documents et renvoie sa durée.
+
+    Ses appels doivent être ceux que Word a reçus.
+    """
     calls, documents = output / "appels-com.jsonl", folder / "documents"
     # Comme à la phase 1, elle ne lit et n'écrit que sur le disque de la VM.
     template, patients = shutil.copy(TEMPLATE, folder), shutil.copy(PATIENTS, folder)
@@ -98,13 +101,14 @@ def produce(folder, output):
     started = time.monotonic()
     try:
         run_without_word(command)
-        print(f"documents produits en {time.monotonic() - started:.1f} s", flush=True)
+        seconds = time.monotonic() - started
     finally:
         # Même après un échec : l'application cliente a pu en enregistrer plusieurs avant.
         if documents.exists():
             shutil.copytree(documents, output, dirs_exist_ok=True)
     if calls.read_text(encoding="utf-8") != word_calls():
         sys.exit("L'application cliente n'a pas fait les mêmes appels qu'avec Word.")
+    return seconds
 
 
 def run_without_word(command):
@@ -112,6 +116,9 @@ def run_without_word(command):
     started = time.monotonic()
     with subprocess.Popen(command) as program:
         while program.poll() is None:
+            # Lister les processus sans arrêt ralentirait l'essai.
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                program.wait(0.5)
             if word_is_running():
                 program.kill()
                 sys.exit("Word a démarré pendant l'essai.")

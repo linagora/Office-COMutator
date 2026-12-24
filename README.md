@@ -213,6 +213,18 @@ scripts/phase3.sh euro-office
 
 Il démarre une installation séparée, qui n'écoute que dans le réseau de Parallels. Dans la VM, il ajoute les clés de registre de l'adaptateur COM, lance l'application cliente de la phase 1, changée d'une ligne, puis retire tout. Il contrôle enfin les documents comme la référence. Les documents et les journaux restent dans `artifacts/phase3/`.
 
+## Reproduire la phase 4
+
+Dans la même VM et avec le même programme compilé que la phase 3, Word fermé :
+
+```bash
+scripts/phase4.sh onlyoffice
+scripts/phase4.sh euro-office
+scripts/phase4.sh word
+```
+
+Avec un moteur, le script prépare et retire tout comme à la phase 3, mais lance l'application cliente dix fois de suite avec le même service. Avec `word`, il pilote Word, pour comparer les durées. Il contrôle tous les documents et écrit un relevé dans `artifacts/phase4/` ([détail](docs/windows-setup.md#5-qualifier-les-deux-moteurs)).
+
 ## Contenu
 
 | Dossier | Rôle |

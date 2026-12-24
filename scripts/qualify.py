@@ -1,0 +1,203 @@
+"""Phase 4, côté Mac : lance les séries dans la VM, mesure chacune et contrôle les documents produits (macOS).
+
+Usage : PYTHONPATH=tests python3 scripts/qualify.py DOSSIER onlyoffice|euro-office|word SÉRIES NOM_DE_LA_VM
+Se lance avec scripts/phase4.sh, qui démarre le service. Écrit DOSSIER/releve.md, sans nom de document ni texte.
+"""
+
+import json
+import os
+import re
+import statistics
+import subprocess
+import sys
+from datetime import datetime
+from pathlib import Path
+
+import check_documents
+from client_calls import read_calls
+
+# Pour chaque étape, le nom de l'appel qui la fait. `Dispatch` est celui de pywin32 pour créer l'objet `Application`.
+STEPS = {
+    "Création": "Dispatch",
+    "Ouverture": "Open",
+    "Remplacement": "Execute",
+    "DOCX": "SaveAs2",
+    "PDF": "ExportAsFixedFormat",
+}
+ENGINE, PROXY, LOAD = "Moteur (Mio)", "Proxy (Mio)", "Charge du Mac"
+MEBIBYTES = {"B": 2**-20, "KiB": 2**-10, "MiB": 1, "GiB": 2**10}
+
+
+class Report:
+    """Le relevé : ses lignes, les défauts de chaque document et les raisons d'un échec."""
+
+    def __init__(self, title):
+        self.lines, self.defects, self.failures = [f"# {title}", ""], {}, []
+
+    def write(self, *lines):
+        self.lines += [*lines, ""]
+
+    def add_documents(self, folder, defects):
+        """Retient les défauts des documents d'un dossier, et dit combien n'en ont pas."""
+        self.defects |= {f"{folder}/{name}": found for name, found in defects.items()}
+        return conforming(defects)
+
+    def finish(self):
+        """Donne le relevé entier. Les défauts, qui citent des documents, ne s'affichent qu'à l'écran."""
+        for name, found in self.defects.items():
+            for defect in found:
+                print(f"{name} : {defect}", file=sys.stderr)
+        if any(self.defects.values()):
+            self.failures.append("un document au moins n'est pas conforme")
+        self.write(f"{conforming(self.defects)} fichiers conformes en tout.")
+        for failure in self.failures:
+            self.write(f"ÉCHEC : {failure}.")
+        return "\n".join(self.lines)
+
+
+class Service:
+    """Le service que scripts/phase4.sh a démarré, et les problèmes relevés après chaque série."""
+
+    def __init__(self):
+        self.problems = []
+
+    def measure(self, series):
+        """Donne la mémoire prise par chaque conteneur après une série, et note ce qui reste ouvert."""
+        try:
+            self.problems += [f"{series} : {problem}" for problem in find_leftovers()]
+            return read_memory()
+        except Exception as error:
+            # Un service arrêté ou trop lent ne doit pas empêcher d'écrire le relevé.
+            self.problems.append(f"{series} : service impossible à mesurer ({type(error).__name__})")
+            return {}
+
+
+def main(output, program, count, vm):
+    service = Service() if program != "word" else None
+    report = Report(f"Qualification avec {program}")
+    report.write(f"{conditions()} Les durées sont en secondes, pour trois patients.")
+    if not run_in_vm(output, program, count, vm, service):
+        report.failures.append("une série au moins a échoué dans la VM")
+    report_series(report, output, count, has_service=bool(service))
+    if service:
+        report.failures += service.problems
+    text = report.finish()
+    (output / "releve.md").write_text(text, encoding="utf-8")
+    print(text)
+    if report.failures:
+        sys.exit(1)
+
+
+def run_in_vm(output, program, count, vm, service):
+    """Lance les séries dans la VM, et fait les mesures qu'elle demande. Dit si toutes ont réussi."""
+    command = ["scripts/run-in-vm.sh", vm, "phase4.py", str(output), program, str(count)]
+    with subprocess.Popen(command, stdout=subprocess.PIPE, encoding="utf-8", errors="replace") as remote:
+        for line in remote.stdout:
+            match line.split():
+                case ["MESURER", series]:
+                    figures = {LOAD: os.getloadavg()[0]} | (service.measure(series) if service else {})
+                    text = json.dumps(figures, ensure_ascii=False)
+                    (output / series / "mesures.json").write_text(text, encoding="utf-8")
+                case _:
+                    print(line.rstrip(), flush=True)
+    return remote.returncode == 0
+
+
+def find_leftovers():
+    """Dit ce que le service garde ouvert alors que l'application cliente a fini."""
+    sessions = {"create": set(), "quit": set(), "expire": set()}
+    for entry in map(json.loads, compose("logs", "--no-log-prefix", "proxy").splitlines()):
+        if entry.get("operation") in sessions and entry["result"] == "ok":
+            sessions[entry["operation"]].add(entry["session"])
+    if not sessions["create"]:
+        # Sans quoi un journal devenu illisible passerait pour un service qui a tout fermé.
+        yield "aucune session dans le journal du proxy"
+    if still_open := sessions["create"] - sessions["quit"] - sessions["expire"]:
+        yield f"sessions encore ouvertes : {len(still_open)}"
+    # Le moteur y garde un dossier par document ouvert.
+    if folders := compose("exec", "-T", "engine", "ls", "/tmp").split():
+        yield f"documents encore ouverts dans le moteur : {len(folders)}"
+
+
+def read_memory():
+    """Donne la mémoire prise par chaque conteneur du service."""
+    figures = {}
+    for line in compose("stats", "--no-stream", "--format", "json").splitlines():
+        container = json.loads(line)
+        amount, unit = re.match(r"([\d.]+)([A-Za-z]+)", container["MemUsage"]).groups()
+        figures[ENGINE if "-engine-" in container["Name"] else PROXY] = float(amount) * MEBIBYTES[unit]
+    return figures
+
+
+def compose(*arguments):
+    """Lance docker compose, et donne ce qu'il affiche."""
+    command = ["docker", "compose", *arguments]
+    # Une mesure en lance trois, et phase4.py ne l'attend que 300 s.
+    return subprocess.run(command, stdout=subprocess.PIPE, encoding="utf-8", check=True, timeout=90).stdout
+
+
+def report_series(report, output, count, has_service):
+    """Contrôle les documents des séries faites l'une après l'autre, et donne leurs mesures."""
+    rows = {}
+    for number in range(1, count + 1):
+        folder = output / f"serie-{number}"
+        defects = check_documents.check(folder, with_pdf=True)
+        rows[number] = report.add_documents(folder.name, defects), read_durations(folder) | read_measures(folder)
+    report.write(f"## {count} séries de suite")
+    columns = ["Total", *STEPS, *([ENGINE, PROXY] if has_service else []), LOAD]
+    medians = " | ".join(show(median(column, rows)) for column in columns)
+    report.write(*table("Série", columns, rows), f"| Médiane | | {medians} |")
+
+
+def conforming(defects):
+    return f"{sum(not found for found in defects.values())}/{len(defects)}"
+
+
+def read_measures(folder):
+    file = folder / "mesures.json"
+    return json.loads(file.read_text(encoding="utf-8")) if file.exists() else {}
+
+
+def read_durations(folder):
+    """Donne la durée de chaque étape d'une application cliente. Rien, si elle n'a fait aucun appel."""
+    if not (calls := read_calls(folder)):
+        return {}
+    durations = {"Total": calls[-1].end - calls[0].start}
+    for step, member in STEPS.items():
+        durations[step] = sum(call.end - call.start for call in calls if call.member == member)
+    return durations
+
+
+def table(label, columns, rows):
+    """Met des essais en tableau. Chaque ligne donne le nombre de fichiers conformes d'un essai, et ses mesures."""
+    yield f"| {label} | Fichiers conformes | {' | '.join(columns)} |"
+    yield "|---" * (len(columns) + 2) + "|"
+    for name, (documents, figures) in rows.items():
+        yield f"| {name} | {documents} | {' | '.join(show(figures.get(column)) for column in columns)} |"
+
+
+def median(column, rows):
+    values = [figures[column] for _, figures in rows.values() if column in figures]
+    return statistics.median(values) if values else None
+
+
+def show(figure):
+    if figure is None:
+        return "?"
+    return f"{figure:.{2 if figure < 10 else 0}f}".replace(".", ",")
+
+
+def conditions():
+    """Dit quand, avec quelle version et sur quelle machine l'essai est fait."""
+    version = ["git", "describe", "--always", "--abbrev=7", "--exclude=*", "--dirty= modifié"]
+    commit, machine = (
+        subprocess.run(command, stdout=subprocess.PIPE, encoding="utf-8", check=True).stdout.split("\n")
+        for command in (version, ["sysctl", "-n", "machdep.cpu.brand_string", "hw.ncpu"])
+    )
+    return f"Le {datetime.now():%d/%m/%Y à %H:%M}, commit {commit[0]}, sur un {machine[0]} de {machine[1]} cœurs."
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 5:
+        sys.exit(__doc__)
+    main(Path(sys.argv[1]), sys.argv[2], int(sys.argv[3]), sys.argv[4])
