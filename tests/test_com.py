@@ -24,10 +24,14 @@ from pathlib import Path
 
 import pythoncom
 import win32com.client
+import win32con
+import win32file
 import win32gui
 import win32process
+from probe_objects import OPEN
 from probe_word import EXECUTE, OMITTED
-from word_answers import EMPTY
+from win32com.shell import shell, shellcon
+from word_answers import EMPTY, network_drive, through_drive, through_network
 
 ROOT = Path(__file__).resolve().parent.parent
 ADAPTER = ROOT / "artifacts" / "com-adapter"
@@ -38,6 +42,7 @@ FOLDER = Path(os.environ["LOCALAPPDATA"], "Office-COMutator")
 SETTINGS = FOLDER / "adapter.env"
 JOURNAL = FOLDER / "adapter.log"
 PREVIOUS_JOURNAL = FOLDER / "adapter.log.1"
+WINDOWS_DOCUMENTS = Path(shell.SHGetFolderPath(0, shellcon.CSIDL_PERSONAL, None, 0))
 TOKEN = secrets.token_hex(32)
 
 # Les numéros de Word : une application cliente peut les employer sans les demander.
@@ -627,6 +632,135 @@ class FindTest(FolderTest):
                 with self.assertFails(0x80020009, 0x800A16DE):
                     refuse()
                 self.assertEqual(find.Replacement.Text, "")
+
+
+class OpenTest(FolderTest):
+    """Les arguments et les fichiers que reçoit Documents.Open."""
+
+    def setUp(self):
+        super().setUp()
+        self.template = Path(shutil.copy(TEMPLATE, self.folder / "Modèle.docx"))
+
+    def test_accepts_the_options_compared_to_word(self):
+        documents = self.start().Documents
+        for number, (name, values) in enumerate(OPEN.items()):
+            for value in values:
+                with self.subTest(name, value=value):
+                    documents.Open(str(self.template), *[OMITTED] * number, value).Close(0)
+
+    def test_refuses_the_options_never_compared_to_word(self):
+        with SERVICE.operations() as operations:
+            word = self.start()
+            for name, value in (
+                ("ConfirmConversions", True),
+                ("ReadOnly", 5),
+                ("ReadOnly", "False"),
+                ("ReadOnly", 1.0),
+                ("PasswordDocument", "secret"),
+                ("Revert", -1),
+                ("Format", 1),
+                ("Format", False),
+                ("Encoding", 65001),
+                ("OpenAndRepair", True),
+                ("XMLTransform", None),
+            ):
+                options = dict.fromkeys(OPEN, OMITTED) | {name: value}
+                with self.subTest(name, value=value), self.assertFails(0x80020009, 0x80004001):
+                    word.Documents.Open(str(self.template), *options.values())
+            word.Quit(0)
+        self.assertEqual([one["operation"] for one in operations], ["create", "quit"])
+
+    def test_a_file_already_open_gives_the_same_document(self):
+        documents = self.start().Documents
+        first = documents.Open(str(self.template), False, True)
+        replace(first, "{{nom}}", "Dupont")
+        other_name = str(self.template).upper().replace("\\", "/")
+        second = documents.Open(other_name, False, False)
+        self.assertEqual(second._oleobj_, first._oleobj_)
+        self.assertEqual([value for _, value in self.replacements(second)], ["Dupont"])
+
+    def test_gives_a_new_document_once_the_former_is_closed(self):
+        for closing in ("Close", "Revert"):
+            with self.subTest(closing):
+                documents = self.start().Documents
+                first = documents.Open(str(self.template), False, True)
+                replace(first, "{{nom}}", "Dupont")
+                if closing == "Close":
+                    first.Close(0)
+                second = documents.Open(str(self.template), *[OMITTED] * 5, closing == "Revert")
+                self.assertNotEqual(second._oleobj_, first._oleobj_)
+                with self.assertFails(0x80010108):
+                    first.Content  # noqa: B018
+                self.assertEqual(self.replacements(second), [])
+
+    def test_gives_a_new_document_after_the_engine_failed(self):
+        """L'application cliente peut ainsi passer au patient suivant."""
+        documents = self.start().Documents
+        first = documents.Open(str(self.template), False, True)
+        with self.assertFails(0x80020009, 0x80004005):
+            replace(first, "{{panne}}", "Dupont")
+        with self.assertFails(0x80010108):
+            first.Content  # noqa: B018
+        second = documents.Open(str(self.template), False, True)
+        self.assertIs(replace(second, "{{nom}}", "Dupont"), True)
+
+    def test_keeps_a_document_that_the_proxy_still_has(self):
+        """Après une erreur imprévue du proxy, qui a pourtant le code d'une panne du moteur."""
+        document = self.open()
+        with self.assertFails(0x80020009, 0x80004005):
+            replace(document, "{{erreur}}", "Dupont")
+        self.assertIs(replace(document, "{{nom}}", "Dupont"), True)
+
+    def test_a_relative_name_starts_from_the_documents_folder(self):
+        documents = self.start().Documents
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory(dir=WINDOWS_DOCUMENTS)))
+        expected = documents.Open(str(shutil.copy(TEMPLATE, folder / "a.docx")), False, True)
+        for name in (rf"{folder.name}\a.docx", rf".\{folder.name}\a.docx", f"{folder.name}/a.docx"):
+            with self.subTest(name):
+                self.assertEqual(documents.Open(name, False, True)._oleobj_, expected._oleobj_)
+
+    def test_opens_a_template_that_someone_edits(self):
+        with self.template.open("r+b"):
+            self.assertIs(replace(self.open(self.template), "{{nom}}", "Dupont"), True)
+
+    def test_refuses_a_wrong_file_like_word(self):
+        documents = self.start().Documents
+        damaged, forbidden = self.folder / "abîmé.docx", shutil.copy(TEMPLATE, self.folder / "interdit.docx")
+        damaged.write_text("Ce n'est pas un DOCX.")
+        # Lecture interdite à tous les comptes. L'effacement reste permis.
+        run("icacls", forbidden, "/deny", "*S-1-1-0:(RD)")
+        locked = shutil.copy(TEMPLATE, self.folder / "verrouillé.docx")
+        lock = win32file.CreateFile(str(locked), win32con.GENERIC_READ, 0, None, win32con.OPEN_EXISTING, 0, None)
+        self.addCleanup(lock.Close)
+        self.enterContext(network_drive(self.folder))
+        for file, code, shared_code in (
+            (self.folder / "absent.docx", 0x800A1436, 0x800A1066),
+            (self.folder / "absent" / "a.docx", 0x800A1436, 0x800A1066),
+            (self.template.with_suffix(""), 0x800A1436, 0x800A1066),
+            (self.folder, 0x800A154F, 0x800A1436),
+            (locked, 0x800A1551, 0x800A1066),
+            (forbidden, 0x800A17AA, 0x800A1066),
+            (damaged, 0x800A1401, 0x800A1401),
+        ):
+            names = {str(file): code, through_network(file): shared_code, through_drive(file): shared_code}
+            for name, expected in names.items():
+                with self.subTest(name, code=f"0x{expected:X}"), self.assertFails(0x80020009, expected):
+                    documents.Open(name, False, True)
+
+    def test_refuses_a_name_that_word_reads_its_own_way(self):
+        documents = self.start().Documents
+        root, rest = self.template.drive, str(self.template)[2:]
+        unusual = (f'"{self.template}"', self.template.as_uri(), rf"{self.folder}\*.docx", rf"{self.folder}\.docx")
+        for name in (rest, root + rest[1:], *unusual):
+            with self.subTest(name), self.assertFails(0x80020009, 0x80004001):
+                documents.Open(name, False, True)
+
+    def test_answers_like_word_without_a_file_name(self):
+        documents = self.start().Documents
+        self.assertIsNone(documents.Open(""))
+        for arguments, code in (((), 0x8002000F), ((12,), 0x80020005), ((None,), 0x80020005)):
+            with self.subTest(arguments), self.assertFails(code):
+                documents.Open(*arguments)
 
 
 class LeaveTest(FolderTest):
