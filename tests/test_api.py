@@ -960,7 +960,7 @@ class ApiTest(ServiceTest):
         self.assertEqual(in_footer.replace("2024", "x")["count"], 0)
 
     def test_refuses_the_pdf_of_what_word_prints_in_another_way(self):
-        """Relevé dans Word. Le DOCX reste possible."""
+        """Relevé dans Word, sauf les dessins groupés, que le service ne sait pas contrôler. Le DOCX reste possible."""
 
         def refuse(reason, template):
             document = self.session().open(template)

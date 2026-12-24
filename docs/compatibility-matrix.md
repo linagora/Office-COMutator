@@ -391,6 +391,7 @@ Les moteurs impriment le document tel qu'il est enregistré. Word en recalcule u
 | Modification suivie | document final avec `ExportAsFixedFormat`, marques de révision avec `SaveAs2` |
 | Commentaire | bulles avec `SaveAs2` seulement ; refusé avec les deux méthodes |
 | Texte masqué, même si seul un style inutilisé le demande | texte absent ; les moteurs l'impriment |
+| Zone de texte dans un groupe de dessins ou une zone de dessin, comme certains numéros de page livrés avec Word | le texte ; les moteurs aussi, mais le service ne peut y contrôler ni les symboles ni les polices |
 | Champ recalculé à l'ouverture ou à l'impression, comme `DATE`, `TIME`, `REF`, `PAGEREF`, `SEQ`, `STYLEREF` ou `PRINTDATE` | valeur du moment |
 | [Symbole](#symboles) que le moteur ne sait pas dessiner comme Word | le symbole ; les moteurs impriment un autre signe ou rien |
 | Symbole mis en majuscules ou en petites majuscules, comme ✓ en Wingdings dans un titre | le symbole (petites majuscules non essayées) ; les moteurs impriment un autre signe ou rien |
@@ -428,7 +429,7 @@ Le moteur dessine les symboles suivants avec des polices du projet Wine. Ce sont
 
 Les autres symboles de ces polices, comme ☒ en Wingdings (253), et tous ceux de Wingdings 2, Wingdings 3, Marlett et MT Extra, font refuser le PDF tant que [leur police n'est pas ajoutée](../README.md#ajouter-des-polices). Une fois ajoutée, elle remplace celle de Wine. Il en va de même pour un caractère privé d'Unicode (U+E000 à U+F0FF) dans une police de texte, même livrée avec le moteur.
 
-Ni un symbole mal dessiné ni une police absente ne sont détectés dans des lettres accentuées qui n'ont pas la même police que les autres (`w:hAnsi` différent de `w:ascii`).
+Ces contrôles ne voient pas tout. Dans un SmartArt, un graphique ou une formule, ni un symbole mal dessiné ni une police absente ne sont détectés. Il en va de même pour des lettres accentuées qui n'ont pas la même police que les autres (`w:hAnsi` différent de `w:ascii`).
 
 ## Modèles refusés à l'ouverture
 
