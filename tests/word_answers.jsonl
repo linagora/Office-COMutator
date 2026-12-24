@@ -6,6 +6,7 @@
 {"case": "numéros de Documents.Open", "result": {"Open": 19, "FileName": 0, "ConfirmConversions": 1, "ReadOnly": 2, "AddToRecentFiles": 3, "PasswordDocument": 4, "PasswordTemplate": 5, "Revert": 6, "WritePasswordDocument": 7, "WritePasswordTemplate": 8, "Format": 9, "Encoding": 10, "Visible": 11, "OpenAndRepair": 12, "DocumentDirection": 13, "NoEncodingDialog": 14, "XMLTransform": 15}}
 {"case": "numéros de Document.Content", "result": {"Content": 41}}
 {"case": "numéros de Document.SaveAs2", "result": {"SaveAs2": 568, "FileName": 0, "FileFormat": 1, "LockComments": 2, "Password": 3, "AddToRecentFiles": 4, "WritePassword": 5, "ReadOnlyRecommended": 6, "EmbedTrueTypeFonts": 7, "SaveNativePictureFormat": 8, "SaveFormsData": 9, "SaveAsAOCELetter": 10, "Encoding": 11, "InsertLineBreaks": 12, "AllowSubstitutions": 13, "LineEnding": 14, "AddBiDiMarks": 15, "CompatibilityMode": 16}}
+{"case": "numéros de Document.SaveAs", "result": {"SaveAs": 376, "FileName": 0, "FileFormat": 1, "LockComments": 2, "Password": 3, "AddToRecentFiles": 4, "WritePassword": 5, "ReadOnlyRecommended": 6, "EmbedTrueTypeFonts": 7, "SaveNativePictureFormat": 8, "SaveFormsData": 9, "SaveAsAOCELetter": 10, "Encoding": 11, "InsertLineBreaks": 12, "AllowSubstitutions": 13, "LineEnding": 14, "AddBiDiMarks": 15}}
 {"case": "numéros de Document.ExportAsFixedFormat", "result": {"ExportAsFixedFormat": 552, "OutputFileName": 0, "ExportFormat": 1, "OpenAfterExport": 2, "OptimizeFor": 3, "Range": 4, "From": 5, "To": 6, "Item": 7, "IncludeDocProps": 8, "KeepIRM": 9, "CreateBookmarks": 10, "DocStructureTags": 11, "BitmapMissingFonts": 12, "UseISO19005_1": 13, "FixedFormatExtClassPtr": 14}}
 {"case": "numéros de Document.Close", "result": {"Close": 1105, "SaveChanges": 0, "OriginalFormat": 1, "RouteDocument": 2}}
 {"case": "numéros de Range.Find", "result": {"Find": 262}}
@@ -654,7 +655,7 @@
 {"case": "SaveAs2, format 12, nom du modèle ouvert, sur un lecteur réseau", "hresult": "0x80020009", "scode": "0x800A1551", "seen": [[], "template-limites.docx"]}
 {"case": "SaveAs2, format 12, nom d'un nouveau fichier, sur un partage", "result": ["nom.docx"], "seen": [["b'PK\\x03\\x04'"], "nom.docx"]}
 {"case": "SaveAs2, format 12, nom d'un nouveau fichier, sur un lecteur réseau", "result": ["nom.docx"], "seen": [["b'PK\\x03\\x04'"], "nom.docx"]}
-{"case": "SaveAs2, format 12, nom d'un dossier existant", "result": ["sortie-2.docx"], "seen": [["b'PK\\x03\\x04'"], "sortie-2.docx"]}
+{"case": "SaveAs2, format 12, nom d'un dossier existant", "result": ["dossier.docx"], "seen": [["b'PK\\x03\\x04'"], "dossier.docx"]}
 {"case": "SaveAs2, format 12, nom d'un lecteur absent", "hresult": "0x80020009", "scode": "0x800A1424", "seen": [[], "template-limites.docx"]}
 {"case": "SaveAs2, format 12, nom d'un partage absent", "hresult": "0x80020009", "scode": "0x800A1420", "seen": [[], "template-limites.docx"]}
 {"case": "SaveAs2, format 12, nom avec des barres obliques", "result": ["nom.docx"], "seen": [["b'PK\\x03\\x04'"], "nom.docx"]}
@@ -703,7 +704,7 @@
 {"case": "SaveAs2, format 16, nom du modèle ouvert, sur un lecteur réseau", "hresult": "0x80020009", "scode": "0x800A1551", "seen": [[], "template-limites.docx"]}
 {"case": "SaveAs2, format 16, nom d'un nouveau fichier, sur un partage", "result": ["nom.docx"], "seen": [["b'PK\\x03\\x04'"], "nom.docx"]}
 {"case": "SaveAs2, format 16, nom d'un nouveau fichier, sur un lecteur réseau", "result": ["nom.docx"], "seen": [["b'PK\\x03\\x04'"], "nom.docx"]}
-{"case": "SaveAs2, format 16, nom d'un dossier existant", "result": ["sortie-24.docx"], "seen": [["b'PK\\x03\\x04'"], "sortie-24.docx"]}
+{"case": "SaveAs2, format 16, nom d'un dossier existant", "result": ["dossier.docx"], "seen": [["b'PK\\x03\\x04'"], "dossier.docx"]}
 {"case": "SaveAs2, format 16, nom d'un lecteur absent", "hresult": "0x80020009", "scode": "0x800A1424", "seen": [[], "template-limites.docx"]}
 {"case": "SaveAs2, format 16, nom d'un partage absent", "hresult": "0x80020009", "scode": "0x800A1420", "seen": [[], "template-limites.docx"]}
 {"case": "SaveAs2, format 16, nom avec des barres obliques", "result": ["nom.docx"], "seen": [["b'PK\\x03\\x04'"], "nom.docx"]}
@@ -752,7 +753,7 @@
 {"case": "SaveAs2, format 17, nom du modèle ouvert, sur un lecteur réseau", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
 {"case": "SaveAs2, format 17, nom d'un nouveau fichier, sur un partage", "result": ["nom.pdf"], "seen": [["b'%PDF'"], "template-limites.docx"]}
 {"case": "SaveAs2, format 17, nom d'un nouveau fichier, sur un lecteur réseau", "result": ["nom.pdf"], "seen": [["b'%PDF'"], "template-limites.docx"]}
-{"case": "SaveAs2, format 17, nom d'un dossier existant", "result": ["sortie-46.pdf"], "seen": [["b'%PDF'"], "template-limites.docx"]}
+{"case": "SaveAs2, format 17, nom d'un dossier existant", "result": ["dossier.pdf"], "seen": [["b'%PDF'"], "template-limites.docx"]}
 {"case": "SaveAs2, format 17, nom d'un lecteur absent", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
 {"case": "SaveAs2, format 17, nom d'un partage absent", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
 {"case": "SaveAs2, format 17, nom avec des barres obliques", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
@@ -784,6 +785,153 @@
 {"case": "SaveAs2, format 17, nom d'un autre document ouvert, tous ouverts sur un partage", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
 {"case": "SaveAs2, format 17, nom du modèle ouvert, tous ouverts sur un lecteur réseau", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
 {"case": "SaveAs2, format 17, nom d'un autre document ouvert, tous ouverts sur un lecteur réseau", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 12, nom d'un fichier en lecture seule", "hresult": "0x80020009", "scode": "0x800A1423", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 12, nom d'un fichier verrouillé", "hresult": "0x80020009", "scode": "0x800A14E9", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 12, nom d'un dossier interdit", "hresult": "0x80020009", "scode": "0x800A1424", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 12, nom d'un dossier absent", "hresult": "0x80020009", "scode": "0x800A1420", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 12, nom du modèle ouvert", "hresult": "0x80020009", "scode": "0x800A1423", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 12, nom d'un fichier en lecture seule, sur un partage", "hresult": "0x80020009", "scode": "0x800A1771", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 12, nom d'un fichier verrouillé, sur un partage", "hresult": "0x80020009", "scode": "0x800A1551", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 12, nom d'un dossier interdit, sur un partage", "hresult": "0x80020009", "scode": "0x800A1771", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 12, nom d'un dossier absent, sur un partage", "hresult": "0x80020009", "scode": "0x800A1420", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 12, nom du modèle ouvert, sur un partage", "hresult": "0x80020009", "scode": "0x800A1551", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 12, nom d'un fichier en lecture seule, sur un lecteur réseau", "hresult": "0x80020009", "scode": "0x800A1771", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 12, nom d'un fichier verrouillé, sur un lecteur réseau", "hresult": "0x80020009", "scode": "0x800A1551", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 12, nom d'un dossier interdit, sur un lecteur réseau", "hresult": "0x80020009", "scode": "0x800A1771", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 12, nom d'un dossier absent, sur un lecteur réseau", "hresult": "0x80020009", "scode": "0x800A1420", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 12, nom du modèle ouvert, sur un lecteur réseau", "hresult": "0x80020009", "scode": "0x800A1551", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 12, nom d'un nouveau fichier, sur un partage", "result": ["nom.docx"], "seen": [["b'PK\\x03\\x04'"], "nom.docx"]}
+{"case": "SaveAs, format 12, nom d'un nouveau fichier, sur un lecteur réseau", "result": ["nom.docx"], "seen": [["b'PK\\x03\\x04'"], "nom.docx"]}
+{"case": "SaveAs, format 12, nom d'un dossier existant", "result": ["dossier.docx"], "seen": [["b'PK\\x03\\x04'"], "dossier.docx"]}
+{"case": "SaveAs, format 12, nom d'un lecteur absent", "hresult": "0x80020009", "scode": "0x800A1424", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 12, nom d'un partage absent", "hresult": "0x80020009", "scode": "0x800A1420", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 12, nom avec des barres obliques", "result": ["nom.docx"], "seen": [["b'PK\\x03\\x04'"], "nom.docx"]}
+{"case": "SaveAs, format 12, nom 'nom.'", "result": ["nom"], "seen": [["b'PK\\x03\\x04'"], "nom"]}
+{"case": "SaveAs, format 12, nom 'nom '", "result": ["nom .docx"], "seen": [["b'PK\\x03\\x04'"], "nom .docx"]}
+{"case": "SaveAs, format 12, nom 'nom.docx '", "result": ["nom.docx"], "seen": [["b'PK\\x03\\x04'"], "nom.docx"]}
+{"case": "SaveAs, format 12, nom ' nom.docx'", "result": [" nom.docx"], "seen": [["b'PK\\x03\\x04'"], " nom.docx"]}
+{"case": "SaveAs, format 12, nom '.docx'", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 12, nom '.a.docx'", "result": [".a.docx"], "seen": [["b'PK\\x03\\x04'"], ".a.docx"]}
+{"case": "SaveAs, format 12, nom 'nom..docx'", "result": ["nom..docx"], "seen": [["b'PK\\x03\\x04'"], "nom..docx"]}
+{"case": "SaveAs, format 12, nom 'sous/../no'", "result": ["nom.docx"], "seen": [["b'PK\\x03\\x04'"], "nom.docx"]}
+{"case": "SaveAs, format 12, nom ''", "hresult": "0x80020009", "scode": "0x800A1420", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 12, nom 'a?b.docx'", "hresult": "0x80020009", "scode": "0x800A1420", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 12, nom 'a*b.docx'", "hresult": "0x80020009", "scode": "0x800A1420", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 12, nom 'a<b.docx'", "hresult": "0x80020009", "scode": "0x800A1420", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 12, nom 'a>b.docx'", "hresult": "0x80020009", "scode": "0x800A1420", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 12, nom 'a|b.docx'", "hresult": "0x80020009", "scode": "0x800A1420", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 12, nom 'a\"b.docx'", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 12, nom 'a:b.docx'", "hresult": "0x80020009", "scode": "0x800A1420", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 12, nom 'a\\tb.docx'", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 12, nom 'xxxxxxxxxx'", "hresult": "0x80020009", "scode": "0x800A2391", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 12, nom omis", "hresult": "0x80020009", "scode": "0x800A1423", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 12, nom vide", "hresult": "0x80020005", "scode": null, "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 12, nom nul", "hresult": "0x80020005", "scode": null, "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 12, nom d'un autre document ouvert", "hresult": "0x80020009", "scode": "0x800A1421", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 12, nom d'un autre document ouvert, sur un partage", "hresult": "0x80020009", "scode": "0x800A1551", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 12, nom d'un autre document ouvert, sur un lecteur réseau", "hresult": "0x80020009", "scode": "0x800A1551", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 12, nom du modèle ouvert, tous ouverts sur un partage", "hresult": "0x80020009", "scode": "0x800A1423", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 12, nom d'un autre document ouvert, tous ouverts sur un partage", "hresult": "0x80020009", "scode": "0x800A1421", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 12, nom du modèle ouvert, tous ouverts sur un lecteur réseau", "hresult": "0x80020009", "scode": "0x800A1423", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 12, nom d'un autre document ouvert, tous ouverts sur un lecteur réseau", "hresult": "0x80020009", "scode": "0x800A1421", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 16, nom d'un fichier en lecture seule", "hresult": "0x80020009", "scode": "0x800A1423", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 16, nom d'un fichier verrouillé", "hresult": "0x80020009", "scode": "0x800A14E9", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 16, nom d'un dossier interdit", "hresult": "0x80020009", "scode": "0x800A1424", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 16, nom d'un dossier absent", "hresult": "0x80020009", "scode": "0x800A1420", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 16, nom du modèle ouvert", "hresult": "0x80020009", "scode": "0x800A1423", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 16, nom d'un fichier en lecture seule, sur un partage", "hresult": "0x80020009", "scode": "0x800A1771", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 16, nom d'un fichier verrouillé, sur un partage", "hresult": "0x80020009", "scode": "0x800A1551", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 16, nom d'un dossier interdit, sur un partage", "hresult": "0x80020009", "scode": "0x800A1771", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 16, nom d'un dossier absent, sur un partage", "hresult": "0x80020009", "scode": "0x800A1420", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 16, nom du modèle ouvert, sur un partage", "hresult": "0x80020009", "scode": "0x800A1551", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 16, nom d'un fichier en lecture seule, sur un lecteur réseau", "hresult": "0x80020009", "scode": "0x800A1771", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 16, nom d'un fichier verrouillé, sur un lecteur réseau", "hresult": "0x80020009", "scode": "0x800A1551", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 16, nom d'un dossier interdit, sur un lecteur réseau", "hresult": "0x80020009", "scode": "0x800A1771", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 16, nom d'un dossier absent, sur un lecteur réseau", "hresult": "0x80020009", "scode": "0x800A1420", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 16, nom du modèle ouvert, sur un lecteur réseau", "hresult": "0x80020009", "scode": "0x800A1551", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 16, nom d'un nouveau fichier, sur un partage", "result": ["nom.docx"], "seen": [["b'PK\\x03\\x04'"], "nom.docx"]}
+{"case": "SaveAs, format 16, nom d'un nouveau fichier, sur un lecteur réseau", "result": ["nom.docx"], "seen": [["b'PK\\x03\\x04'"], "nom.docx"]}
+{"case": "SaveAs, format 16, nom d'un dossier existant", "result": ["dossier.docx"], "seen": [["b'PK\\x03\\x04'"], "dossier.docx"]}
+{"case": "SaveAs, format 16, nom d'un lecteur absent", "hresult": "0x80020009", "scode": "0x800A1424", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 16, nom d'un partage absent", "hresult": "0x80020009", "scode": "0x800A1420", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 16, nom avec des barres obliques", "result": ["nom.docx"], "seen": [["b'PK\\x03\\x04'"], "nom.docx"]}
+{"case": "SaveAs, format 16, nom 'nom.'", "result": ["nom"], "seen": [["b'PK\\x03\\x04'"], "nom"]}
+{"case": "SaveAs, format 16, nom 'nom '", "result": ["nom .docx"], "seen": [["b'PK\\x03\\x04'"], "nom .docx"]}
+{"case": "SaveAs, format 16, nom 'nom.docx '", "result": ["nom.docx"], "seen": [["b'PK\\x03\\x04'"], "nom.docx"]}
+{"case": "SaveAs, format 16, nom ' nom.docx'", "result": [" nom.docx"], "seen": [["b'PK\\x03\\x04'"], " nom.docx"]}
+{"case": "SaveAs, format 16, nom '.docx'", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 16, nom '.a.docx'", "result": [".a.docx"], "seen": [["b'PK\\x03\\x04'"], ".a.docx"]}
+{"case": "SaveAs, format 16, nom 'nom..docx'", "result": ["nom..docx"], "seen": [["b'PK\\x03\\x04'"], "nom..docx"]}
+{"case": "SaveAs, format 16, nom 'sous/../no'", "result": ["nom.docx"], "seen": [["b'PK\\x03\\x04'"], "nom.docx"]}
+{"case": "SaveAs, format 16, nom ''", "hresult": "0x80020009", "scode": "0x800A1420", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 16, nom 'a?b.docx'", "hresult": "0x80020009", "scode": "0x800A1420", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 16, nom 'a*b.docx'", "hresult": "0x80020009", "scode": "0x800A1420", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 16, nom 'a<b.docx'", "hresult": "0x80020009", "scode": "0x800A1420", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 16, nom 'a>b.docx'", "hresult": "0x80020009", "scode": "0x800A1420", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 16, nom 'a|b.docx'", "hresult": "0x80020009", "scode": "0x800A1420", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 16, nom 'a\"b.docx'", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 16, nom 'a:b.docx'", "hresult": "0x80020009", "scode": "0x800A1420", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 16, nom 'a\\tb.docx'", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 16, nom 'xxxxxxxxxx'", "hresult": "0x80020009", "scode": "0x800A2391", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 16, nom omis", "hresult": "0x80020009", "scode": "0x800A1423", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 16, nom vide", "hresult": "0x80020005", "scode": null, "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 16, nom nul", "hresult": "0x80020005", "scode": null, "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 16, nom d'un autre document ouvert", "hresult": "0x80020009", "scode": "0x800A1421", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 16, nom d'un autre document ouvert, sur un partage", "hresult": "0x80020009", "scode": "0x800A1551", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 16, nom d'un autre document ouvert, sur un lecteur réseau", "hresult": "0x80020009", "scode": "0x800A1551", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 16, nom du modèle ouvert, tous ouverts sur un partage", "hresult": "0x80020009", "scode": "0x800A1423", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 16, nom d'un autre document ouvert, tous ouverts sur un partage", "hresult": "0x80020009", "scode": "0x800A1421", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 16, nom du modèle ouvert, tous ouverts sur un lecteur réseau", "hresult": "0x80020009", "scode": "0x800A1423", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 16, nom d'un autre document ouvert, tous ouverts sur un lecteur réseau", "hresult": "0x80020009", "scode": "0x800A1421", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom d'un fichier en lecture seule", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom d'un fichier verrouillé", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom d'un dossier interdit", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom d'un dossier absent", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom du modèle ouvert", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom d'un fichier en lecture seule, sur un partage", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom d'un fichier verrouillé, sur un partage", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom d'un dossier interdit, sur un partage", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom d'un dossier absent, sur un partage", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom du modèle ouvert, sur un partage", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom d'un fichier en lecture seule, sur un lecteur réseau", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom d'un fichier verrouillé, sur un lecteur réseau", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom d'un dossier interdit, sur un lecteur réseau", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom d'un dossier absent, sur un lecteur réseau", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom du modèle ouvert, sur un lecteur réseau", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom d'un nouveau fichier, sur un partage", "result": ["nom.pdf"], "seen": [["b'%PDF'"], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom d'un nouveau fichier, sur un lecteur réseau", "result": ["nom.pdf"], "seen": [["b'%PDF'"], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom d'un dossier existant", "result": ["dossier.pdf"], "seen": [["b'%PDF'"], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom d'un lecteur absent", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom d'un partage absent", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom avec des barres obliques", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom 'nom.'", "result": ["nom"], "seen": [["b'%PDF'"], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom 'nom '", "result": ["nom .pdf"], "seen": [["b'%PDF'"], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom 'nom.docx '", "result": ["nom.docx"], "seen": [["b'%PDF'"], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom ' nom.docx'", "result": [" nom.docx"], "seen": [["b'%PDF'"], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom '.docx'", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom '.a.docx'", "result": [".a.docx"], "seen": [["b'%PDF'"], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom 'nom..docx'", "result": ["nom..docx"], "seen": [["b'%PDF'"], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom 'sous/../no'", "result": ["nom.docx"], "seen": [["b'%PDF'"], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom ''", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom 'a?b.docx'", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom 'a*b.docx'", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom 'a<b.docx'", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom 'a>b.docx'", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom 'a|b.docx'", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom 'a\"b.docx'", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom 'a:b.docx'", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom 'a\\tb.docx'", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom 'xxxxxxxxxx'", "hresult": "0x80020009", "scode": "0x800A2391", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom omis", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom vide", "hresult": "0x80020005", "scode": null, "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom nul", "hresult": "0x80020005", "scode": null, "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom d'un autre document ouvert", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom d'un autre document ouvert, sur un partage", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom d'un autre document ouvert, sur un lecteur réseau", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom du modèle ouvert, tous ouverts sur un partage", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom d'un autre document ouvert, tous ouverts sur un partage", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom du modèle ouvert, tous ouverts sur un lecteur réseau", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format 17, nom d'un autre document ouvert, tous ouverts sur un lecteur réseau", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [[], "template-limites.docx"]}
 {"case": "ExportAsFixedFormat, format 17, nom d'un fichier en lecture seule", "hresult": "0x80020009", "scode": "0x80004005", "seen": [[], "template-limites.docx"]}
 {"case": "ExportAsFixedFormat, format 17, nom d'un fichier verrouillé", "hresult": "0x80020009", "scode": "0x80004005", "seen": [[], "template-limites.docx"]}
 {"case": "ExportAsFixedFormat, format 17, nom d'un dossier interdit", "hresult": "0x80020009", "scode": "0x80004005", "seen": [[], "template-limites.docx"]}
@@ -801,7 +949,7 @@
 {"case": "ExportAsFixedFormat, format 17, nom du modèle ouvert, sur un lecteur réseau", "hresult": "0x80020009", "scode": "0x80004005", "seen": [[], "template-limites.docx"]}
 {"case": "ExportAsFixedFormat, format 17, nom d'un nouveau fichier, sur un partage", "result": ["nom.pdf"], "seen": [["b'%PDF'"], "template-limites.docx"]}
 {"case": "ExportAsFixedFormat, format 17, nom d'un nouveau fichier, sur un lecteur réseau", "result": ["nom.pdf"], "seen": [["b'%PDF'"], "template-limites.docx"]}
-{"case": "ExportAsFixedFormat, format 17, nom d'un dossier existant", "result": ["sortie-68.pdf"], "seen": [["b'%PDF'"], "template-limites.docx"]}
+{"case": "ExportAsFixedFormat, format 17, nom d'un dossier existant", "result": ["dossier.pdf"], "seen": [["b'%PDF'"], "template-limites.docx"]}
 {"case": "ExportAsFixedFormat, format 17, nom d'un lecteur absent", "hresult": "0x80020009", "scode": "0x80004005", "seen": [[], "template-limites.docx"]}
 {"case": "ExportAsFixedFormat, format 17, nom d'un partage absent", "hresult": "0x80020009", "scode": "0x80004005", "seen": [[], "template-limites.docx"]}
 {"case": "ExportAsFixedFormat, format 17, nom avec des barres obliques", "hresult": "0x80020009", "scode": "0x80004005", "seen": [[], "template-limites.docx"]}
@@ -863,6 +1011,36 @@
 {"case": "SaveAs2, format inconnu et dossier absent", "hresult": "0x80020009", "scode": "0x800A1200", "seen": [[], "template-limites.docx"]}
 {"case": "SaveAs2, aucun argument", "hresult": "0x80020009", "scode": "0x800A1423", "seen": [[], "template-limites.docx"]}
 {"case": "SaveAs2, nom en .pdf, seul", "result": ["nom.pdf"], "seen": [["b'PK\\x03\\x04'"], "nom.pdf"]}
+{"case": "SaveAs, format : omis", "result": ["nom.docx"], "seen": [["b'PK\\x03\\x04'"], "nom.docx"]}
+{"case": "SaveAs, format : vide", "result": ["nom.docx"], "seen": [["b'PK\\x03\\x04'"], "nom.docx"]}
+{"case": "SaveAs, format : nul", "result": ["nom.docx"], "seen": [["b'PK\\x03\\x04'"], "nom.docx"]}
+{"case": "SaveAs, format : date", "hresult": "0x80020009", "scode": "0x800A239E", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format : 0", "result": ["nom.doc"], "seen": [["b'\\xd0\\xcf\\x11\\xe0'"], "nom.doc"]}
+{"case": "SaveAs, format : 1", "result": ["nom.dot"], "seen": [["b'\\xd0\\xcf\\x11\\xe0'"], "nom.dot"]}
+{"case": "SaveAs, format : 2", "result": ["nom.txt"], "seen": [["b'Cas '"], "nom.txt"]}
+{"case": "SaveAs, format : 12", "result": ["nom.docx"], "seen": [["b'PK\\x03\\x04'"], "nom.docx"]}
+{"case": "SaveAs, format : -1", "result": ["nom.docx"], "seen": [["b'PK\\x03\\x04'"], "nom.docx"]}
+{"case": "SaveAs, format : 1099511627776", "hresult": "0x80020005", "scode": null, "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format : 1.5", "result": ["nom.dot"], "seen": [["b'\\xd0\\xcf\\x11\\xe0'"], "nom.dot"]}
+{"case": "SaveAs, format : 2.0", "result": ["nom.txt"], "seen": [["b'Cas '"], "nom.txt"]}
+{"case": "SaveAs, format : 12.4", "result": ["nom.docx"], "seen": [["b'PK\\x03\\x04'"], "nom.docx"]}
+{"case": "SaveAs, format : True", "result": ["nom.dot"], "seen": [["b'\\xd0\\xcf\\x11\\xe0'"], "nom.dot"]}
+{"case": "SaveAs, format : False", "result": ["nom.doc"], "seen": [["b'\\xd0\\xcf\\x11\\xe0'"], "nom.doc"]}
+{"case": "SaveAs, format : [1]", "result": ["nom.doc"], "seen": [["b'\\xd0\\xcf\\x11\\xe0'"], "nom.doc"]}
+{"case": "SaveAs, format : 'abc'", "hresult": "0x80020005", "scode": null, "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format : 'True'", "hresult": "0x80020005", "scode": null, "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format : 'vrai'", "hresult": "0x80020005", "scode": null, "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format : ' 1 '", "hresult": "0x80020005", "scode": null, "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format : '0'", "hresult": "0x80020005", "scode": null, "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format : '12'", "hresult": "0x80020005", "scode": null, "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format : '17'", "hresult": "0x80020005", "scode": null, "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format : ''", "hresult": "0x80020005", "scode": null, "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, argument suivant : vide", "result": ["nom.pdf"], "seen": [["b'%PDF'"], "template-limites.docx"]}
+{"case": "SaveAs, argument suivant : nul", "result": ["nom.pdf"], "seen": [["b'%PDF'"], "template-limites.docx"]}
+{"case": "SaveAs, argument suivant : 'abc'", "hresult": "0x80020005", "scode": null, "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, format inconnu et dossier absent", "hresult": "0x80020009", "scode": "0x800A1200", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, aucun argument", "hresult": "0x80020009", "scode": "0x800A1423", "seen": [[], "template-limites.docx"]}
+{"case": "SaveAs, nom en .pdf, seul", "result": ["nom.pdf"], "seen": [["b'PK\\x03\\x04'"], "nom.pdf"]}
 {"case": "ExportAsFixedFormat, format : omis", "hresult": "0x8002000F", "scode": null, "seen": [[], "template-limites.docx"]}
 {"case": "ExportAsFixedFormat, format : vide", "hresult": "0x80020009", "scode": "0x80070057", "seen": [[], "template-limites.docx"]}
 {"case": "ExportAsFixedFormat, format : nul", "hresult": "0x80020005", "scode": null, "seen": [[], "template-limites.docx"]}
@@ -897,9 +1075,14 @@
 {"case": "SaveAs2 sans nom, après un autre SaveAs2 : fichier changé", "result": true}
 {"case": "SaveAs2 sans nom, format 12 : fichier changé", "result": true}
 {"case": "SaveAs2 sans nom, format 16 : fichier changé", "result": true}
+{"case": "SaveAs sans nom, en écriture : fichier changé", "result": true}
+{"case": "SaveAs sans nom, après un autre SaveAs : fichier changé", "result": true}
+{"case": "SaveAs sans nom, format 12 : fichier changé", "result": true}
+{"case": "SaveAs sans nom, format 16 : fichier changé", "result": true}
 {"case": "valeur trop longue, repère absent", "hresult": "0x80020009", "scode": "0x800A16DE"}
 {"case": "valeur trop longue, document fermé", "hresult": "0x80020009", "scode": "0x800A16C1"}
 {"case": "SaveAs2, format inconnu et document fermé", "hresult": "0x80010108", "scode": null}
+{"case": "SaveAs, format inconnu et document fermé", "hresult": "0x80010108", "scode": null}
 {"case": "Close, SaveChanges : omis", "result": null}
 {"case": "Close, SaveChanges : vide", "result": null}
 {"case": "Close, SaveChanges : nul", "hresult": "0x80020009", "scode": "0x800A107A"}
@@ -934,6 +1117,7 @@
 {"case": "après Close, Documents.Open, Documents gardé", "result": null}
 {"case": "après Close, Document.Content", "hresult": "0x80010108", "scode": null}
 {"case": "après Close, Document.SaveAs2", "hresult": "0x80010108", "scode": null}
+{"case": "après Close, Document.SaveAs", "hresult": "0x80010108", "scode": null}
 {"case": "après Close, Document.ExportAsFixedFormat", "hresult": "0x80010108", "scode": null}
 {"case": "après Close, Document.Close", "hresult": "0x80010108", "scode": null}
 {"case": "après Close, Range.Find", "hresult": "0x80020009", "scode": "0x800A16C1"}
@@ -955,6 +1139,7 @@
 {"case": "une fois Word arrêté, Documents.Open, Documents gardé", "python": "AttributeError"}
 {"case": "une fois Word arrêté, Document.Content", "hresult": "0x800706BA", "scode": null}
 {"case": "une fois Word arrêté, Document.SaveAs2", "hresult": "0x800706BA", "scode": null}
+{"case": "une fois Word arrêté, Document.SaveAs", "hresult": "0x800706BA", "scode": null}
 {"case": "une fois Word arrêté, Document.ExportAsFixedFormat", "hresult": "0x800706BA", "scode": null}
 {"case": "une fois Word arrêté, Document.Close", "hresult": "0x800706BA", "scode": null}
 {"case": "une fois Word arrêté, Range.Find", "hresult": "0x800706BA", "scode": null}
@@ -995,3 +1180,13 @@
 {"case": "Quit() après remplacé, ReadOnly=False", "result": null, "seen": [[""], [], true]}
 {"case": "Close() après remplacé, PDF, ReadOnly=False", "result": null, "seen": [[], ["a-fermer"]]}
 {"case": "Quit() après remplacé, PDF, ReadOnly=False", "result": null, "seen": [[""], [], true]}
+{"case": "Close() après remplacé, PDF par SaveAs, ReadOnly=True", "hresult": "0x80020009", "scode": "0x800A1423", "seen": [["Save As"], []]}
+{"case": "Quit() après remplacé, PDF par SaveAs, ReadOnly=True", "result": null, "seen": [[""], [], true]}
+{"case": "Close() après remplacé, DOCX par SaveAs, ReadOnly=True", "result": null, "seen": [[], []]}
+{"case": "Quit() après remplacé, DOCX par SaveAs, ReadOnly=True", "result": null, "seen": [[], [], true]}
+{"case": "Close() après remplacé, DOCX par SaveAs, PDF par SaveAs, repère absent, ReadOnly=True", "result": null, "seen": [[], []]}
+{"case": "Quit() après remplacé, DOCX par SaveAs, PDF par SaveAs, repère absent, ReadOnly=True", "result": null, "seen": [[], [], true]}
+{"case": "Close() après remplacé, DOCX par SaveAs, remplacé de nouveau, ReadOnly=True", "result": null, "seen": [[], ["rendu"]]}
+{"case": "Quit() après remplacé, DOCX par SaveAs, remplacé de nouveau, ReadOnly=True", "result": null, "seen": [[""], [], true]}
+{"case": "Close() après remplacé, PDF par SaveAs, ReadOnly=False", "result": null, "seen": [[], ["a-fermer"]]}
+{"case": "Quit() après remplacé, PDF par SaveAs, ReadOnly=False", "result": null, "seen": [[""], [], true]}

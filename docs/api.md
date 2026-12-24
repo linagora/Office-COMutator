@@ -184,6 +184,7 @@ Comme Word, l'adaptateur COM rend `0x80010108` et `0x800706BA` directement, comm
 | `Documents.Open` | lire le fichier, puis ouvrir un document avec son contenu |
 | `Document.Content.Find.Execute` | remplacer, puis rendre `found` |
 | `Document.SaveAs2`, `Document.ExportAsFixedFormat` | enregistrer, puis écrire le fichier |
+| `Document.SaveAs` | de même ; le proxy reçoit la même demande que pour `SaveAs2` |
 | `Document.Close` | fermer le document |
 | `Application.Quit` | quitter |
 
@@ -192,7 +193,7 @@ Il envoie au proxy chaque argument donné par l'application cliente, sous son [n
 Un argument omis n'arrive pas, ou arrive comme une erreur `DISP_E_PARAMNOTFOUND` (`0x80020004`). L'adaptateur COM complète alors la demande :
 
 - `Find.Execute` : avec la [propriété](compatibility-matrix.md#arguments-omis) du même objet `Find` ;
-- `Document.SaveAs2` : avec `FileFormat=12` ;
+- `Document.SaveAs2` et `Document.SaveAs` : avec `FileFormat=12` ;
 - `Document.Close` et `Application.Quit` : avec `SaveChanges=0`, si [rien ne serait perdu](compatibility-matrix.md#fermeture-sans-savechanges).
 
 Il n'envoie pas les autres arguments omis. Il n'envoie jamais `null` : pour le proxy, c'est un argument omis, alors que Word distingue les deux ([détail](compatibility-matrix.md#valeurs-inattendues)).

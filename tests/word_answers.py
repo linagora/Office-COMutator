@@ -70,7 +70,11 @@ NAMES = (
     *(f"a{sign}b.docx" for sign in '?*<>|":\t'),
     "x" * 300 + ".docx",
 )
-SAVES = (("SaveAs2", DOCX), ("SaveAs2", DEFAULT_FORMAT), ("SaveAs2", PDF), ("ExportAsFixedFormat", PDF))
+SAVE_METHODS = ("SaveAs2", "SaveAs")
+SAVES = (
+    *((method, file_format) for method in SAVE_METHODS for file_format in (DOCX, DEFAULT_FORMAT, PDF)),
+    ("ExportAsFixedFormat", PDF),
+)
 FIND_PROPERTIES = ("Text", *(name for name in EXECUTE if name not in ("FindText", "ReplaceWith", "Replace")))
 TOO_LONG = "x" * 256
 NETWORK_DRIVE = "N:"
@@ -196,7 +200,7 @@ def ask_about_members(program, template):
     for name, thing, members in (
         ("Application", application, ("Visible", "DisplayAlerts", "Documents", "Quit")),
         ("Documents", application.Documents, ("Open",)),
-        ("Document", document, ("Content", "SaveAs2", "ExportAsFixedFormat", "Close")),
+        ("Document", document, ("Content", *SAVE_METHODS, "ExportAsFixedFormat", "Close")),
         ("Range", area, ("Find",)),
         ("Find", find, (*FIND_PROPERTIES, "Replacement", "ClearFormatting", "Execute")),
         ("Replacement", find.Replacement, ("Text", "ClearFormatting")),
@@ -438,9 +442,10 @@ def ask_to_save(program, folder, template):
         "du modèle ouvert": template,
     }
 
-    def new_folder():
-        path = folder / f"sortie-{next(numbers)}"
-        path.mkdir()
+    def new_folder(subfolder=""):
+        # Le nom du dossier numéroté ne doit pas paraître dans une réponse : une question de plus changerait les autres.
+        path = folder / f"sortie-{next(numbers)}" / subfolder
+        path.mkdir(parents=True)
         return path
 
     def ask(case, method, *arguments, opened=template):
@@ -469,7 +474,7 @@ def ask_to_save(program, folder, template):
             **name_each_way(files),
             "d'un nouveau fichier, sur un partage": through_network(new_folder() / "nom"),
             "d'un nouveau fichier, sur un lecteur réseau": through_drive(new_folder() / "nom"),
-            "d'un dossier existant": str(new_folder()),
+            "d'un dossier existant": str(new_folder("dossier")),
             "d'un lecteur absent": "Q:\\a.docx",
             "d'un partage absent": r"\\localhost\absent\nom",
             "avec des barres obliques": new_folder().as_posix() + "/nom.docx",
@@ -488,7 +493,7 @@ def ask_to_save(program, folder, template):
                 case = f"format {file_format}, nom {label}, tous ouverts sur {place}"
                 ask(case, method, name(path), file_format, opened=name(template))
 
-    for method in ("SaveAs2", "ExportAsFixedFormat"):
+    for method in (*SAVE_METHODS, "ExportAsFixedFormat"):
         for label, value in VALUES.items():
             ask(f"format : {label}", method, f"{new_folder()}\\nom", value)
         # Aucun nombre : après l'export, Windows ouvrirait le PDF.
@@ -500,25 +505,29 @@ def ask_to_save(program, folder, template):
 
 
 def ask_to_save_without_name(program, folder, template):
-    """Enregistre sans nom un document ouvert en écriture."""
-    path, new = folder / "en-ecriture.docx", folder / "nouveau.docx"
-    shutil.copyfile(template, path)
-    document = program.open(str(path), False, False)
+    """Enregistre sans nom, avec chacune des deux méthodes, un document ouvert en écriture."""
+    for method in SAVE_METHODS:
+        path, new = folder / f"en-ecriture-{method}.docx", folder / f"nouveau-{method}.docx"
+        shutil.copyfile(template, path)
+        document = program.open(str(path), False, False)
 
-    def save(file, *arguments):
-        before = file.read_bytes()
-        document.SaveAs2(*arguments)
-        return file.read_bytes() != before
+        def save(file, *arguments):
+            before = file.read_bytes()
+            getattr(document, method)(*arguments)
+            return file.read_bytes() != before
 
-    replace(document, "{{nom}}", "Dupont")
-    program.ask("SaveAs2 sans nom, en écriture : fichier changé", lambda: save(path))
-    document.SaveAs2(str(new), DOCX)
-    replace(document, "Dupont", "Martin")
-    program.ask("SaveAs2 sans nom, après un autre SaveAs2 : fichier changé", lambda: save(new))
-    for before, after, file_format in (("Martin", "Durand", DOCX), ("Durand", "Moreau", DEFAULT_FORMAT)):
-        replace(document, before, after)
-        program.ask(f"SaveAs2 sans nom, format {file_format} : fichier changé", lambda: save(new, OMITTED, file_format))
-    program.close_all()
+        def ask(case, *arguments):
+            program.ask(f"{method} sans nom, {case} : fichier changé", lambda: save(*arguments))
+
+        replace(document, "{{nom}}", "Dupont")
+        ask("en écriture", path)
+        getattr(document, method)(str(new), DOCX)
+        replace(document, "Dupont", "Martin")
+        ask(f"après un autre {method}", new)
+        for before, after, file_format in (("Martin", "Durand", DOCX), ("Durand", "Moreau", DEFAULT_FORMAT)):
+            replace(document, before, after)
+            ask(f"format {file_format}", new, OMITTED, file_format)
+        program.close_all()
 
 
 def ask_two_mistakes(program, template):
@@ -529,7 +538,8 @@ def ask_two_mistakes(program, template):
     document.Close(0)
     program.ask("valeur trop longue, document fermé", lambda: execute(find, ReplaceWith=TOO_LONG))
     path = str(template.with_name("trop-tard"))
-    program.ask("SaveAs2, format inconnu et document fermé", lambda: document.SaveAs2(path, 9999))
+    for method in SAVE_METHODS:
+        program.ask(f"{method}, format inconnu et document fermé", lambda: getattr(document, method)(path, 9999))
 
 
 def ask_with_save_changes(program, template):
@@ -553,7 +563,7 @@ def list_calls(program, template, other):
     replace(document, "{{nom}}", "Dupont")
     # pywin32 demande le numéro d'un membre lors de son premier emploi. Une fois Word quitté, c'est trop tard.
     for thing, names in (
-        (document, ("Content", "SaveAs2", "ExportAsFixedFormat", "Close")),
+        (document, ("Content", *SAVE_METHODS, "ExportAsFixedFormat", "Close")),
         (find, ("Text", "MatchCase", "ClearFormatting", "Execute")),
         (replacement, ("Text", "ClearFormatting")),
     ):
@@ -567,6 +577,7 @@ def list_calls(program, template, other):
         "Documents.Open, Documents gardé": lambda: documents.Open(str(other), False, True).Close(0),
         "Document.Content": lambda: bool(document.Content),
         "Document.SaveAs2": lambda: document.SaveAs2(too_late, DOCX),
+        "Document.SaveAs": lambda: document.SaveAs(too_late, DOCX),
         "Document.ExportAsFixedFormat": lambda: document.ExportAsFixedFormat(too_late, PDF),
         "Document.Close": lambda: document.Close(0),
         "Range.Find": lambda: bool(area.Find),
@@ -632,8 +643,8 @@ def ask_to_leave(name, folder, template, titles):
     """Ferme ou quitte sans argument, selon ce qui a été fait depuis l'ouverture."""
     numbers = itertools.count()
 
-    def save(document, suffix, file_format):
-        document.SaveAs2(str(folder / f"rendu-{next(numbers)}.{suffix}"), file_format)
+    def save(document, suffix, file_format, method="SaveAs2"):
+        getattr(document, method)(str(folder / f"rendu-{next(numbers)}.{suffix}"), file_format)
 
     def read_files():
         return {file: file.read_bytes() for kind in ("a-fermer", "rendu") for file in folder.glob(f"{kind}-*.docx")}
@@ -644,6 +655,8 @@ def ask_to_leave(name, folder, template, titles):
         "repère absent": lambda document: replace(document, "{{absent}}", "Dupont"),
         "DOCX": lambda document: save(document, "docx", DOCX),
         "PDF": lambda document: save(document, "pdf", PDF),
+        "DOCX par SaveAs": lambda document: save(document, "docx", DOCX, "SaveAs"),
+        "PDF par SaveAs": lambda document: save(document, "pdf", PDF, "SaveAs"),
         "fermé": lambda document: document.Close(0),
     }
     cases = (
@@ -659,6 +672,11 @@ def ask_to_leave(name, folder, template, titles):
         (False, "repère absent"),
         (False, "remplacé"),
         (False, "remplacé", "PDF"),
+        (True, "remplacé", "PDF par SaveAs"),
+        (True, "remplacé", "DOCX par SaveAs"),
+        (True, "remplacé", "DOCX par SaveAs", "PDF par SaveAs", "repère absent"),
+        (True, "remplacé", "DOCX par SaveAs", "remplacé de nouveau"),
+        (False, "remplacé", "PDF par SaveAs"),
     )
     for read_only, *case in cases:
         program = Program(name)

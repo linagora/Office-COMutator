@@ -54,6 +54,7 @@ Dans l'ordre de Word, qui sert aux appels par position :
 - `Document.SaveAs2` : `FileName`, `FileFormat`, `LockComments`, `Password`, `AddToRecentFiles`, `WritePassword`, `ReadOnlyRecommended`, `EmbedTrueTypeFonts`, `SaveNativePictureFormat`, `SaveFormsData`, `SaveAsAOCELetter`, `Encoding`, `InsertLineBreaks`, `AllowSubstitutions`, `LineEnding`, `AddBiDiMarks`, `CompatibilityMode`.
 - `Document.ExportAsFixedFormat` : `OutputFileName`, `ExportFormat`, `OpenAfterExport`, `OptimizeFor`, `Range`, `From`, `To`, `Item`, `IncludeDocProps`, `KeepIRM`, `CreateBookmarks`, `DocStructureTags`, `BitmapMissingFonts`, `UseISO19005_1`, `FixedFormatExtClassPtr`.
 - `Document.Close` et `Application.Quit` : `SaveChanges`, `OriginalFormat`, `RouteDocument`.
+- `Document.SaveAs` : les mêmes, sauf `CompatibilityMode`, qui n'existe pas.
 
 ### Demande de `Word.Application`
 
@@ -374,7 +375,7 @@ Le proxy traite chaque demande comme venant d'un objet neuf. L'adaptateur COM re
 - sans nom, `SaveAs2` enregistre un DOCX dans le fichier ouvert, sauf si le document est en lecture seule ;
 - après un DOCX, c'est ce nouveau fichier qui est ouvert, et non plus le modèle : il n'est plus en lecture seule, et rouvrir le modèle donne un autre document. Après un PDF, rien ne change.
 
-Un nom peut avoir des barres obliques, comme `C:/sorties/a.pdf`. L'adaptateur COM l'accepte toujours. Word a refusé un tel nom pour un PDF dans quatre relevés complets sur six, avec l'erreur d'un fichier impossible à écrire, et l'a accepté dans tous les essais plus courts. La cause n'est pas connue.
+Un nom peut avoir des barres obliques, comme `C:/sorties/a.pdf`. L'adaptateur COM l'accepte toujours. Word a refusé un tel nom pour un PDF dans sept relevés sur neuf, avec l'erreur d'un fichier impossible à écrire. Il l'a accepté dans les deux autres, et dans des essais plus courts. La cause n'est pas connue.
 
 Word accepte les formats -1 à 26 dans `SaveAs2`, 17 (PDF) et 18 (XPS) dans `ExportAsFixedFormat`. Sans `FileFormat`, ou avec `16`, son format par défaut, il enregistre le même DOCX qu'avec `12`. Le proxy refuse les formats qu'il ne produit pas.
 
@@ -414,7 +415,7 @@ Le texte du PDF est celui de Word, mais pas toujours sa présentation :
 - La coupure automatique des mots n'est pas faite : les lignes ne finissent pas au même endroit.
 - Un emoji est imprimé en noir et blanc.
 - La mise en forme que les moteurs [perdent](#mise-en-forme-perdue-par-les-moteurs) manque aussi dans le PDF.
-- Word ne tire des titres un plan de navigation qu'avec `SaveAs2`. ONLYOFFICE en met un dans tous les PDF, Euro-Office dans aucun.
+- Word ne tire des titres un plan de navigation qu'avec `SaveAs2` et `SaveAs`. ONLYOFFICE en met un dans tous les PDF, Euro-Office dans aucun.
 - Euro-Office n'y met pas les balises d'accessibilité, que Word et ONLYOFFICE écrivent toujours.
 
 ### Symboles

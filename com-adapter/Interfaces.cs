@@ -42,6 +42,16 @@ public interface _Document
     [DispId(41)]
     Range Content { get; }
 
+    [DispId(376)]
+    void SaveAs([In, Optional] ref object FileName, [In, Optional] ref object FileFormat,
+        [In, Optional] ref object LockComments, [In, Optional] ref object Password,
+        [In, Optional] ref object AddToRecentFiles, [In, Optional] ref object WritePassword,
+        [In, Optional] ref object ReadOnlyRecommended, [In, Optional] ref object EmbedTrueTypeFonts,
+        [In, Optional] ref object SaveNativePictureFormat, [In, Optional] ref object SaveFormsData,
+        [In, Optional] ref object SaveAsAOCELetter, [In, Optional] ref object Encoding,
+        [In, Optional] ref object InsertLineBreaks, [In, Optional] ref object AllowSubstitutions,
+        [In, Optional] ref object LineEnding, [In, Optional] ref object AddBiDiMarks);
+
     [DispId(568)]
     void SaveAs2([In, Optional] ref object FileName, [In, Optional] ref object FileFormat,
         [In, Optional] ref object LockComments, [In, Optional] ref object Password,
