@@ -26,6 +26,8 @@ import pythoncom
 import win32com.client
 import win32gui
 import win32process
+from probe_word import EXECUTE, OMITTED
+from word_answers import EMPTY
 
 ROOT = Path(__file__).resolve().parent.parent
 ADAPTER = ROOT / "artifacts" / "com-adapter"
@@ -46,6 +48,9 @@ WD_EXPORT_FORMAT_PDF = 17
 WD_FIND_STOP = 0
 WD_FORMAT_XML_DOCUMENT = 12
 WD_REPLACE_ALL = 2
+
+# Ce que le moteur accepte à chaque position quand il cherche {{nom}} sans respecter la casse.
+ANY_CASE = ["{", "{", "nN", "oO", "mM", "}", "}"]
 
 VBSCRIPT = """
 Set word = CreateObject("PocWord.Application")
@@ -272,6 +277,11 @@ def read_replacements(file):
     # Le document rendu commence par les ordres que le faux moteur a reçus pour lui.
     orders, _ = json.JSONDecoder().raw_decode(Path(file).read_text(encoding="latin-1"))
     return [(order["find"], *order["paragraphs"]) for action, order in orders if action == "replace"]
+
+
+def execute_only(find, **arguments):
+    """Appelle Find.Execute avec ces seuls arguments. Les autres sont omis."""
+    return find.Execute(*(dict.fromkeys(EXECUTE, OMITTED) | arguments).values())
 
 
 def replace(document, text, value):
@@ -509,6 +519,114 @@ class FolderTest(ComTest):
         output = self.folder / "remplacements.docx"
         document.SaveAs2(str(output), WD_FORMAT_XML_DOCUMENT)
         return read_replacements(output)
+
+
+class FindTest(FolderTest):
+    """Les propriétés d'un Find, que Word donne aux arguments omis."""
+
+    def test_an_omitted_argument_takes_the_property_of_the_same_find(self):
+        document = self.open()
+        find = document.Content.Find
+        find.Text, find.MatchCase, find.Replacement.Text = "{{nom}}", True, "Dupont"
+        self.assertIs(execute_only(find, Replace=WD_REPLACE_ALL), True)
+        # Execute écrit ses arguments dans les propriétés, qui servent à l'appel suivant.
+        execute_only(find, MatchCase=False, ReplaceWith="Martin", Replace=WD_REPLACE_ALL)
+        self.assertEqual((find.Text, find.MatchCase, find.Replacement.Text), ("{{nom}}", False, "Martin"))
+        execute_only(find, Replace=WD_REPLACE_ALL)
+        self.assertEqual(
+            self.replacements(document), [(list("{{nom}}"), "Dupont"), (ANY_CASE, "Martin"), (ANY_CASE, "Martin")]
+        )
+
+    def test_refuses_a_property_never_compared_to_word(self):
+        """Comme si l'application cliente l'avait donnée en argument."""
+        document = self.open()
+        for name, value in (("Forward", False), ("Wrap", 1), ("MatchWildcards", True), ("Format", True)):
+            find = document.Content.Find
+            setattr(find, name, value)
+            with self.subTest(name), self.assertFails(0x80020009, 0x80004001):
+                execute_only(find, FindText="{{nom}}", ReplaceWith="Dupont", Replace=WD_REPLACE_ALL)
+        self.assertEqual(self.replacements(document), [])
+
+    def test_each_reading_of_content_gives_a_new_find(self):
+        document = self.open()
+        area = document.Content
+        area.Find.Text = area.Find.Replacement.Text = "a"
+        self.assertEqual((area.Find.Text, area.Find.Replacement.Text), ("a", "a"))
+        new = document.Content.Find
+        names = ("Text", "MatchCase", "MatchWholeWord", "MatchWildcards", "MatchSoundsLike", "MatchAllWordForms")
+        self.assertEqual([getattr(new, name) for name in names], ["", *[False] * 5])
+        self.assertEqual((new.Forward, new.Wrap, new.Format, new.Replacement.Text), (True, 0, False, ""))
+
+    def test_converts_a_property_like_word(self):
+        find = self.open().Content.Find
+        for member, given, read in (
+            ("Text", 12, "12"),
+            ("Text", True, "True"),
+            ("Text", "x" * 256, "x" * 256),
+            ("Text", EMPTY, ""),
+            ("MatchCase", " 1 ", True),
+            ("MatchCase", False, False),
+            ("MatchCase", 12, True),
+            ("Forward", EMPTY, False),
+            ("Wrap", 1.5, 2),
+            ("Wrap", " 1 ", 1),
+        ):
+            with self.subTest(member, given=given):
+                setattr(find, member, given)
+                self.assertEqual(getattr(find, member), read)
+                self.assertIs(type(getattr(find, member)), type(read))
+
+    def test_converts_the_arguments_of_execute_like_word(self):
+        document = self.open()
+        for value in (12, True, EMPTY):
+            find = document.Content.Find
+            execute_only(find, FindText="{{nom}}", MatchCase=1, ReplaceWith=value, Replace=WD_REPLACE_ALL)
+        self.assertEqual(self.replacements(document), [(list("{{nom}}"), value) for value in ("12", "-1", "")])
+
+    def test_refuses_a_wrong_property_like_word(self):
+        find = self.open().Content.Find
+        for target, member, value, codes in (
+            (find, "MatchCase", "abc", (0x80020005,)),
+            (find, "MatchCase", None, (0x80020005,)),
+            (find, "Text", None, (0x80020005,)),
+            (find, "Text", pythoncom.Empty, (0x8002000F,)),
+            (find, "Wrap", 2**40, (0x8002000A,)),
+            (find, "Wrap", 3, (0x80020009, 0x800A1200)),
+        ):
+            before = getattr(target, member)
+            with self.subTest(member, value=value):
+                with self.assertFails(*codes):
+                    setattr(target, member, value)
+                self.assertEqual(getattr(target, member), before)
+
+    def test_a_wrong_argument_of_execute_leaves_the_former_ones_written(self):
+        """Word les lit et les écrit dans l'ordre, jusqu'à celui qui est faux."""
+        document = self.open()
+        for name, value, code in (
+            ("Wrap", "abc", 0x80020005),
+            ("Wrap", None, 0x80020005),
+            ("Wrap", 3, 0x800A1200),
+            ("ReplaceWith", "x" * 256, 0x800A16DE),
+        ):
+            find = document.Content.Find
+            with self.subTest(name, value=value):
+                with self.assertFails(0x80020009, code):
+                    execute_only(find, **{"FindText": "{{nom}}", "MatchCase": True, "ReplaceWith": "a", name: value})
+                self.assertEqual((find.Text, find.MatchCase, find.Replacement.Text), ("{{nom}}", True, ""))
+        self.assertEqual(self.replacements(document), [])
+
+    def test_a_too_long_value_erases_the_former_one(self):
+        """Word oublie la valeur précédente en refusant la nouvelle."""
+        find = self.open().Content.Find
+        for way, refuse in {
+            "Replacement.Text": lambda: setattr(find.Replacement, "Text", "x" * 256),
+            "Execute": lambda: execute_only(find, ReplaceWith="x" * 256),
+        }.items():
+            find.Replacement.Text = "Dupont"
+            with self.subTest(way):
+                with self.assertFails(0x80020009, 0x800A16DE):
+                    refuse()
+                self.assertEqual(find.Replacement.Text, "")
 
 
 class DocumentTest(FolderTest):

@@ -41,12 +41,14 @@ public abstract class ComObject : IDispatch, ICustomQueryInterface
 {
     const int Ok = 0;
     const int BadIndex = unchecked((int)0x8002000B);
+    const short BooleansAsWords = 2;
 
     static readonly object turn = new object();
     static readonly Dictionary<Type, VarEnum> comTypes = new Dictionary<Type, VarEnum>
     {
         [typeof(bool)] = VarEnum.VT_BOOL,
         [typeof(int)] = VarEnum.VT_I4,
+        [typeof(string)] = VarEnum.VT_BSTR,
     };
 
     readonly Type description;
@@ -165,7 +167,6 @@ public abstract class ComObject : IDispatch, ICustomQueryInterface
         object[] values = arguments.cArgs == 0
             ? new object[0] : Marshal.GetObjectsForNativeVariants(arguments.rgvarg, arguments.cArgs);
         bool asMethod = kind.HasFlag(INVOKEKIND.INVOKE_FUNC), asRead = kind.HasFlag(INVOKEKIND.INVOKE_PROPERTYGET);
-        PropertyInfo property = GetType().GetProperty(member?.Name ?? "");
         switch (member)
         {
             case MethodInfo method when asMethod:
@@ -174,15 +175,27 @@ public abstract class ComObject : IDispatch, ICustomQueryInterface
                 throw new WordError(0x800A16E6, member.Name + " n'est pas une propriété.");
             case PropertyInfo when asRead:
                 return values.Length == 0
-                    ? Run(property.GetGetMethod())
-                    : throw new WordError(0x80020011, member.Name + " se lit sans argument.");
+                    ? Read(member.Name) : throw new WordError(0x80020011, member.Name + " se lit sans argument.");
             case PropertyInfo when asMethod:
                 throw new WordError(0x800A16E7, member.Name + " n'est pas une méthode.");
-            case PropertyInfo when property.CanWrite:
-                return Run(property.GetSetMethod(), ConvertLikeWord(values.Single(), property.PropertyType));
+            case PropertyInfo { CanWrite: true }:
+                Write(member.Name, values.Single());
+                return null;
             default:
                 throw new WordError(0x80020003, "Numéro inconnu, ou propriété en lecture seule.");
         }
+    }
+
+    internal object Read(string property)
+    {
+        return Run(GetType().GetProperty(property).GetGetMethod());
+    }
+
+    /// <summary>Écrit une propriété, avec une valeur qui vient d'elle ou d'un argument sans type imposé.</summary>
+    internal void Write(string property, object value, bool isTyped = true)
+    {
+        PropertyInfo target = GetType().GetProperty(property);
+        Run(target.GetSetMethod(), ConvertLikeWord(value, target.PropertyType, isTyped));
     }
 
     object Run(MethodInfo method, params object[] values)
@@ -221,12 +234,21 @@ public abstract class ComObject : IDispatch, ICustomQueryInterface
         return named;
     }
 
-    /// <summary>Convertit une valeur. Un entier reçoit -1 pour True, et non 1 comme avec .NET.</summary>
-    static object ConvertLikeWord(object value, Type type)
+    /// <summary>
+    /// Convertit une valeur. Là où le type est imposé, dans une propriété surtout, Word fait de True le texte « True »
+    /// et rend une erreur directe. Ailleurs, il en fait « -1 », et met l'erreur dans une exception.
+    /// </summary>
+    static object ConvertLikeWord(object value, Type type, bool isTyped)
     {
+        if (value == Type.Missing)
+        {
+            throw new WordError(0x8002000F, "Valeur absente.");
+        }
         object converted = null;
-        int code = VariantChangeType(ref converted, ref value, 0, (short)comTypes[type]);
-        return code == Ok ? converted : throw new WordError(unchecked((uint)code), "Valeur impossible à convertir.");
+        int code = VariantChangeType(
+            ref converted, ref value, isTyped ? BooleansAsWords : (short)0, (short)comTypes[type]);
+        return code == Ok ? converted
+            : throw new WordError(unchecked((uint)code), "Valeur impossible à convertir.") { Direct = isTyped };
     }
 
     [DllImport("oleaut32.dll")]
