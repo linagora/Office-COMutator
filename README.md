@@ -133,6 +133,28 @@ L'adaptateur COM a le sien sur le poste, `%LOCALAPPDATA%\Office-COMutator\adapte
 
 Une erreur imprévue y laisse aussi son type (`error`) et l'endroit du code (`at`). Au-delà de 5 Mo, ce fichier devient `adapter.log.1` et remplace le précédent.
 
+## Essayer ses modèles
+
+Pour savoir quels modèles le service accepte, donner le dossier qui les contient. Il faut aussi Python 3.9 ou plus récent.
+
+```bash
+scripts/try-templates.sh onlyoffice ~/modeles
+```
+
+Le script démarre une installation séparée, y passe chaque modèle du dossier et de ses sous-dossiers, puis la supprime. Il ne change aucun modèle, n'en garde aucune copie et n'envoie rien hors de la machine. Pour y trouver un texte à remplacer, il lit lui-même les modèles que le service accepte. Une ligne par modèle dit ce que le service en rend et, après les deux points, ce qu'il refuse :
+
+```console
+DOCX et PDF     convention.docx (textes remplacés : 12 sur 12)
+DOCX seulement  lettres/rappel.docx (textes remplacés : 3 sur 3) : PDF d'un modèle qui contient un commentaire
+aucun document  lettres/relance.docx : le modèle contient une ligne de tableau masquée
+```
+
+Le relevé finit par le nombre de modèles pour chaque cause de refus, à chercher dans la [matrice de compatibilité](docs/compatibility-matrix.md). Le service s'arrête à la première cause : une fois celle-ci corrigée, repasser le modèle peut en montrer une autre.
+
+Les textes remplacés sont ceux qui ressemblent à un repère, comme `{{nom}}`, `[nom]` ou `………`. S'il n'y en a pas, c'est le mot le plus long.
+
+Les [polices du site](#ajouter-des-polices) comptent. Les réglages du fichier `.env` ne comptent pas : au besoin, les écrire devant la commande, comme `COMUTATOR_MAX_SIZE_MB=100 scripts/try-templates.sh …`.
+
 ## Tester
 
 Il faut aussi Python 3.12 ou plus récent.

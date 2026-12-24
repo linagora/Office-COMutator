@@ -22,7 +22,7 @@ from unittest import mock
 
 import check_documents
 from damaged_docx import damaged, damaged_templates, with_zeros
-from docx_text import W, paragraph_text, parse, texts, xml_data
+from docx_text import STRICT, TRANSITIONAL, W, paragraph_text, parse, texts, xml_data
 from unsupported_docx import (
     FORMULA,
     OLD_DATE,
@@ -415,6 +415,90 @@ class DocumentationTest(unittest.TestCase):
         self.assertEqual({name: value for names, value in rows for name in re.findall(r"\w+", names)}, defaults)
         described = re.findall(r"^\| `(COMUTATOR_\w+)` \| (?:aucune|`([^`]+)`)", readme, re.MULTILINE)
         self.assertEqual(set(described), set(re.findall(r"\$\{(COMUTATOR_\w+):(?:\?|-([^}]+))", compose_yaml)))
+
+
+class TemplatesTest(unittest.TestCase):
+    """scripts/try-templates.sh, qui démarre sa propre installation du service."""
+
+    maxDiff = None
+
+    def test_tells_what_the_service_makes_of_each_template_of_a_folder(self):
+        hidden_text = "<w:p><w:r><w:rPr><w:vanish/></w:rPr><w:t>masqué</w:t></w:r></w:p>"
+        # Un texte de 256 caractères, et un repère à cheval sur le bord d'un lien.
+        refused_texts = (
+            f"<w:p><w:r><w:t>[{'consigne ' * 28}xx]</w:t></w:r></w:p>"
+            '<w:p><w:hyperlink w:anchor="a"><w:r><w:t>{{no</w:t></w:r></w:hyperlink><w:r><w:t>m}}</w:t></w:r></w:p>'
+        )
+        files = {
+            "autres/ancien.doc": b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1",
+            "autres/ligne masquée.docx": unsupported_templates(TEMPLATE)["une ligne de tableau masquée"],
+            "autres/photo.DOCX": b"\x89PNG\r\n\x1a\n",
+            "autres/repères refusés.docx": with_body(TEMPLATE, refused_texts),
+            "autres/sans repère.docx": damaged(
+                TEMPLATE, "word/document.xml", lambda part: re.sub(rb"{{\w+}}", b"", part)
+            ),
+            "autres/sans texte.docx": damaged(
+                TEMPLATE, "word/document.xml", lambda part: re.sub(rb"<w:t[ >].*?</w:t>", b"", part)
+            ),
+            "autres/strict.docx": damaged(
+                TEMPLATE, "word/document.xml", lambda part: part.replace(TRANSITIONAL, STRICT)
+            ),
+            "autres/texte masqué.docx": with_body(TEMPLATE, hidden_text),
+            "modèle.docx": TEMPLATE,
+            "notes.txt": b"",
+            "~$modèle.docx": b"",
+            "._modèle.docx": b"",
+        }
+        with tempfile.TemporaryDirectory() as parent:
+            folder = Path(parent, "modèles")
+            for name, content in files.items():
+                (folder / name).parent.mkdir(parents=True, exist_ok=True)
+                (folder / name).write_bytes(content)
+            (folder / "autres/absent.docx").symlink_to("nulle part")
+            (folder / "privé").mkdir(mode=0)
+            dates = {path: path.lstat().st_mtime_ns for path in folder.rglob("*")}
+            engine = os.environ["COMUTATOR_ENGINE"]
+            command = [ROOT / "scripts/try-templates.sh", engine, folder.name]
+            report = subprocess.run(command, cwd=parent, stdout=subprocess.PIPE, text=True, check=True).stdout
+            self.assertEqual({path: path.lstat().st_mtime_ns for path in folder.rglob("*")}, dates)
+            self.assertEqual({name: (folder / name).read_bytes() for name in files}, files)
+        project = f"label=com.docker.compose.project=office-comutator-templates-{engine}"
+        containers = subprocess.run(["docker", "ps", "--all", "--quiet", "--filter", project], capture_output=True)
+        self.assertEqual(containers.stdout, b"")
+        self.assertEqual(
+            report,
+            """\
+aucun document  autres/absent.docx : fichier illisible, No such file or directory
+aucun document  autres/ancien.doc : Le modèle est corrompu, ou n'est pas un DOCX
+aucun document  autres/ligne masquée.docx : le modèle contient une ligne de tableau masquée
+aucun document  autres/photo.DOCX : Le modèle est corrompu, ou n'est pas un DOCX
+DOCX et PDF     autres/repères refusés.docx (textes remplacés : 2 sur 4) : « [consigne consigne consigne consigne \
+consign… », le texte dépasse 255 caractères, ou contient un signe jamais comparé à Word ; « {{nom}} », un repère \
+chevauche le bord d'un lien ou d'un contrôle de contenu
+DOCX et PDF     autres/sans repère.docx (textes remplacés : 1 sur 1)
+DOCX et PDF     autres/sans texte.docx (aucun texte à remplacer)
+DOCX et PDF     autres/strict.docx (textes remplacés : 3 sur 3)
+DOCX seulement  autres/texte masqué.docx (textes remplacés : 3 sur 3) : PDF d'un modèle qui contient un texte masqué
+DOCX et PDF     modèle.docx (textes remplacés : 3 sur 3)
+
+Modèles :
+   5  DOCX et PDF
+   1  DOCX seulement
+   4  aucun document
+
+Modèles par cause de refus :
+   2  Le modèle est corrompu, ou n'est pas un DOCX
+   1  PDF d'un modèle qui contient un texte masqué
+   1  fichier illisible, No such file or directory
+   1  le modèle contient une ligne de tableau masquée
+   1  le texte dépasse 255 caractères, ou contient un signe jamais comparé à Word
+   1  un repère chevauche le bord d'un lien ou d'un contrôle de contenu
+
+Textes remplacés : 12 sur 14
+Autres fichiers, ignorés : 3
+Dossier illisible, ignoré : privé
+""",
+        )
 
 
 class ApiTest(ServiceTest):

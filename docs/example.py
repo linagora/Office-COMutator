@@ -29,8 +29,8 @@ class ProxyError(Exception):
     """Une erreur rendue par le proxy. `code` est celui que l'application cliente doit recevoir."""
 
     def __init__(self, error):
-        super().__init__(f"{error['id']} : {error['message']}")
-        self.code = int(error["code"], 16)
+        self.id, self.message, self.code = error["id"], error["message"], int(error["code"], 16)
+        super().__init__(f"{self.id} : {self.message}")
 
 
 class Session:
