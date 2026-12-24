@@ -40,7 +40,7 @@ Le script refuse de démarrer si Word est ouvert : pywin32 se rattache à une in
 | Fichier | Contenu |
 |---|---|
 | `serie-1/`, `serie-2/` | Deux générations des trois documents, en DOCX et en PDF ; les DOCX sont comparés entre eux |
-| `serie-tracee/`, `appels-com.jsonl` | Troisième génération et journal des appels COM, sans chemin ni valeur |
+| `serie-tracee/`, `appels-com.jsonl`, `durees.jsonl` | Troisième génération, journal des appels COM, sans chemin ni valeur, et durée de ces appels |
 | `comportements.jsonl`, `limites.docx`, `suivi.docx` | Réponses de Word aux erreurs et aux cas particuliers |
 | `emplacements-N.docx`, `emplacements.jsonl` | Une valeur par document, à chaque emplacement possible d'un repère |
 | `ressemblances.json` | Caractères que Word trouve quand il en cherche un autre |
@@ -108,7 +108,7 @@ Résultat dans `artifacts/phase3/`, un dossier par moteur :
 | Fichier | Contenu |
 |---|---|
 | `*.docx`, `*.pdf` | Les documents des trois patients |
-| `appels-com.jsonl` | Appels de l'application cliente, sans chemin ni valeur |
+| `appels-com.jsonl`, `durees.jsonl` | Appels de l'application cliente, sans chemin ni valeur, et leur durée |
 | `adapter.log`, `journal.jsonl` | [Journaux](../README.md#lire-le-journal) de l'adaptateur COM et du proxy |
 
 Enfin, vérifier que Word répond comme avant. La première commande doit passer, et la seconde ne rien afficher :

@@ -1,15 +1,19 @@
 """Exécute une application cliente écrite avec pywin32, sans la modifier, et note ses appels COM.
 
 Usage : python trace_com.py JOURNAL.jsonl CLIENT.py ARGUMENTS...
-Ni chemin ni valeur dans le journal : une chaîne y est notée « str ».
+Ni chemin ni valeur dans le journal : une chaîne y est notée « str ». La durée des appels, qui change à chaque fois, va
+dans un autre fichier du même dossier, durees.jsonl.
 """
 
 import json
 import runpy
 import sys
+import time
 from itertools import takewhile
+from pathlib import Path
 
 import pythoncom
+import win32com.client
 from win32com.client import dynamic
 
 KINDS = {
@@ -33,10 +37,10 @@ def value_name(value):
 
 
 class TracedDispatch:
-    """Relais vers un objet COM : mêmes appels, notés au passage."""
+    """Relais vers un objet COM : mêmes appels, notés et chronométrés au passage."""
 
-    def __init__(self, target, log):
-        self.target, self.log = target, log
+    def __init__(self, target, log, timed):
+        self.target, self.log, self.timed = target, log, timed
         self.typeinfo = target.GetTypeInfo()
         self.name = self.typeinfo.GetDocumentation(-1)[0]
 
@@ -71,7 +75,7 @@ class TracedDispatch:
             **types,
         }
         try:
-            result = invoke()
+            result = self.timed(member, invoke)
         except pythoncom.com_error as error:
             self.log(entry | {"hresult": f"0x{error.hresult & 0xFFFFFFFF:08X}"})
             raise
@@ -80,17 +84,30 @@ class TracedDispatch:
 
 
 def main(journal, client, *args):
-    with open(journal, "w", encoding="utf-8") as file:
+    durations = Path(journal).with_name("durees.jsonl")
+    with open(journal, "w", encoding="utf-8") as calls_file, open(durations, "w", encoding="utf-8") as durations_file:
 
         def log(entry):
-            print(json.dumps(entry, ensure_ascii=False), file=file)
+            print(json.dumps(entry, ensure_ascii=False), file=calls_file)
 
-        original = dynamic.CDispatch.__init__
+        def timed(member, call):
+            start = time.perf_counter()
+            try:
+                return call()
+            finally:
+                seconds = time.perf_counter() - start
+                entry = {"member": member, "start": round(start, 4), "seconds": round(seconds, 4)}
+                print(json.dumps(entry), file=durations_file)
+
+        original_create, original_init = win32com.client.Dispatch, dynamic.CDispatch.__init__
+
+        def timed_create(*names, **options):
+            return timed("Dispatch", lambda: original_create(*names, **options))
 
         def traced_init(self, target, *rest, **options):
-            original(self, TracedDispatch(target, log), *rest, **options)
+            original_init(self, TracedDispatch(target, log, timed), *rest, **options)
 
-        dynamic.CDispatch.__init__ = traced_init
+        win32com.client.Dispatch, dynamic.CDispatch.__init__ = timed_create, traced_init
         sys.argv = [client, *args]
         runpy.run_path(client, run_name="__main__")
 
