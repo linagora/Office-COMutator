@@ -7,6 +7,7 @@ l'application cliente et le journal de l'adaptateur COM. Voir docs/windows-setup
 """
 
 import contextlib
+import os
 import shutil
 import subprocess
 import sys
@@ -106,14 +107,17 @@ def produce(folder, output):
 
 
 class ClientApplication:
-    """L'application cliente, changée d'une ligne, au travail dans un dossier de la VM."""
+    """L'application cliente, changée d'une ligne, au travail dans un dossier de la VM.
 
-    def __init__(self, folder, output, patients=PATIENTS):
+    Avec `signal`, elle attend que ce fichier existe pour commencer, une fois son objet `Application` obtenu.
+    """
+
+    def __init__(self, folder, output, patients=PATIENTS, signal=None):
         self.output, self.calls, self.documents = output, output / "appels-com.jsonl", folder / "documents"
         # Comme à la phase 1, elle ne lit et n'écrit que sur le disque de la VM.
         template, patients = shutil.copy(TEMPLATE, folder), shutil.copy(patients, folder)
         command = prepare_client_application(folder, self.calls, self.documents, template, patients)
-        self.program = subprocess.Popen(command)
+        self.program = subprocess.Popen(command, env=os.environ | ({"START_SIGNAL": str(signal)} if signal else {}))
 
     def __enter__(self):
         return self

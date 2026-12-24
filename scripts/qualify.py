@@ -1,4 +1,4 @@
-"""Phase 4, côté Mac : lance les séries dans la VM, mesure chacune et contrôle les documents produits (macOS).
+"""Phase 4, côté Mac : lance les essais dans la VM, mesure chacun et contrôle les documents produits (macOS).
 
 Usage : PYTHONPATH=tests python3 scripts/qualify.py DOSSIER onlyoffice|euro-office|word SÉRIES NOM_DE_LA_VM
 Se lance avec scripts/phase4.sh, qui démarre le service. Écrit DOSSIER/releve.md, sans nom de document ni texte.
@@ -15,7 +15,7 @@ from pathlib import Path
 
 import check_documents
 import compare_to_word
-from client_calls import read_calls
+from client_calls import calls_at_once, open_at_first_quit, read_calls, working_seconds
 from phase1 import WORD_SERIES
 
 # Pour chaque étape, le nom de l'appel qui la fait. `Dispatch` est celui de pywin32 pour créer l'objet `Application`.
@@ -27,6 +27,8 @@ STEPS = {
     "PDF": "ExportAsFixedFormat",
 }
 ENGINE, PROXY, LOAD = "Moteur (Mio)", "Proxy (Mio)", "Charge du Mac"
+# La durée du travail d'une application, une fois son objet obtenu, et cette durée divisée par celle d'une seule.
+WORK, SLOWDOWN = "Travail", "Ralentissement"
 MEBIBYTES = {"B": 2**-20, "KiB": 2**-10, "MiB": 1, "GiB": 2**10}
 
 
@@ -58,19 +60,19 @@ class Report:
 
 
 class Service:
-    """Le service que scripts/phase4.sh a démarré, et les problèmes relevés après chaque série."""
+    """Le service que scripts/phase4.sh a démarré, et les problèmes relevés après chaque essai."""
 
     def __init__(self):
         self.problems = []
 
-    def measure(self, series):
-        """Donne la mémoire prise par chaque conteneur après une série, et note ce qui reste ouvert."""
+    def measure(self, trial):
+        """Donne la mémoire prise par chaque conteneur après un essai, et note ce qui reste ouvert."""
         try:
-            self.problems += [f"{series} : {problem}" for problem in find_leftovers()]
+            self.problems += [f"{trial} : {problem}" for problem in find_leftovers()]
             return read_memory()
         except Exception as error:
             # Un service arrêté ou trop lent ne doit pas empêcher d'écrire le relevé.
-            self.problems.append(f"{series} : service impossible à mesurer ({type(error).__name__})")
+            self.problems.append(f"{trial} : service impossible à mesurer ({type(error).__name__})")
             return {}
 
 
@@ -79,9 +81,12 @@ def main(output, program, count, vm):
     report = Report(f"Qualification avec {program}")
     report.write(f"{conditions()} Les durées sont en secondes, pour trois patients.")
     if not run_in_vm(output, program, count, vm, service):
-        report.failures.append("une série au moins, ou la lecture par Word, a échoué dans la VM")
-    report_series(report, output, count, has_service=bool(service))
+        report.failures.append("un essai au moins, ou la lecture par Word, a échoué dans la VM")
+    alone = report_series(report, output, count, has_service=bool(service))
     if service:
+        report_together(report, output / "ensemble", "Cinq applications à la fois", alone)
+        report_together(report, output / "une-tuee", "Les mêmes, à côté d'une sixième qui est tuée", alone)
+        report_killed(report, output / "une-tuee" / check_documents.KILLED.stem)
         report.failures += service.problems
     text = report.finish()
     (output / "releve.md").write_text(text, encoding="utf-8")
@@ -93,22 +98,22 @@ def main(output, program, count, vm):
 
 
 def run_in_vm(output, program, count, vm, service):
-    """Lance les séries dans la VM, et fait les mesures qu'elle demande. Dit si toutes ont réussi."""
+    """Lance les essais dans la VM, et fait les mesures qu'elle demande. Dit si tous ont réussi."""
     command = ["scripts/run-in-vm.sh", vm, "phase4.py", str(output), program, str(count)]
     with subprocess.Popen(command, stdout=subprocess.PIPE, encoding="utf-8", errors="replace") as remote:
         for line in remote.stdout:
             match line.split():
-                case ["MESURER", series]:
-                    figures = {LOAD: os.getloadavg()[0]} | (service.measure(series) if service else {})
+                case ["MESURER", trial]:
+                    figures = {LOAD: os.getloadavg()[0]} | (service.measure(trial) if service else {})
                     text = json.dumps(figures, ensure_ascii=False)
-                    (output / series / "mesures.json").write_text(text, encoding="utf-8")
+                    (output / trial / "mesures.json").write_text(text, encoding="utf-8")
                 case _:
                     print(line.rstrip(), flush=True)
     return remote.returncode == 0
 
 
 def find_leftovers():
-    """Dit ce que le service garde ouvert alors que l'application cliente a fini."""
+    """Dit ce que le service garde ouvert alors qu'aucune application cliente ne travaille plus."""
     sessions = {"create": set(), "quit": set(), "expire": set()}
     for entry in map(json.loads, compose("logs", "--no-log-prefix", "proxy").splitlines()):
         if entry.get("operation") in sessions and entry["result"] == "ok":
@@ -141,7 +146,7 @@ def compose(*arguments):
 
 
 def report_series(report, output, count, has_service):
-    """Contrôle les documents des séries faites l'une après l'autre, et donne leurs mesures."""
+    """Contrôle les documents des séries faites l'une après l'autre, et renvoie la durée médiane de leur travail."""
     compared = compare_to_word.compare(output, WORD_SERIES, with_docx=has_service)
     rows = {}
     for number in range(1, count + 1):
@@ -159,6 +164,46 @@ def report_series(report, output, count, has_service):
         if gaps:
             gap = show(max(gaps))
             report.write(f"Dans {len(gaps)} {pdfs}, un mot est au plus à {gap} pt de sa place dans la référence.")
+    return median(WORK, rows)
+
+
+def report_together(report, folder, title, alone):
+    """Contrôle les applications clientes qui ont travaillé à la fois, et compare leur durée à celle d'une seule."""
+    applications = [folder / patients.stem for patients in (*check_documents.FOUR, check_documents.SHORT)]
+    rows = {}
+    for application in applications:
+        defects = check_documents.check_application(application, with_pdf=True)
+        figures = read_durations(application)
+        if alone and figures:
+            figures[SLOWDOWN] = figures[WORK] / alone
+        rows[application.name] = report.add_documents(f"{folder.name}/{application.name}", defects), figures
+    # Avec un seul patient, sa durée ne se compare pas à celle des autres.
+    short, _ = rows.pop(check_documents.SHORT.stem)
+    report.write(f"## {title}")
+    report.write(*table("Application", [WORK, SLOWDOWN, *STEPS], rows))
+    report.write(f"Fichiers conformes de la cinquième, qui n'a qu'un patient : {short}.")
+    calls = [read_calls(application) for application in applications]
+    at_once, still_open = calls_at_once(calls), open_at_first_quit(calls)
+    report.write(f"Appels en cours au même moment, au plus : {at_once}.")
+    if at_once < len(rows):
+        report.failures.append(f"{folder.name} : les applications n'ont pas travaillé toutes en même temps")
+    report.write(f"Documents ouverts quand la première application a quitté : {still_open}.")
+    if not still_open:
+        report.failures.append(f"{folder.name} : aucune application n'a quitté à côté d'un document ouvert")
+    measures = read_measures(folder)
+    shown = " ; ".join(f"{column} {show(measures.get(column))}" for column in (ENGINE, PROXY, LOAD))
+    report.write(f"Après l'essai : {shown}.")
+
+
+def report_killed(report, folder):
+    """Contrôle ce qu'a laissé une application cliente tuée en plein travail : des fichiers justes, mais pas tous."""
+    trial = folder.parent.name
+    defects = check_documents.check_application(folder, with_pdf=True)
+    left = {name: found for name, found in defects.items() if (folder / name).exists()}
+    documents = report.add_documents(f"{trial}/{folder.name}", left)
+    report.write(f"L'application tuée a laissé {len(left)} fichiers sur {len(defects)}. Conformes : {documents}.")
+    if not 0 < len(left) < len(defects):
+        report.failures.append(f"{trial} : la sixième application n'a pas été tuée en plein travail")
 
 
 def conforming(defects):
@@ -174,7 +219,7 @@ def read_durations(folder):
     """Donne la durée de chaque étape d'une application cliente. Rien, si elle n'a fait aucun appel."""
     if not (calls := read_calls(folder)):
         return {}
-    durations = {"Total": calls[-1].end - calls[0].start}
+    durations = {"Total": calls[-1].end - calls[0].start, WORK: working_seconds(calls)}
     for step, member in STEPS.items():
         durations[step] = sum(call.end - call.start for call in calls if call.member == member)
     return durations

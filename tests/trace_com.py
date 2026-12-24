@@ -3,9 +3,12 @@
 Usage : python trace_com.py JOURNAL.jsonl CLIENT.py ARGUMENTS...
 Ni chemin ni valeur dans le journal : une chaîne y est notée « str ». La durée des appels, qui change à chaque fois, va
 dans un autre fichier du même dossier, durees.jsonl.
+Si START_SIGNAL nomme un fichier, l'application l'attend dès qu'elle a son objet `Application`. Elle dit qu'elle est
+prête par un fichier .pret, dans le même dossier.
 """
 
 import json
+import os
 import runpy
 import sys
 import time
@@ -83,6 +86,14 @@ class TracedDispatch:
         return result
 
 
+def wait_for_start():
+    """Attend le départ commun, si d'autres applications clientes ont été lancées en même temps."""
+    if signal := os.environ.get("START_SIGNAL"):
+        Path(signal).with_name(f"{os.getpid()}.pret").touch()
+        while not Path(signal).exists():
+            time.sleep(0.01)
+
+
 def main(journal, client, *args):
     durations = Path(journal).with_name("durees.jsonl")
     with open(journal, "w", encoding="utf-8") as calls_file, open(durations, "w", encoding="utf-8") as durations_file:
@@ -102,7 +113,9 @@ def main(journal, client, *args):
         original_create, original_init = win32com.client.Dispatch, dynamic.CDispatch.__init__
 
         def timed_create(*names, **options):
-            return timed("Dispatch", lambda: original_create(*names, **options))
+            application = timed("Dispatch", lambda: original_create(*names, **options))
+            wait_for_start()
+            return application
 
         def traced_init(self, target, *rest, **options):
             original_init(self, TracedDispatch(target, log, timed), *rest, **options)

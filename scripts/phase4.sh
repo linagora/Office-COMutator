@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Phase 4 : dans la VM Parallels, l'application cliente, changée d'une ligne, produit dix séries de documents de suite
-# avec le même service. Tous sont comparés à la référence, et chaque série est mesurée (macOS). Avec « word », Word
-# donne les durées à comparer.
+# Phase 4 : dans la VM Parallels, l'application cliente, changée d'une ligne, produit dix séries de documents de suite,
+# puis plusieurs travaillent à la fois, avec le même service. Tous les documents sont contrôlés, et chaque essai est
+# mesuré (macOS). Avec « word », Word donne les durées à comparer.
 # Usage : scripts/phase4.sh onlyoffice|euro-office|word [NOM_DE_LA_VM]. Préparer d'abord la VM : docs/windows-setup.md
 set -euo pipefail
 cd "$(dirname "$0")/.."

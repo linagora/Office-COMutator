@@ -1,13 +1,14 @@
-"""Phase 4 : lance plusieurs fois de suite l'application cliente, dans la VM Windows.
+"""Phase 4 : lance l'application cliente plusieurs fois de suite, puis plusieurs à la fois, dans la VM Windows.
 
 Usage : python phase4.py DOSSIER onlyoffice|euro-office|word SÉRIES
-Avec un moteur, inscrit l'adaptateur COM comme phase3.py, une seule fois pour toutes les séries, puis retire tout et
-fait lire les documents par Word. Avec « word », pilote Word, dont les durées servent à comparer. Écrit chaque série
-dans DOSSIER/serie-N. Se lance avec scripts/phase4.sh : sur le Mac, qualify.py mesure le service après chaque série.
-Voir docs/windows-setup.md.
+Avec un moteur, inscrit l'adaptateur COM comme phase3.py, une seule fois pour tous les essais, puis retire tout et
+fait lire par Word les documents des séries. Avec « word », pilote Word plusieurs fois de suite : ses durées servent à
+comparer. Écrit chaque essai dans son dossier : DOSSIER/serie-N, DOSSIER/ensemble et DOSSIER/une-tuee. Se lance avec
+scripts/phase4.sh : sur le Mac, qualify.py mesure le service après chaque essai. Voir docs/windows-setup.md.
 """
 
 import contextlib
+import functools
 import shutil
 import subprocess
 import sys
@@ -16,25 +17,30 @@ import time
 from pathlib import Path
 
 from phase1 import TIMEOUT_SECONDS, WORD_SERIES, run, wait_for_word_to_exit, word_is_running
-from phase3 import com_adapter, produce
+from phase3 import ClientApplication, com_adapter, produce, wait_without_word
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tests"))
-from installed_adapter import PATIENTS, ROOT, TEMPLATE, wait_until  # noqa: E402
+from check_documents import FOUR, KILLED, SHORT  # noqa: E402
+from installed_adapter import PATIENTS, ROOT, TEMPLATE, stop_adapters, wait_until  # noqa: E402
 
 
 def main(output, program, count):
-    prepare, run_client = (word, produce_with_word) if program == "word" else (com_adapter, produce)
+    series = [f"serie-{number}" for number in range(1, count + 1)]
+    if program == "word":
+        prepare, trials = word, dict.fromkeys(series, produce_with_word)
+    else:
+        prepare, trials = com_adapter, dict.fromkeys(series, produce)
+        trials |= {"ensemble": produce_together, "une-tuee": functools.partial(produce_together, killed=KILLED)}
     failed = False
     with prepare(output) as folder:
-        for number in range(1, count + 1):
-            name = f"serie-{number}"
+        for name, trial in trials.items():
             (folder / name).mkdir()
             (output / name).mkdir()
             try:
-                seconds = run_client(folder / name, output / name)
+                seconds = trial(folder / name, output / name)
                 print(f"{name} : {seconds:.1f} s", flush=True)
             except (SystemExit, OSError, subprocess.SubprocessError) as failure:
-                # Les séries suivantes ont lieu quand même : le taux de réussite se compte sur toutes.
+                # Les essais suivants ont lieu quand même : le taux de réussite se compte sur tous.
                 failed = True
                 print(f"{name} : {failure}", file=sys.stderr, flush=True)
             # Resté ouvert, il arrête tout : l'application cliente suivante s'y rattacherait.
@@ -70,6 +76,59 @@ def produce_with_word(folder, output):
     finally:
         if documents.exists():
             shutil.copytree(documents, output, dirs_exist_ok=True)
+
+
+def produce_together(folder, output, killed=None):
+    """Lance cinq applications clientes à la fois, chacune avec ses patients, et renvoie leur durée.
+
+    `killed` donne les patients d'une sixième, qui est tuée en plein travail.
+    """
+    started = time.monotonic()
+    signal = folder / "depart"
+    with contextlib.ExitStack() as stack:
+
+        def start(patients):
+            places = folder / patients.stem, output / patients.stem
+            for place in places:
+                place.mkdir()
+            return stack.enter_context(ClientApplication(*places, patients, signal))
+
+        applications = [start(patients) for patients in (*FOUR, SHORT)]
+        sixth = start(killed) if killed else None
+        start_together(signal, [*applications, sixth] if sixth else applications)
+        if sixth:
+            kill_at_work(sixth)
+            if all(application.has_finished() for application in applications):
+                sys.exit("Les autres applications clientes avaient déjà fini quand la sixième a été tuée.")
+        wait_without_word(lambda: all(application.has_finished() for application in applications))
+        seconds = time.monotonic() - started
+    if not stop_adapters():
+        sys.exit("Un adaptateur COM reste ouvert alors que toutes les applications clientes sont arrêtées.")
+    for application in applications:
+        application.check()
+    return seconds
+
+
+def start_together(signal, applications):
+    """Fait commencer ces applications clientes ensemble, une fois que chacune a son objet `Application`.
+
+    Ces objets sont créés l'un après l'autre : sans cela, les premières auraient fini quand les dernières commencent.
+    """
+
+    def all_ready():
+        return len(list(signal.parent.glob("*.pret"))) == len(applications)
+
+    # Une application qui a échoué ne fait pas attendre les autres.
+    wait_without_word(lambda: all_ready() or any(application.has_finished() for application in applications))
+    signal.touch()
+
+
+def kill_at_work(application):
+    """Tue une application cliente dès son premier PDF enregistré."""
+    wait_without_word(lambda: any(application.documents.glob("*.pdf")) or application.has_finished())
+    if application.has_finished():
+        sys.exit("L'application cliente à tuer avait déjà fini.")
+    application.kill()
 
 
 def ask_for_measures(output):

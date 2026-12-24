@@ -170,7 +170,7 @@ scripts/test.sh onlyoffice
 scripts/test.sh euro-office
 ```
 
-Le script teste d'abord le contrôle des documents. Il démarre ensuite une installation séparée, sur un port libre, la teste par l'API du proxy, puis la supprime. Les deux moteurs peuvent être testés en même temps.
+Le script teste d'abord les contrôles qui jugent les documents et les appels de plusieurs applications. Il démarre ensuite une installation séparée, sur un port libre, la teste par l'API du proxy, puis la supprime. Les deux moteurs peuvent être testés en même temps.
 
 L'adaptateur COM se teste sous Windows avec Python 3.13, une fois [compilé](#installer-ladaptateur-com). **Ces tests ajoutent ses clés de registre pour le compte courant, puis les retirent.** Ils refusent de démarrer s'il est déjà installé. Le compte Windows doit être réglé en français, comme lors du relevé des réponses de Word (`Set-Culture fr-FR`) : dates et nombres deviennent un texte selon ses réglages. Le proxy est le vrai, devant un faux moteur :
 
@@ -223,7 +223,7 @@ scripts/phase4.sh euro-office
 scripts/phase4.sh word
 ```
 
-Avec un moteur, le script prépare et retire tout comme à la phase 3, mais lance l'application cliente dix fois de suite avec le même service, puis fait ouvrir chaque DOCX par Word. Avec `word`, il pilote Word, pour comparer les durées. Il compare tous les documents à la référence, texte et place de chaque mot, et écrit un relevé dans `artifacts/phase4/` ([détail](docs/windows-setup.md#5-qualifier-les-deux-moteurs)).
+Avec un moteur, le script prépare et retire tout comme à la phase 3. Avec le même service, il lance l'application cliente dix fois de suite, puis cinq à la fois, chacune avec ses patients, puis de nouveau cinq, à côté d'une sixième qu'il tue. Avec `word`, il pilote Word, pour comparer les durées. Il compare les documents des dix séries à la référence, texte et place de chaque mot, et les fait ouvrir par Word. Il vérifie que les autres ne contiennent que les valeurs de leur application. Le relevé est dans `artifacts/phase4/` ([détail](docs/windows-setup.md#5-qualifier-les-deux-moteurs)).
 
 ## Contenu
 
@@ -234,7 +234,7 @@ Avec un moteur, le script prépare et retire tout comme à la phase 3, mais lanc
 | `proxy/` | Proxy : API, sessions et règles de Word |
 | `engine-adapter/` | Adaptateur moteur : pilote `docbuilder`, de la même façon pour les deux moteurs |
 | `fonts/` | Polices du site, ignorées par Git |
-| `fixtures/` | Modèles et patients **fictifs**, recréés par `scripts/make_fixtures.py` |
+| `fixtures/` | Modèles, recréés par `scripts/make_fixtures.py`, et patients **fictifs**, dont ceux de chaque application quand plusieurs travaillent à la fois |
 | `tests/` | Tests du service et de l'adaptateur COM, contrôle des documents, journal des appels COM et sondage de Word |
 | `docs/` | API et son exemple, architecture, constats, matrice de compatibilité, préparation de Windows et décisions de conception (`docs/adr/`) |
 | `artifacts/` | Documents produits, ignorés par Git |
