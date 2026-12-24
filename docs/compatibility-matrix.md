@@ -20,7 +20,7 @@ Ce que l'application cliente demande à Word, ce que Word répond, et ce que fon
 | `Find.Replacement` | 25 | lecture | | `Replacement` | rend toujours le même objet |
 | `Replacement.ClearFormatting` | 20 | méthode | | | sans effet, de même |
 | `Find.Execute` | 444 | méthode | de `FindText` à `Replace` (11 sur 15) | booléen | remplace, avec ces 11 arguments seulement, et [complète](#arguments-omis) ceux qui sont omis |
-| `Document.SaveAs2` | 568 | méthode | `FileName`, `FileFormat=12` (2 sur 17) | | écrit un DOCX (`FileFormat=12` ou omis) ou un PDF (`17`), [voir plus bas](#enregistrement) |
+| `Document.SaveAs2` | 568 | méthode | `FileName`, `FileFormat=12` (2 sur 17) | | écrit un DOCX (`FileFormat=12`, `16` ou omis) ou un PDF (`17`), [voir plus bas](#enregistrement) |
 | `Document.ExportAsFixedFormat` | 552 | méthode | `OutputFileName`, `ExportFormat=17`, puis 12 valeurs par défaut (14 sur 15) | | écrit un PDF, avec ces 12 valeurs ou sans elles |
 | `Document.Close` | 1105 | méthode | `SaveChanges=0` (1 sur 3) | | ferme sans enregistrer ; `SaveChanges` ne peut valoir que `0`, ou être [omis](#fermeture-sans-savechanges) |
 | `Application.Quit` | 1105 | méthode | `SaveChanges=0` (1 sur 3) | | de même pour tous les documents, puis s'arrête |
@@ -213,7 +213,7 @@ Relevé en donnant à chaque argument des valeurs vides ou d'un autre type. Word
 | `Replace` | vide, `0` ou `False` | le texte est trouvé, mais pas remplacé | refusé |
 | | autre nombre, ou `True` | remplacé | refusé, sauf `2` |
 | | nulle, ou impossible à convertir | erreur `0x800A107A` | refusé |
-| `FileFormat` | vide, nulle, `-1` ou `16` | DOCX | refusé |
+| `FileFormat` | vide, nulle ou `-1` | DOCX | refusé |
 | | texte, même `"12"` | erreur `0x80020005`, directement | refusé |
 | `ExportFormat` | d'un autre type | convertie : `"17"` donne un PDF | comme Word |
 | `SaveChanges`, document sans modification | vide, `-1`, `True` ou `"0"` | fermé | refusé |
@@ -298,6 +298,16 @@ Une espace, une apostrophe et un trait d'union trouvent les mêmes caractères a
 
 Le proxy ne connaît pas la date que Word affiche. Il considère qu'elle peut contenir tous les caractères, sauf `{ } [ ] < > « » # $ % @ _ | ~ = * &`. Un repère comme `{{nom}}` ou `NOM_CLIENT` est donc accepté, sauf si une date est collée à ces mêmes signes, comme dans `{{12 mars 2024}}`. Un texte sans aucun de ces signes, comme `NOM` ou `JJ/MM/AAAA`, est refusé dès que le corps contient une date, même loin d'elle.
 
+### Selon `Wrap`
+
+| Valeur | Word | Proxy |
+|---|---|---|
+| `0` | s'arrête à la fin de la plage | comme Word |
+| `1` | continue au-delà de la plage | comme Word, donc comme avec `0` : la plage est tout le corps du document, et rien ne reste au-delà |
+| `2` | non comparé : Word peut poser une question à l'écran | refusé |
+
+Le relevé remplit deux modèles avec `Wrap=1` et `FileFormat=16`, puis avec `0` et `12`. Word trouve les mêmes repères et écrit les mêmes documents, aux identifiants aléatoires près.
+
 ### Arguments omis
 
 Relevé en omettant un argument de `Find.Execute` à la fois, puis plusieurs ensemble. Dans les essais, `nom` est le texte cherché, sauf mention contraire. Pour le proxy, un argument est omis s'il est absent de la demande ou s'il vaut `null`.
@@ -343,9 +353,9 @@ Le proxy traite chaque demande comme venant d'un objet neuf. L'adaptateur COM re
 - sans nom, `SaveAs2` enregistre un DOCX dans le fichier ouvert, sauf si le document est en lecture seule ;
 - après un DOCX, c'est ce nouveau fichier qui est ouvert, et non plus le modèle : il n'est plus en lecture seule, et rouvrir le modèle donne un autre document. Après un PDF, rien ne change.
 
-Un nom peut avoir des barres obliques, comme `C:/sorties/a.pdf`. L'adaptateur COM l'accepte toujours. Word a refusé un tel nom pour un PDF dans trois relevés complets sur cinq, avec l'erreur d'un fichier impossible à écrire, et l'a accepté dans tous les essais plus courts. La cause n'est pas connue.
+Un nom peut avoir des barres obliques, comme `C:/sorties/a.pdf`. L'adaptateur COM l'accepte toujours. Word a refusé un tel nom pour un PDF dans quatre relevés complets sur six, avec l'erreur d'un fichier impossible à écrire, et l'a accepté dans tous les essais plus courts. La cause n'est pas connue.
 
-Word accepte les formats -1 à 26 dans `SaveAs2`, 17 (PDF) et 18 (XPS) dans `ExportAsFixedFormat`. Sans `FileFormat`, il enregistre un DOCX. Le proxy refuse les formats qu'il ne produit pas.
+Word accepte les formats -1 à 26 dans `SaveAs2`, 17 (PDF) et 18 (XPS) dans `ExportAsFixedFormat`. Sans `FileFormat`, ou avec `16`, son format par défaut, il enregistre le même DOCX qu'avec `12`. Le proxy refuse les formats qu'il ne produit pas.
 
 Les 15 autres arguments de `SaveAs2` et les 12 suivants d'`ExportAsFixedFormat` sont acceptés s'ils sont omis ou à leur valeur par défaut, car Word rend alors le même document. `CompatibilityMode=65535`, au contraire, le change.
 

@@ -62,16 +62,19 @@ REPLACE = {
     "MatchSoundsLike": [None, False],
     "MatchAllWordForms": [None, False],
     "Forward": [None, True],
-    "Wrap": [None, 0],
+    # 1 poursuit la recherche au-delà de la plage. Ici, la plage est tout le corps du document : rien ne reste au-delà.
+    "Wrap": [None, 0, 1],
     "Format": [None, False],
     # Codes « ^ », tabulation, \n, \v (saut de ligne de Word) et \r n'ont été comparés que dans la valeur.
     "ReplaceWith": [None, re.compile(rf"(?:{TEXT}|[\^\t\n\v\r])*")],
     # Omis, Word ne remplace que la première occurrence.
     "Replace": [2],
 }
+# 16 est le format par défaut de Word, qui écrit alors le même DOCX que pour 12.
+DOCX_FORMATS = [12, 16]
 SAVE_AS = {
     "method": ["SaveAs2"],
-    "FileFormat": [12, 17],
+    "FileFormat": [*DOCX_FORMATS, 17],
     # Omis (None) ou donnés à leur valeur par défaut, ces arguments ne changent pas le document de Word.
     "LockComments": [None, False],
     "Password": [None, ""],
@@ -223,7 +226,8 @@ def matches(value, expected):
     """Dit si une valeur est celle qui a été comparée à Word, ou si elle en suit le motif."""
     if isinstance(expected, re.Pattern):
         return isinstance(value, str) and expected.fullmatch(value)
-    return value == expected
+    # Python tient True pour égal à 1. Word non : il refuse Wrap=True.
+    return value == expected and (value is not True or expected is True)
 
 
 def check(arguments, compared):
@@ -275,7 +279,7 @@ def read_format(arguments):
         case {"method": "ExportAsFixedFormat", "ExportFormat": int(number)} if number not in (17, 18):
             raise Refusal("unknown-export-format")
     check(arguments, EXPORT if arguments.get("method") == "ExportAsFixedFormat" else SAVE_AS)
-    return "docx" if arguments.get("FileFormat") == 12 else "pdf"
+    return "docx" if arguments.get("FileFormat") in DOCX_FORMATS else "pdf"
 
 
 class SavedFile(typing.NamedTuple):

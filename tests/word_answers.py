@@ -23,7 +23,7 @@ import win32com.client
 import win32con
 import win32file
 from probe_objects import OPEN, cancel_windows, count_words
-from probe_word import DOCX, ENGLISH, EXECUTE, OMITTED, OPTIONS, PDF, code, execute, replace
+from probe_word import DEFAULT_FORMAT, DOCX, ENGLISH, EXECUTE, OMITTED, OPTIONS, PDF, code, execute, replace
 
 WORD = "Word.Application"
 # Une valeur vide, comme celle d'une variable que VBScript n'a pas remplie. `pythoncom.Empty` omettrait l'argument.
@@ -43,7 +43,7 @@ NAMES = (
     *(f"a{sign}b.docx" for sign in '?*<>|":\t'),
     "x" * 300 + ".docx",
 )
-SAVES = (("SaveAs2", DOCX), ("SaveAs2", PDF), ("ExportAsFixedFormat", PDF))
+SAVES = (("SaveAs2", DOCX), ("SaveAs2", DEFAULT_FORMAT), ("SaveAs2", PDF), ("ExportAsFixedFormat", PDF))
 FIND_PROPERTIES = ("Text", *(name for name in EXECUTE if name not in ("FindText", "ReplaceWith", "Replace")))
 TOO_LONG = "x" * 256
 NETWORK_DRIVE = "N:"
@@ -443,9 +443,9 @@ def ask_to_save_without_name(program, folder, template):
     shutil.copyfile(template, path)
     document = program.open(str(path), False, False)
 
-    def save(file):
+    def save(file, *arguments):
         before = file.read_bytes()
-        document.SaveAs2()
+        document.SaveAs2(*arguments)
         return file.read_bytes() != before
 
     replace(document, "{{nom}}", "Dupont")
@@ -453,6 +453,9 @@ def ask_to_save_without_name(program, folder, template):
     document.SaveAs2(str(new), DOCX)
     replace(document, "Dupont", "Martin")
     program.ask("SaveAs2 sans nom, après un autre SaveAs2 : fichier changé", lambda: save(new))
+    for before, after, file_format in (("Martin", "Durand", DOCX), ("Durand", "Moreau", DEFAULT_FORMAT)):
+        replace(document, before, after)
+        program.ask(f"SaveAs2 sans nom, format {file_format} : fichier changé", lambda: save(new, OMITTED, file_format))
     program.close_all()
 
 

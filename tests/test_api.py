@@ -21,6 +21,7 @@ from pathlib import Path
 from unittest import mock
 
 import check_documents
+import check_same
 from damaged_docx import damaged, damaged_templates, with_zeros
 from docx_text import STRICT, TRANSITIONAL, W, paragraph_text, parse, texts, xml_data
 from unsupported_docx import (
@@ -735,6 +736,15 @@ class ApiTest(ServiceTest):
         document.send("replace", {"FindText": "{{nom}}", "ReplaceWith": "dupont", "Replace": 2})
         self.assertEqual(document.body().partition("\r")[0], "dupont dupont dupont")
 
+    def test_continuing_the_search_and_the_default_format_change_nothing(self):
+        """Dans Word non plus, comme le montre tests/probe_objects.py."""
+        contents = []
+        for wrap, file_format in ((0, 12), (1, 12), (0, 16)):
+            document = self.session().open(HARD_CASES)
+            self.assertTrue(document.replace("{{nom}}", "Dupont", Wrap=wrap)["found"])
+            contents.append(check_same.content(io.BytesIO(document.save(FileFormat=file_format))))
+        self.assertEqual(contents[1:], contents[:1] * 2)
+
     def test_accepts_null_for_an_argument_whose_values_are_all_refused(self):
         session = Session()
         document = session.open()
@@ -1295,7 +1305,9 @@ class ApiTest(ServiceTest):
             ("MatchSoundsLike", True),
             ("MatchAllWordForms", True),
             ("Forward", False),
-            ("Wrap", 1),
+            ("Wrap", 2),
+            # Python tient True pour égal à 1, une valeur acceptée.
+            ("Wrap", True),
             ("Format", True),
             ("Replace", 1),
             ("Replace", None),
@@ -1334,10 +1346,12 @@ class ApiTest(ServiceTest):
                 document.replace(find, "^&", MatchCase=match_case)
         for argument, value, operation in (
             # Formats que Word connaît, puis nombres qu'il refuse avec une autre erreur que celle d'un format inconnu.
-            *(("FileFormat", number, document.save) for number in (-1, 0, 6, 16, 26, 28, 101, 32768)),
+            *(("FileFormat", number, document.save) for number in (-1, 0, 6, 15, 18, 26, 28, 101, 32768)),
             ("FileFormat", None, document.save),
             ("ExportFormat", 18, document.export),
             ("ExportFormat", None, document.export),
+            ("From", True, document.export),
+            ("To", True, document.export),
             ("method", "SaveAs", document.save),
             ("SaveChanges", -1, document.close),
             ("SaveChanges", -1, session.quit),
@@ -1474,7 +1488,7 @@ class ApiTest(ServiceTest):
         docx = document.save()
         same_docx = session.repeat()
         with self.assertRefused("not-compared"):
-            document.replace("{{prenom}}", "Marie", Wrap=1)
+            document.replace("{{prenom}}", "Marie", Wrap=2)
         with self.assertRefused("not-compared"):
             session.repeat()
         with self.assertRefused("unexpected-number"):
