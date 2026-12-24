@@ -9,6 +9,7 @@ namespace OfficeComutator;
 public sealed class WordDocument : ComObject
 {
     const int DocxFormat = 12;
+    const int PdfFormat = 17;
 
     // Pour un PDF, SaveAs2 donne la même erreur quelle que soit la cause. ExportAsFixedFormat aussi, mais une autre.
     const uint PdfNotSaved = 0x800A1066;
@@ -46,13 +47,14 @@ public sealed class WordDocument : ComObject
             arguments["FileFormat"] = DocxFormat;
         }
         byte[] content = Ask(() => session.Save(identifier, "SaveAs2", arguments));
-        if (Convert.ToInt32(arguments["FileFormat"]) == DocxFormat)
+        if (Convert.ToInt32(arguments["FileFormat"]) == PdfFormat)
         {
-            WriteDocx(name == null ? FilePath : Files.Resolve(name, 0x800A1420, ".docx"), content);
+            WritePdf(name ?? throw new WordError(PdfNotSaved, "Un PDF a besoin d'un nom."), content, PdfNotSaved);
         }
         else
         {
-            WritePdf(name ?? throw new WordError(PdfNotSaved, "Un PDF a besoin d'un nom."), content, PdfNotSaved);
+            // Le proxy n'accepte que des formats qui donnent un DOCX : 12, et 16, le format par défaut de Word.
+            WriteDocx(name == null ? FilePath : Files.Resolve(name, 0x800A1420, ".docx"), content);
         }
     }
 

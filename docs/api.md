@@ -76,13 +76,13 @@ Les arguments sont ceux de `Find.Execute`, pour une recherche dans `Document.Con
 | `MatchCase` | `true`, ou `false` si le texte cherché commence par [un symbole](compatibility-matrix.md#selon-le-texte-cherché) | oui, vaut `false` |
 | `MatchWholeWord`, `MatchWildcards`, `MatchSoundsLike`, `MatchAllWordForms`, `Format` | `false` | oui |
 | `Forward` | `true` | oui |
-| `Wrap` | `0` | oui |
+| `Wrap` | `0`, ou `1`, qui donne [le même résultat](compatibility-matrix.md#selon-wrap) | oui, vaut `0` |
 | `ReplaceWith` | 255 caractères au plus, [codes `^p`, `^^` et `^&`](compatibility-matrix.md#selon-la-valeur) compris | oui, supprime le texte trouvé |
 | `Replace` | `2` | non |
 
 ### Enregistrer
 
-Avec `SaveAs2`, en DOCX (`12`) ou en PDF (`17`) :
+Avec `SaveAs2`, en DOCX (`12`, ou `16`, le format par défaut de Word, qui est le même) ou en PDF (`17`) :
 
 ```json
 {"method": "SaveAs2", "FileFormat": 12}

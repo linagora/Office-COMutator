@@ -65,7 +65,9 @@ VISIBLE, DISPLAY_ALERTS, QUIT, EXPORT = 23, 94, 1105, 552
 METHOD, READ, WRITE = pythoncom.DISPATCH_METHOD, pythoncom.DISPATCH_PROPERTYGET, pythoncom.DISPATCH_PROPERTYPUT
 
 WD_EXPORT_FORMAT_PDF = 17
+WD_FIND_CONTINUE = 1
 WD_FIND_STOP = 0
+WD_FORMAT_DOCUMENT_DEFAULT = 16
 WD_FORMAT_PDF = 17
 WD_FORMAT_XML_DOCUMENT = 12
 WD_REPLACE_ALL = 2
@@ -663,12 +665,22 @@ class FindTest(FolderTest):
     def test_refuses_a_property_never_compared_to_word(self):
         """Comme si l'application cliente l'avait donnée en argument."""
         document = self.open()
-        for name, value in (("Forward", False), ("Wrap", 1), ("MatchWildcards", True), ("Format", True)):
+        for name, value in (("Forward", False), ("Wrap", 2), ("MatchWildcards", True), ("Format", True)):
             find = document.Content.Find
             setattr(find, name, value)
             with self.subTest(name), self.assertFails(0x80020009, 0x80004001):
                 execute_only(find, FindText="{{nom}}", ReplaceWith="Dupont", Replace=WD_REPLACE_ALL)
         self.assertEqual(self.replacements(document), [])
+
+    def test_searches_beyond_the_range_as_within_it(self):
+        """Wrap=1, en argument puis en propriété. La plage est tout le corps du document : rien ne reste au-delà."""
+        document = self.open()
+        find = document.Content.Find
+        options = {"FindText": "{{nom}}", "Replace": WD_REPLACE_ALL}
+        self.assertIs(execute_only(find, **options, Wrap=WD_FIND_CONTINUE, ReplaceWith="Dupont"), True)
+        self.assertEqual(find.Wrap, WD_FIND_CONTINUE)
+        self.assertIs(execute_only(find, **options, ReplaceWith="Martin"), True)
+        self.assertEqual(self.replacements(document), [(ANY_CASE, "Dupont"), (ANY_CASE, "Martin")])
 
     def test_each_reading_of_content_gives_a_new_find(self):
         document = self.open()
@@ -963,6 +975,15 @@ class SaveTest(FolderTest):
         self.document.SaveAs2(docx, WD_FORMAT_XML_DOCUMENT)
         self.assertEqual(self.documents.Open(docx, False, True)._oleobj_, self.document._oleobj_)
         self.assertNotEqual(self.documents.Open(str(self.template), False, True)._oleobj_, self.document._oleobj_)
+
+    def test_the_default_format_of_word_gives_the_same_docx(self):
+        """Lui aussi devient ensuite le fichier ouvert."""
+        replace(self.document, "{{nom}}", "Dupont")
+        first, second = self.folder / "a.docx", self.folder / "b.docx"
+        self.document.SaveAs2(str(first), WD_FORMAT_XML_DOCUMENT)
+        self.document.SaveAs2(str(self.folder / "b"), WD_FORMAT_DOCUMENT_DEFAULT)
+        self.assertEqual(second.read_bytes(), first.read_bytes())
+        self.assertEqual(self.documents.Open(str(second), False, True)._oleobj_, self.document._oleobj_)
 
     def test_saves_in_the_open_file_without_a_name(self):
         with self.assertFails(0x80020009, 0x800A1423):
@@ -1361,11 +1382,11 @@ class AnswersTest(FolderTest):
         "Open, tenu en écriture ailleurs, sur un partage, ReadOnly=False": {"result": "ouvert"},
         "Open, tenu en écriture ailleurs, sur un lecteur réseau, ReadOnly=False": {"result": "ouvert"},
         "Open, ouvert dans un autre Word, ReadOnly=False": {"result": "ouvert"},
-        "SaveAs2, format 12, nom d'un lecteur absent": {"hresult": "0x80020009", "scode": "0x800A1420"},
-        "SaveAs2, format 12, nom '.docx'": {"hresult": "0x80020009", "scode": "0x800A1420"},
-        "SaveAs2, format 12, nom 'a\"b.docx'": {"hresult": "0x80020009", "scode": "0x800A1420"},
-        "SaveAs2, format 12, nom 'a\\tb.docx'": {"hresult": "0x80020009", "scode": "0x800A1420"},
-        "SaveAs2, format 12, nom 'xxxxxxxxxx'": {"hresult": "0x80020009", "scode": "0x800A1420"},
+        **{
+            f"SaveAs2, format {file_format}, nom {name}": {"hresult": "0x80020009", "scode": "0x800A1420"}
+            for file_format in (WD_FORMAT_XML_DOCUMENT, WD_FORMAT_DOCUMENT_DEFAULT)
+            for name in ("d'un lecteur absent", "'.docx'", "'a\"b.docx'", "'a\\tb.docx'", "'xxxxxxxxxx'")
+        },
         "SaveAs2, format 17, nom avec des barres obliques": {"result": ["nom.docx"]},
         "SaveAs2, format 17, nom 'xxxxxxxxxx'": {"hresult": "0x80020009", "scode": "0x800A1066"},
         "ExportAsFixedFormat, format 17, nom avec des barres obliques": {"result": ["nom.docx"]},
@@ -1382,7 +1403,7 @@ class AnswersTest(FolderTest):
         different = {case: answer for case, answer in unlike.items() if answer != self.REFUSED}
         self.assertEqual(different, self.DIFFERENT)
         # Un refus de trop se verrait aussi : docs/findings.md donne ce nombre.
-        self.assertEqual(len(unlike) - len(different), 302)
+        self.assertEqual(len(unlike) - len(different), 299)
 
 
 class JournalTest(ComTest):
