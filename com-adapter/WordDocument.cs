@@ -39,6 +39,12 @@ public sealed class WordDocument : ComObject
     // Comme dans Word, chaque lecture donne un nouvel objet, donc une recherche neuve.
     public WordRange Content => new WordRange(this);
 
+    // L'ancien nom de SaveAs2, sans son dernier argument. Word a enregistré les mêmes documents avec les deux.
+    public void SaveAs(Dictionary<string, object> arguments)
+    {
+        SaveAs2(arguments);
+    }
+
     public void SaveAs2(Dictionary<string, object> arguments)
     {
         string name = Files.TakeName(arguments, "FileName");

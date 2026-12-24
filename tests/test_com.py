@@ -55,7 +55,7 @@ from installed_adapter import (
 from probe_objects import OPEN
 from probe_word import EXECUTE, OMITTED
 from win32com.shell import shell, shellcon
-from word_answers import ACCOUNT, EMPTY, network_drive, through_drive, through_network
+from word_answers import ACCOUNT, EMPTY, SAVE_METHODS, network_drive, through_drive, through_network
 
 WINDOWS_DOCUMENTS = Path(shell.SHGetFolderPath(0, shellcon.CSIDL_PERSONAL, None, 0))
 TOKEN = secrets.token_hex(32)
@@ -1027,6 +1027,16 @@ class SaveTest(FolderTest):
         self.assertEqual(second.read_bytes(), first.read_bytes())
         self.assertEqual(self.documents.Open(str(second), False, True)._oleobj_, self.document._oleobj_)
 
+    def test_save_as_gives_the_documents_of_save_as2(self):
+        """`SaveAs` est appelé comme le fait docx2pdf : le format est nommé, les autres arguments sont omis."""
+        replace(self.document, "{{nom}}", "Dupont")
+        for file_format, extension in ((WD_FORMAT_XML_DOCUMENT, "docx"), (WD_FORMAT_PDF, "pdf")):
+            save_as_path, save_as2_path = (self.folder / f"{name}.{extension}" for name in ("a", "b"))
+            self.document.SaveAs(str(save_as_path), FileFormat=file_format)
+            self.document.SaveAs2(str(save_as2_path), FileFormat=file_format)
+            with self.subTest(extension):
+                self.assertEqual(save_as_path.read_bytes(), save_as2_path.read_bytes())
+
     def test_saves_in_the_open_file_without_a_name(self):
         with self.assertFails(0x80020009, 0x800A1423):
             self.document.SaveAs2()
@@ -1431,13 +1441,19 @@ class AnswersTest(FolderTest):
         "Open, tenu en écriture ailleurs, sur un lecteur réseau, ReadOnly=False": {"result": "ouvert"},
         "Open, ouvert dans un autre Word, ReadOnly=False": {"result": "ouvert"},
         **{
-            f"SaveAs2, format {file_format}, nom {name}": {"hresult": "0x80020009", "scode": "0x800A1420"}
+            f"{method}, format {file_format}, nom {name}": {"hresult": "0x80020009", "scode": "0x800A1420"}
+            for method in SAVE_METHODS
             for file_format in (WD_FORMAT_XML_DOCUMENT, WD_FORMAT_DOCUMENT_DEFAULT)
             for name in ("d'un lecteur absent", "'.docx'", "'a\"b.docx'", "'a\\tb.docx'", "'xxxxxxxxxx'")
         },
-        "SaveAs2, format 17, nom avec des barres obliques": {"result": ["nom.docx"]},
-        "SaveAs2, format 17, nom 'xxxxxxxxxx'": {"hresult": "0x80020009", "scode": "0x800A1066"},
-        "ExportAsFixedFormat, format 17, nom avec des barres obliques": {"result": ["nom.docx"]},
+        **{
+            f"{method}, format 17, nom 'xxxxxxxxxx'": {"hresult": "0x80020009", "scode": "0x800A1066"}
+            for method in SAVE_METHODS
+        },
+        **{
+            f"{method}, format 17, nom avec des barres obliques": {"result": ["nom.docx"]}
+            for method in (*SAVE_METHODS, "ExportAsFixedFormat")
+        },
         "une fois Word arrêté, Documents.Open, Documents gardé": {"hresult": "0x800706BA", "scode": None},
         "une fois Word arrêté, Find.Wrap, jamais lu jusque-là": {"hresult": "0x800706BA", "scode": None},
     }
@@ -1453,7 +1469,7 @@ class AnswersTest(FolderTest):
         different = {case: answer for case, answer in unlike.items() if answer != self.REFUSED}
         self.assertEqual(different, self.DIFFERENT)
         # Un refus de trop se verrait aussi : docs/findings.md donne ce nombre.
-        self.assertEqual(len(unlike) - len(different), 299)
+        self.assertEqual(len(unlike) - len(different), 330)
 
 
 class JournalTest(ComTest):
