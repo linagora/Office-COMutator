@@ -16,6 +16,8 @@ public sealed class WordDocument : ComObject
         identifier = session.Open(template);
     }
 
+    internal bool IsClosed { get; private set; }
+
     // Comme dans Word, chaque lecture donne un nouvel objet, donc une recherche neuve.
     public WordRange Content => new WordRange(this);
 
@@ -32,11 +34,20 @@ public sealed class WordDocument : ComObject
     public void Close(Dictionary<string, object> arguments)
     {
         session.Close(identifier, arguments);
+        IsClosed = true;
     }
 
     internal bool Replace(Dictionary<string, object> arguments)
     {
         return session.Replace(identifier, arguments);
+    }
+
+    protected override void CheckAlive()
+    {
+        if (IsClosed)
+        {
+            throw new WordError(WordError.Closed, "Le document est fermé.");
+        }
     }
 
     /// <summary>Demande le document au proxy, sans le nom du fichier, puis l'écrit.</summary>

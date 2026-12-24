@@ -10,6 +10,8 @@ sealed class WordError : Exception
     /// <summary>Word ne répond plus : quitté, arrêté ou injoignable.</summary>
     public const uint Gone = 0x800706BA;
 
+    public const uint Closed = 0x80010108;
+
     /// <summary>Une panne qui n'a pas d'équivalent chez Word.</summary>
     public const uint Failure = 0x80004005;
 
@@ -18,14 +20,14 @@ sealed class WordError : Exception
     public WordError(uint code, string message, Exception cause = null) : base(message, cause)
     {
         HResult = unchecked((int)code);
-        Direct = code == Gone || code >> 16 == 0x8002;
+        Direct = code is Gone or Closed || code >> 16 == 0x8002;
     }
 
     public uint Code => unchecked((uint)HResult);
 
     /// <summary>
-    /// L'erreur est rendue telle quelle, et non dans une exception. Word le fait quand il a quitté et quand un
-    /// appel est mal formé (0x8002....).
+    /// L'erreur est rendue telle quelle, et non dans une exception. Word le fait quand il a quitté, quand le document
+    /// est fermé et quand un appel est mal formé (0x8002....).
     /// </summary>
     public bool Direct { get; set; }
 

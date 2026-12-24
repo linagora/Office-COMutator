@@ -164,6 +164,7 @@ public abstract class ComObject : IDispatch, ICustomQueryInterface
         {
             throw new WordError(WordError.Gone, "L'application a été quittée.");
         }
+        CheckAlive();
         object[] values = arguments.cArgs == 0
             ? new object[0] : Marshal.GetObjectsForNativeVariants(arguments.rgvarg, arguments.cArgs);
         bool asMethod = kind.HasFlag(INVOKEKIND.INVOKE_FUNC), asRead = kind.HasFlag(INVOKEKIND.INVOKE_PROPERTYGET);
@@ -184,6 +185,11 @@ public abstract class ComObject : IDispatch, ICustomQueryInterface
             default:
                 throw new WordError(0x80020003, "Numéro inconnu, ou propriété en lecture seule.");
         }
+    }
+
+    /// <summary>Lève l'erreur de Word si l'application cliente a gardé cet objet trop longtemps.</summary>
+    protected virtual void CheckAlive()
+    {
     }
 
     internal object Read(string property)
