@@ -409,6 +409,12 @@ def with_settings(template, content):
     return with_part(template, "settings", "settings", content)
 
 
+def with_compatibility_mode(template, mode):
+    """Donne un mode de compatibilité à un DOCX sans réglages : 15 est celui de Word 2013 et des suivants."""
+    setting = f'w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="{mode}"'
+    return with_settings(template, f"<w:compat><w:compatSetting {setting}/></w:compat>")
+
+
 def with_footer(template, content):
     """Ajoute un pied de page à un DOCX qui n'en a pas."""
     relations = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"

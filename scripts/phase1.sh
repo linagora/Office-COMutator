@@ -16,4 +16,5 @@ cp artifacts/reference/ressemblances.json tests/word_lookalikes.json
 cp artifacts/reference/appels-com.jsonl tests/word_calls.jsonl
 # Sans les fins de ligne de Windows : Git verrait sinon un changement à chaque ligne.
 tr -d '\r' < artifacts/reference/reponses.jsonl > tests/word_answers.jsonl
+tr -d '\r' < artifacts/reference/reponses-applications.jsonl > tests/application_answers.jsonl
 shasum -a 256 client/generate.py

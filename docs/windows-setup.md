@@ -35,7 +35,7 @@ Fermer Word dans la VM, puis depuis le Mac :
 scripts/phase1.sh
 ```
 
-Le script refuse de démarrer si Word est ouvert : pywin32 se rattache à une instance existante, et l'application cliente finirait par la fermer. Ne pas ouvrir Word non plus avant la fin, soit 4 à 13 minutes, ou 38 sur un Mac très chargé : le relevé ferme les fenêtres de question que Word affiche. Il écrit aussi un instant, sous un nom tiré au hasard, dans le dossier « Documents » du compte Windows, qui peut être celui du Mac. Résultat dans `artifacts/reference/` :
+Le script refuse de démarrer si Word est ouvert : pywin32 se rattache à un Word déjà ouvert, et l'application cliente finirait par le fermer. Ne pas ouvrir Word non plus avant la fin : le relevé ferme les fenêtres de question que Word affiche. Compter 6 à 15 minutes, ou 40 sur un Mac très chargé. Le relevé écrit aussi un instant, sous un nom tiré au hasard, dans le dossier « Documents » du compte Windows, qui peut être celui du Mac. Résultat dans `artifacts/reference/` :
 
 | Fichier | Contenu |
 |---|---|
@@ -46,15 +46,17 @@ Le script refuse de démarrer si Word est ouvert : pywin32 se rattache à une in
 | `ressemblances.json` | Caractères que Word trouve quand il en cherche un autre |
 | `objets.jsonl` | Ce que partagent deux demandes de `Word.Application`, façons d'ouvrir et de remplir un modèle, noms relatifs |
 | `reponses.jsonl` | Réponses de Word à des valeurs, des noms et des appels inattendus, sans chemin ni message |
+| `reponses-applications.jsonl` | Réponses de Word aux appels d'[autres applications](compatibility-matrix.md#appels-dautres-applications), de même |
 
-Le script en tire quatre fichiers suivis par Git. Les tests comparent le service aux deux premiers, et l'adaptateur COM aux deux autres :
+Le script en tire cinq fichiers suivis par Git. Les tests comparent le service aux deux premiers, et l'adaptateur COM aux deux suivants :
 
 - `tests/word_layout.jsonl` ;
 - `tests/word_lookalikes.json` ;
 - `tests/word_calls.jsonl`, les appels de l'application cliente ;
-- `tests/word_answers.jsonl`, les réponses de Word aux questions de `tests/word_answers.py`.
+- `tests/word_answers.jsonl`, les réponses de Word aux questions de `tests/word_answers.py` ;
+- `tests/application_answers.jsonl`, celles aux questions de `tests/application_answers.py`, dont l'adaptateur COM n'a pas encore les membres.
 
-S'ils changent, la réponse de Word a changé : relire la différence avant de la verser. Le compte Windows doit être en français, avec ses formats d'origine (`Set-Culture fr-FR`) : Word en tire le texte des dates et des nombres. Le dernier fichier commence par ces réglages.
+S'ils changent, la réponse de Word a changé : relire la différence avant de la verser. Le compte Windows doit être en français, avec ses formats d'origine (`Set-Culture fr-FR`) : Word en tire le texte des dates et des nombres. `tests/word_answers.jsonl` commence par ces réglages.
 
 ## 4. Produire les documents avec l'adaptateur COM
 

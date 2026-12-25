@@ -1,0 +1,383 @@
+{"case": "numéros de Application.ActiveDocument", "result": {"ActiveDocument": 3}}
+{"case": "numéros de Application.Version", "result": {"Version": 24}}
+{"case": "numéros de Documents._NewEnum", "result": {"_NewEnum": -4}}
+{"case": "numéros de Documents.Count", "result": {"Count": 2}}
+{"case": "numéros de Documents.Item", "result": {"Item": 0, "Index": 0}}
+{"case": "sans document, Version", "result": "16.0"}
+{"case": "sans document, ActiveDocument", "hresult": "0x80020009", "scode": "0x800A1098"}
+{"case": "sans document, Documents.Count", "result": 0}
+{"case": "sans document, Documents(1)", "hresult": "0x80020009", "scode": "0x800A1735"}
+{"case": "sans document, Documents('a.docx')", "hresult": "0x80020009", "scode": "0x800A1040"}
+{"case": "sans document, For Each", "result": []}
+{"case": "+a : ActiveDocument", "result": "a.docx"}
+{"case": "+a : Documents", "result": ["a.docx"]}
+{"case": "+a +b : ActiveDocument", "result": "b.docx"}
+{"case": "+a +b : Documents", "result": ["b.docx", "a.docx"]}
+{"case": "+a +b +c : ActiveDocument", "result": "c.docx"}
+{"case": "+a +b +c : Documents", "result": ["c.docx", "b.docx", "a.docx"]}
+{"case": "+a +b +c +d : ActiveDocument", "result": "d.docx"}
+{"case": "+a +b +c +d : Documents", "result": ["d.docx", "c.docx", "b.docx", "a.docx"]}
+{"case": "+a +b +c +d *b : ActiveDocument", "result": "b.docx"}
+{"case": "+a +b +c +d *b : Documents", "result": ["d.docx", "c.docx", "b.docx", "a.docx"]}
+{"case": "+a +b +c +d *b -b : ActiveDocument", "result": "d.docx"}
+{"case": "+a +b +c +d *b -b : Documents", "result": ["d.docx", "c.docx", "a.docx"]}
+{"case": "+a +b +c +d *b -b -d : ActiveDocument", "result": "c.docx"}
+{"case": "+a +b +c +d *b -b -d : Documents", "result": ["c.docx", "a.docx"]}
+{"case": "+a +b +c +d *b -b -d -a : ActiveDocument", "result": "c.docx"}
+{"case": "+a +b +c +d *b -b -d -a : Documents", "result": ["c.docx"]}
+{"case": "+a +b +c *a : ActiveDocument", "result": "a.docx"}
+{"case": "+a +b +c *a : Documents", "result": ["c.docx", "b.docx", "a.docx"]}
+{"case": "+a +b +c *a +d : ActiveDocument", "result": "d.docx"}
+{"case": "+a +b +c *a +d : Documents", "result": ["d.docx", "c.docx", "b.docx", "a.docx"]}
+{"case": "+a +b +c *a +d -d : ActiveDocument", "result": "a.docx"}
+{"case": "+a +b +c *a +d -d : Documents", "result": ["c.docx", "b.docx", "a.docx"]}
+{"case": "+a +b +c *a +d -d -a : ActiveDocument", "result": "c.docx"}
+{"case": "+a +b +c *a +d -d -a : Documents", "result": ["c.docx", "b.docx"]}
+{"case": "+a +b +c *b : ActiveDocument", "result": "b.docx"}
+{"case": "+a +b +c *b : Documents", "result": ["c.docx", "b.docx", "a.docx"]}
+{"case": "+a +b +c *b *a : ActiveDocument", "result": "a.docx"}
+{"case": "+a +b +c *b *a : Documents", "result": ["c.docx", "b.docx", "a.docx"]}
+{"case": "+a +b +c *b *a -a : ActiveDocument", "result": "b.docx"}
+{"case": "+a +b +c *b *a -a : Documents", "result": ["c.docx", "b.docx"]}
+{"case": "+a +b +a : ActiveDocument", "result": "a.docx"}
+{"case": "+a +b +a : Documents", "result": ["b.docx", "a.docx"]}
+{"case": "+a +b +a -b : ActiveDocument", "result": "a.docx"}
+{"case": "+a +b +a -b : Documents", "result": ["a.docx"]}
+{"case": "+a +b -a : ActiveDocument", "result": "b.docx"}
+{"case": "+a +b -a : Documents", "result": ["b.docx"]}
+{"case": "+a ~b : ActiveDocument", "result": "a.docx"}
+{"case": "+a ~b : Documents", "result": ["b.docx", "a.docx"]}
+{"case": "+a ~b +c : ActiveDocument", "result": "c.docx"}
+{"case": "+a ~b +c : Documents", "result": ["c.docx", "b.docx", "a.docx"]}
+{"case": "+a ~b +c -c : ActiveDocument", "result": "a.docx"}
+{"case": "+a ~b +c -c : Documents", "result": ["b.docx", "a.docx"]}
+{"case": "+a ~b +c -c -a : ActiveDocument", "hresult": "0x80020009", "scode": "0x800A1098"}
+{"case": "+a ~b +c -c -a : Documents", "result": ["b.docx"]}
+{"case": "+a ~b +c -c -a *b : ActiveDocument", "result": "b.docx"}
+{"case": "+a ~b +c -c -a *b : Documents", "result": ["b.docx"]}
+{"case": "+a ~b +b : ActiveDocument", "result": "b.docx"}
+{"case": "+a ~b +b : Documents", "result": ["b.docx", "a.docx"]}
+{"case": "+a +b ~a : ActiveDocument", "result": "b.docx"}
+{"case": "+a +b ~a : Documents", "result": ["b.docx", "a.docx"]}
+{"case": "+a +b +c !a : ActiveDocument", "result": "a.docx"}
+{"case": "+a +b +c !a : Documents", "result": ["a.docx", "c.docx", "b.docx"]}
+{"case": "+a +b >a : ActiveDocument", "result": "b.docx"}
+{"case": "+a +b >a : Documents", "result": ["b.docx", "a-2.docx"]}
+{"case": "Documents(1)", "result": "autre/a.docx"}
+{"case": "Documents(2)", "result": "b.docx"}
+{"case": "Documents(3)", "result": "a.docx"}
+{"case": "Documents(4)", "hresult": "0x80020009", "scode": "0x800A1735"}
+{"case": "Documents(0)", "hresult": "0x80020009", "scode": "0x800A1735"}
+{"case": "Documents(-1)", "hresult": "0x80020009", "scode": "0x800A1735"}
+{"case": "Documents(1.0)", "result": "autre/a.docx"}
+{"case": "Documents(1.5)", "result": "b.docx"}
+{"case": "Documents(2.5)", "result": "b.docx"}
+{"case": "Documents(1099511627776)", "hresult": "0x80020009", "scode": "0x800A1040"}
+{"case": "Documents(True)", "hresult": "0x80020009", "scode": "0x800A1735"}
+{"case": "Documents('1')", "hresult": "0x80020009", "scode": "0x800A1040"}
+{"case": "Documents('')", "hresult": "0x80020009", "scode": "0x800A1040"}
+{"case": "Documents('a.docx')", "result": "autre/a.docx"}
+{"case": "Documents('A.DOCX')", "result": "autre/a.docx"}
+{"case": "Documents('a')", "hresult": "0x80020009", "scode": "0x800A1040"}
+{"case": "Documents('absent.docx')", "hresult": "0x80020009", "scode": "0x800A1040"}
+{"case": "Documents('autre\\\\a.docx')", "hresult": "0x80020009", "scode": "0x800A1040"}
+{"case": "Documents(vide)", "hresult": "0x80020009", "scode": "0x800A1735"}
+{"case": "Documents(nul)", "hresult": "0x80020009", "scode": "0x80020005"}
+{"case": "Documents(omis)", "hresult": "0x80020009", "scode": "0x80020005"}
+{"case": "Documents(chemin)", "result": "a.docx"}
+{"case": "Documents(CHEMIN)", "result": "a.docx"}
+{"case": "Documents(chemin avec ..)", "hresult": "0x80020009", "scode": "0x800A1040"}
+{"case": "Documents(chemin avec des barres obliques)", "hresult": "0x80020009", "scode": "0x800A1040"}
+{"case": "Documents.Item(1)", "result": "autre/a.docx"}
+{"case": "Documents.Item('b.docx')", "result": "b.docx"}
+{"case": "Documents(1) en un appel", "result": "autre/a.docx"}
+{"case": "Documents('b.docx') en un appel", "result": "b.docx"}
+{"case": "Documents(9) en un appel", "hresult": "0x80020009", "scode": "0x800A1735"}
+{"case": "Documents('absent.docx') en un appel", "hresult": "0x80020009", "scode": "0x800A1040"}
+{"case": "Documents(None) en un appel", "hresult": "0x80020009", "scode": "0x80020005"}
+{"case": "parcours, trois à la fois", "result": ["autre/a.docx", "b.docx", "a.docx"]}
+{"case": "parcours, cinq à la fois", "result": ["autre/a.docx", "b.docx", "a.docx"]}
+{"case": "parcours, repris du début", "result": [["autre/a.docx", "b.docx"], ["autre/a.docx"]]}
+{"case": "parcours, 0 sautés", "result": ["autre/a.docx"]}
+{"case": "parcours, 1 sautés", "result": ["b.docx"]}
+{"case": "parcours, 2 sautés", "result": ["a.docx"]}
+{"case": "parcours, 3 sautés", "result": []}
+{"case": "parcours, 9 sautés", "result": []}
+{"case": "parcours, copié en chemin", "result": [["b.docx"], ["b.docx", "a.docx"]]}
+{"case": "parcours, document ouvert avant le premier pas", "result": ["autre/a.docx", "b.docx", "a.docx"]}
+{"case": "parcours, document ouvert, puis repris du début", "result": ["c.docx", "autre/a.docx", "b.docx", "a.docx"]}
+{"case": "For Each", "result": [["autre/a.docx", "b.docx", "a.docx"], 3]}
+{"case": "For Each, en ouvrant un document", "result": [["autre/a.docx", "b.docx", "a.docx"], 4]}
+{"case": "For Each, en fermant les autres", "result": [["c.docx"], 1]}
+{"case": "For Each, en fermant chaque document", "result": [["autre/a.docx", "b.docx", "a.docx"], 0]}
+{"case": "propriétés, ReadOnly=True, ouvert", "result": {"Name": "suivi.docx", "FullName": "…\\suivi.docx", "Path": "…", "ReadOnly": true, "Saved": true}}
+{"case": "propriétés, ReadOnly=True, repère absent", "result": {"Name": "suivi.docx", "FullName": "…\\suivi.docx", "Path": "…", "ReadOnly": true, "Saved": true}}
+{"case": "propriétés, ReadOnly=True, remplacé", "result": {"Name": "suivi.docx", "FullName": "…\\suivi.docx", "Path": "…", "ReadOnly": true, "Saved": false}}
+{"case": "propriétés, ReadOnly=True, PDF", "result": {"Name": "suivi.docx", "FullName": "…\\suivi.docx", "Path": "…", "ReadOnly": true, "Saved": false}}
+{"case": "propriétés, ReadOnly=True, Saved = True", "result": {"Name": "suivi.docx", "FullName": "…\\suivi.docx", "Path": "…", "ReadOnly": true, "Saved": true}}
+{"case": "propriétés, ReadOnly=True, remplacé de nouveau", "result": {"Name": "suivi.docx", "FullName": "…\\suivi.docx", "Path": "…", "ReadOnly": true, "Saved": false}}
+{"case": "propriétés, ReadOnly=True, Saved = False", "result": {"Name": "suivi.docx", "FullName": "…\\suivi.docx", "Path": "…", "ReadOnly": true, "Saved": false}}
+{"case": "propriétés, ReadOnly=True, DOCX", "result": {"Name": "rendu.docx", "FullName": "…\\rendu.docx", "Path": "…", "ReadOnly": false, "Saved": true}}
+{"case": "propriétés, ReadOnly=True, modifié ensuite", "result": {"Name": "rendu.docx", "FullName": "…\\rendu.docx", "Path": "…", "ReadOnly": false, "Saved": false}}
+{"case": "propriétés, ReadOnly=False, ouvert", "result": {"Name": "suivi.docx", "FullName": "…\\suivi.docx", "Path": "…", "ReadOnly": false, "Saved": true}}
+{"case": "propriétés, ReadOnly=False, repère absent", "result": {"Name": "suivi.docx", "FullName": "…\\suivi.docx", "Path": "…", "ReadOnly": false, "Saved": true}}
+{"case": "propriétés, ReadOnly=False, remplacé", "result": {"Name": "suivi.docx", "FullName": "…\\suivi.docx", "Path": "…", "ReadOnly": false, "Saved": false}}
+{"case": "propriétés, ReadOnly=False, PDF", "result": {"Name": "suivi.docx", "FullName": "…\\suivi.docx", "Path": "…", "ReadOnly": false, "Saved": false}}
+{"case": "propriétés, ReadOnly=False, Saved = True", "result": {"Name": "suivi.docx", "FullName": "…\\suivi.docx", "Path": "…", "ReadOnly": false, "Saved": true}}
+{"case": "propriétés, ReadOnly=False, remplacé de nouveau", "result": {"Name": "suivi.docx", "FullName": "…\\suivi.docx", "Path": "…", "ReadOnly": false, "Saved": false}}
+{"case": "propriétés, ReadOnly=False, Saved = False", "result": {"Name": "suivi.docx", "FullName": "…\\suivi.docx", "Path": "…", "ReadOnly": false, "Saved": false}}
+{"case": "propriétés, ReadOnly=False, DOCX", "result": {"Name": "rendu.docx", "FullName": "…\\rendu.docx", "Path": "…", "ReadOnly": false, "Saved": true}}
+{"case": "propriétés, ReadOnly=False, modifié ensuite", "result": {"Name": "rendu.docx", "FullName": "…\\rendu.docx", "Path": "…", "ReadOnly": false, "Saved": false}}
+{"case": "propriétés, nom en majuscules", "result": {"Name": "SUIVI.DOCX", "FullName": "…\\SUIVI.DOCX", "Path": "…", "ReadOnly": true, "Saved": true}}
+{"case": "propriétés, nom avec ..", "result": {"Name": "suivi.docx", "FullName": "…\\suivi.docx", "Path": "…", "ReadOnly": true, "Saved": true}}
+{"case": "propriétés, nom avec des barres obliques", "result": {"Name": "suivi.docx", "FullName": "…\\suivi.docx", "Path": "…", "ReadOnly": true, "Saved": true}}
+{"case": "propriétés, nom court", "result": {"Name": "SUIVI~1.DOC", "FullName": "…\\SUIVI~1.DOC", "Path": "…", "ReadOnly": true, "Saved": true}}
+{"case": "propriétés, fichier en lecture seule", "result": {"Name": "suivi.docx", "FullName": "…\\suivi.docx", "Path": "…", "ReadOnly": true, "Saved": true}}
+{"case": "SaveAs2 sans nom, fichier en lecture seule", "hresult": "0x80020009", "scode": "0x800A1423"}
+{"case": "propriétés, fichier interdit en écriture", "result": {"Name": "suivi.docx", "FullName": "…\\suivi.docx", "Path": "…", "ReadOnly": true, "Saved": true}}
+{"case": "SaveAs2 sans nom, fichier interdit en écriture", "hresult": "0x80020009", "scode": "0x800A1423"}
+{"case": "propriétés, fichier d'un partage", "result": {"Name": "suivi.docx", "FullName": "…\\suivi.docx", "Path": "…", "ReadOnly": true, "Saved": true}}
+{"case": "propriétés, fichier à la racine d'un lecteur", "result": {"Name": "suivi.docx", "FullName": "N:\\suivi.docx", "Path": "N:\\", "ReadOnly": true, "Saved": true}}
+{"case": "numéros de Document.Activate", "result": {"Activate": 113}}
+{"case": "numéros de Document.Name", "result": {"Name": 0}}
+{"case": "numéros de Document.FullName", "result": {"FullName": 29}}
+{"case": "numéros de Document.Path", "result": {"Path": 3}}
+{"case": "numéros de Document.ReadOnly", "result": {"ReadOnly": 44}}
+{"case": "numéros de Document.Saved", "result": {"Saved": 40}}
+{"case": "Document.Name réglé", "python": "AttributeError"}
+{"case": "Document.FullName réglé", "python": "AttributeError"}
+{"case": "Document.Path réglé", "python": "AttributeError"}
+{"case": "Document.ReadOnly réglé", "python": "AttributeError"}
+{"case": "Document.Saved : omis", "hresult": "0x8002000F", "scode": null}
+{"case": "Document.Saved : vide", "result": false}
+{"case": "Document.Saved : nul", "hresult": "0x80020005", "scode": null}
+{"case": "Document.Saved : date", "result": true}
+{"case": "Document.Saved : 0", "result": false}
+{"case": "Document.Saved : 1", "result": true}
+{"case": "Document.Saved : 2", "result": true}
+{"case": "Document.Saved : 12", "result": true}
+{"case": "Document.Saved : -1", "result": true}
+{"case": "Document.Saved : 1099511627776", "result": true}
+{"case": "Document.Saved : 1.5", "result": true}
+{"case": "Document.Saved : 2.0", "result": true}
+{"case": "Document.Saved : 12.4", "result": true}
+{"case": "Document.Saved : True", "result": true}
+{"case": "Document.Saved : False", "result": false}
+{"case": "Document.Saved : [1]", "hresult": "0x80020005", "scode": null}
+{"case": "Document.Saved : 'abc'", "hresult": "0x80020005", "scode": null}
+{"case": "Document.Saved : 'True'", "result": true}
+{"case": "Document.Saved : 'vrai'", "hresult": "0x80020005", "scode": null}
+{"case": "Document.Saved : ' 1 '", "result": true}
+{"case": "Document.Saved : '0'", "result": false}
+{"case": "Document.Saved : '12'", "result": true}
+{"case": "Document.Saved : '17'", "result": true}
+{"case": "Document.Saved : ''", "hresult": "0x80020005", "scode": null}
+{"case": "numéros de Document.Range", "result": {"Range": 2000, "Start": 0, "End": 1}}
+{"case": "numéros de Find.Found", "result": {"Found": 12}}
+{"case": "Range().Find", "result": false}
+{"case": "Range(omis, omis).Find", "result": false}
+{"case": "Range(nul).Find", "hresult": "0x80020009", "scode": "0x800A107A"}
+{"case": "Range(vide).Find", "result": false}
+{"case": "Range(0).Find", "result": false}
+{"case": "Range(0, 5).Find", "result": false}
+{"case": "Range().Find, {{nom}}, puis Found", "result": [true, true]}
+{"case": "Range().Find, {{absent}}, puis Found", "result": [false, false]}
+{"case": "Range appelé comme méthode", "result": true}
+{"case": "Range appelé comme propriété", "hresult": "0x80020009", "scode": "0x800A16E6"}
+{"case": "Range appelé comme les deux", "result": true}
+{"case": "Found, Find neuf", "result": false}
+{"case": "Found, après {{prenom}}", "result": true}
+{"case": "Found, après {{absent}}", "result": false}
+{"case": "Found, après {{telephone}}", "result": true}
+{"case": "Found, après une erreur", "result": true}
+{"case": "Found, relu depuis le même Range", "result": true}
+{"case": "Found, relu depuis un autre Range", "result": false}
+{"case": "Found réglé", "python": "AttributeError"}
+{"case": "Range, document fermé", "hresult": "0x80010108", "scode": null}
+{"case": "Range gardé, document fermé", "hresult": "0x80020009", "scode": "0x800A16C1"}
+{"case": "sans document, Selection", "result": false}
+{"case": "numéros de Application.Selection", "result": {"Selection": 5}}
+{"case": "numéros de Selection.Find", "result": {"Find": 262}}
+{"case": "Selection, document ouvert", "result": true, "seen": [0, 0, 1]}
+{"case": "Selection.Find, neuf : réglages", "result": {"Text": "", "MatchCase": false, "MatchWholeWord": false, "MatchWildcards": false, "MatchSoundsLike": false, "MatchAllWordForms": false, "Forward": true, "Wrap": 0, "Format": false, "Replacement.Text": "", "Found": false}}
+{"case": "Selection.Find, réglé : réglages", "result": {"Text": "{{nom}}", "MatchCase": true, "MatchWholeWord": true, "MatchWildcards": false, "MatchSoundsLike": false, "MatchAllWordForms": false, "Forward": false, "Wrap": 1, "Format": true, "Replacement.Text": "Dupont", "Found": false}}
+{"case": "Content.Find après Selection.Find", "result": ["", false]}
+{"case": "Selection.Find, Execute(Replace=2)", "result": true, "seen": [0, 0, 1]}
+{"case": "Selection.Find, Execute(Replace=2) : réglages", "result": {"Text": "{{nom}}", "MatchCase": true, "MatchWholeWord": false, "MatchWildcards": false, "MatchSoundsLike": false, "MatchAllWordForms": false, "Forward": true, "Wrap": 0, "Format": false, "Replacement.Text": "Dupont", "Found": true}}
+{"case": "Selection.Find, Execute(Replace=2), repère absent", "result": false, "seen": [0, 0, 1]}
+{"case": "Selection.Find, Execute(Replace=2), repère absent : réglages", "result": {"Text": "{{absent}}", "MatchCase": true, "MatchWholeWord": false, "MatchWildcards": false, "MatchSoundsLike": false, "MatchAllWordForms": false, "Forward": true, "Wrap": 0, "Format": false, "Replacement.Text": "Dupont", "Found": false}}
+{"case": "Selection.Find, Execute(Replace=2), autres réglages", "result": false, "seen": [0, 0, 1]}
+{"case": "Selection.Find, Execute(Replace=2), autres réglages : réglages", "result": {"Text": "{{absent}}", "MatchCase": true, "MatchWholeWord": false, "MatchWildcards": false, "MatchSoundsLike": false, "MatchAllWordForms": false, "Forward": false, "Wrap": 0, "Format": false, "Replacement.Text": "Dupont", "Found": false}}
+{"case": "Wrap=1 réglé : avant, après, puis relu", "result": [1, 0, 0]}
+{"case": "Wrap=1 donné à Execute : avant, après, puis relu", "result": [0, 0, 0]}
+{"case": "Wrap=2 réglé : avant, après, puis relu", "result": [2, 0, 0]}
+{"case": "Wrap=2 donné à Execute : avant, après, puis relu", "result": [0, 0, 0]}
+{"case": "Selection.Find, Execute en erreur", "hresult": "0x80020009", "scode": "0x80020005", "seen": [0, 0, 1]}
+{"case": "Selection.Find, Execute en erreur : réglages", "result": {"Text": "{{absent}}", "MatchCase": true, "MatchWholeWord": false, "MatchWildcards": false, "MatchSoundsLike": false, "MatchAllWordForms": false, "Forward": true, "Wrap": 1, "Format": false, "Replacement.Text": "Dupont", "Found": false}}
+{"case": "Selection.Find, ClearFormatting", "result": null, "seen": [0, 0, 1]}
+{"case": "Selection.Find, ClearFormatting : réglages", "result": {"Text": "{{absent}}", "MatchCase": true, "MatchWholeWord": false, "MatchWildcards": false, "MatchSoundsLike": false, "MatchAllWordForms": false, "Forward": true, "Wrap": 1, "Format": false, "Replacement.Text": "Dupont", "Found": false}}
+{"case": "Selection.Find, Execute avec tous ses arguments", "result": true, "seen": [0, 0, 1]}
+{"case": "Selection.Find, Execute avec tous ses arguments : réglages", "result": {"Text": "{{prenom}}", "MatchCase": true, "MatchWholeWord": false, "MatchWildcards": false, "MatchSoundsLike": false, "MatchAllWordForms": false, "Forward": true, "Wrap": 0, "Format": false, "Replacement.Text": "X", "Found": true}}
+{"case": "Selection.Find, après Content.Find.Execute : réglages", "result": {"Text": "{{prenom}}", "MatchCase": true, "MatchWholeWord": false, "MatchWildcards": false, "MatchSoundsLike": false, "MatchAllWordForms": false, "Forward": true, "Wrap": 0, "Format": false, "Replacement.Text": "X", "Found": true}}
+{"case": "Selection.Find, autre document ouvert : réglages", "result": {"Text": "{{prenom}}", "MatchCase": true, "MatchWholeWord": false, "MatchWildcards": false, "MatchSoundsLike": false, "MatchAllWordForms": false, "Forward": true, "Wrap": 0, "Format": false, "Replacement.Text": "X", "Found": true}}
+{"case": "Selection, autre document", "result": true}
+{"case": "Selection, autre document : enregistrés", "result": [true, false]}
+{"case": "Selection gardée, autre document", "result": true}
+{"case": "Selection gardée, autre document : enregistrés", "result": [false, true]}
+{"case": "Find gardé, autre document", "result": true}
+{"case": "Find gardé, autre document : enregistrés", "result": [false, true]}
+{"case": "Selection.Find, premier document activé : réglages", "result": {"Text": "Clinique", "MatchCase": true, "MatchWholeWord": false, "MatchWildcards": false, "MatchSoundsLike": false, "MatchAllWordForms": false, "Forward": true, "Wrap": 0, "Format": false, "Replacement.Text": "X", "Found": true}}
+{"case": "Selection, premier document activé", "result": true}
+{"case": "Selection, premier document activé : enregistrés", "result": [false, true]}
+{"case": "Selection.Find, autre document fermé : réglages", "result": {"Text": "Patient", "MatchCase": true, "MatchWholeWord": false, "MatchWildcards": false, "MatchSoundsLike": false, "MatchAllWordForms": false, "Forward": true, "Wrap": 0, "Format": false, "Replacement.Text": "X", "Found": true}}
+{"case": "Selection gardée, document fermé", "hresult": "0x80020009", "scode": "0x800A16C1"}
+{"case": "Find gardé, document fermé", "hresult": "0x80020009", "scode": "0x800A16C1"}
+{"case": "Selection.Find, document rouvert : réglages", "result": {"Text": "Patient", "MatchCase": true, "MatchWholeWord": false, "MatchWildcards": false, "MatchSoundsLike": false, "MatchAllWordForms": false, "Forward": true, "Wrap": 0, "Format": false, "Replacement.Text": "X", "Found": true}}
+{"case": "document caché, Selection", "result": false}
+{"case": "Range().Find dans template.docx, Wrap=0 : autres réponses", "result": [], "seen": true}
+{"case": "Selection.Find dans template.docx, Wrap=0 : autres réponses", "result": [], "seen": true}
+{"case": "Macro dans template.docx, Wrap=0 : autres réponses", "result": [], "seen": true}
+{"case": "Range().Find dans template.docx, Wrap=1 : autres réponses", "result": [], "seen": true}
+{"case": "Selection.Find dans template.docx, Wrap=1 : autres réponses", "result": [], "seen": true}
+{"case": "Macro dans template.docx, Wrap=1 : autres réponses", "result": [], "seen": true}
+{"case": "Range().Find dans template-limites.docx, Wrap=0 : autres réponses", "result": [], "seen": true}
+{"case": "Selection.Find dans template-limites.docx, Wrap=0 : autres réponses", "result": [], "seen": true}
+{"case": "Macro dans template-limites.docx, Wrap=0 : autres réponses", "result": [], "seen": true}
+{"case": "Range().Find dans template-limites.docx, Wrap=1 : autres réponses", "result": [], "seen": true}
+{"case": "Selection.Find dans template-limites.docx, Wrap=1 : autres réponses", "result": [], "seen": true}
+{"case": "Macro dans template-limites.docx, Wrap=1 : autres réponses", "result": [], "seen": true}
+{"case": "Range().Find dans template-emplacements.docx, Wrap=0 : autres réponses", "result": [], "seen": true}
+{"case": "Selection.Find dans template-emplacements.docx, Wrap=0 : autres réponses", "result": [], "seen": true}
+{"case": "Macro dans template-emplacements.docx, Wrap=0 : autres réponses", "result": [], "seen": true}
+{"case": "Range().Find dans template-emplacements.docx, Wrap=1 : autres réponses", "result": [], "seen": true}
+{"case": "Selection.Find dans template-emplacements.docx, Wrap=1 : autres réponses", "result": [], "seen": true}
+{"case": "Macro dans template-emplacements.docx, Wrap=1 : autres réponses", "result": [], "seen": true}
+{"case": "numéros de Document.Save", "result": {"Save": 108}}
+{"case": "Save, sans changement", "result": {"récrit": false, "Name": "save.docx", "FullName": "…\\save.docx", "Path": "…", "ReadOnly": false, "Saved": true}, "seen": []}
+{"case": "Save, après un remplacement", "result": {"récrit": true, "Name": "save.docx", "FullName": "…\\save.docx", "Path": "…", "ReadOnly": false, "Saved": true}, "seen": []}
+{"case": "Save, de nouveau", "result": {"récrit": false, "Name": "save.docx", "FullName": "…\\save.docx", "Path": "…", "ReadOnly": false, "Saved": true}, "seen": []}
+{"case": "Save, après un remplacement et Saved = True", "result": {"récrit": false, "Name": "save.docx", "FullName": "…\\save.docx", "Path": "…", "ReadOnly": false, "Saved": true}, "seen": []}
+{"case": "Save, après Saved = False", "result": {"récrit": true, "Name": "save.docx", "FullName": "…\\save.docx", "Path": "…", "ReadOnly": false, "Saved": true}, "seen": []}
+{"case": "Save, après un remplacement et un PDF", "result": {"récrit": true, "Name": "save.docx", "FullName": "…\\save.docx", "Path": "…", "ReadOnly": false, "Saved": true}, "seen": []}
+{"case": "Save, après SaveAs2 et un remplacement, ancien fichier", "result": {"récrit": false, "Name": "save-2.docx", "FullName": "…\\save-2.docx", "Path": "…", "ReadOnly": false, "Saved": true}, "seen": []}
+{"case": "Save, après SaveAs2 et un remplacement, nouveau fichier", "result": {"récrit": true, "Name": "save-2.docx", "FullName": "…\\save-2.docx", "Path": "…", "ReadOnly": false, "Saved": true}, "seen": []}
+{"case": "Save, ouvert en lecture seule", "hresult": "0x80020009", "scode": "0x800A1423", "seen": ["Save As"]}
+{"case": "Save, ouvert en lecture seule, après un remplacement", "hresult": "0x80020009", "scode": "0x800A1423", "seen": ["Save As"]}
+{"case": "Save, ouvert en lecture seule, après Saved = True", "hresult": "0x80020009", "scode": "0x800A1423", "seen": ["Save As"]}
+{"case": "Save, fichier en lecture seule, après un remplacement", "hresult": "0x80020009", "scode": "0x800A1423", "seen": ["Save As"]}
+{"case": "Save, fichier d'un partage, ReadOnly=False, après un remplacement", "result": {"récrit": true, "Name": "save.docx", "FullName": "…\\save.docx", "Path": "…", "ReadOnly": false, "Saved": true}, "seen": []}
+{"case": "Save, fichier d'un partage, ReadOnly=True, après un remplacement", "hresult": "0x80020009", "scode": "0x800A1423", "seen": ["Save As"]}
+{"case": "Save, document fermé", "hresult": "0x80010108", "scode": null}
+{"case": "Save, même document que SaveAs2", "result": true}
+{"case": "Close() après remplacé, Saved = True, ReadOnly=True", "result": null, "seen": [[], []]}
+{"case": "Quit() après remplacé, Saved = True, ReadOnly=True", "result": null, "seen": [[], [], true]}
+{"case": "Close() après Saved = False, ReadOnly=True", "hresult": "0x80020009", "scode": "0x800A1423", "seen": [["Save As"], []]}
+{"case": "Quit() après Saved = False, ReadOnly=True", "result": null, "seen": [[""], [], true]}
+{"case": "Close() après remplacé, Saved = False, ReadOnly=True", "hresult": "0x80020009", "scode": "0x800A1423", "seen": [["Save As"], []]}
+{"case": "Quit() après remplacé, Saved = False, ReadOnly=True", "result": null, "seen": [[""], [], true]}
+{"case": "Close() après remplacé, Saved = True, ReadOnly=False", "result": null, "seen": [[], []]}
+{"case": "Quit() après remplacé, Saved = True, ReadOnly=False", "result": null, "seen": [[], [], true]}
+{"case": "Close() après Saved = False, ReadOnly=False", "result": null, "seen": [[], ["a-fermer"]]}
+{"case": "Quit() après Saved = False, ReadOnly=False", "result": null, "seen": [[""], [], true]}
+{"case": "Quit(0,)", "result": null, "seen": true}
+{"case": "Quit(0, 0)", "result": null, "seen": true}
+{"case": "Quit(0, 1, False)", "result": null, "seen": true}
+{"case": "Close(0), OriginalFormat : omis", "result": null}
+{"case": "Close(0), RouteDocument : omis", "result": null}
+{"case": "Close(0), OriginalFormat : vide", "result": null}
+{"case": "Close(0), RouteDocument : vide", "result": null}
+{"case": "Close(0), OriginalFormat : nul", "hresult": "0x80020009", "scode": "0x800A107A"}
+{"case": "Close(0), RouteDocument : nul", "result": null}
+{"case": "Close(0), OriginalFormat : 0", "result": null}
+{"case": "Close(0), RouteDocument : 0", "result": null}
+{"case": "Close(0), OriginalFormat : 1", "result": null}
+{"case": "Close(0), RouteDocument : 1", "result": null}
+{"case": "Close(0), OriginalFormat : 2", "result": null}
+{"case": "Close(0), RouteDocument : 2", "result": null}
+{"case": "Close(0), OriginalFormat : 12", "hresult": "0x80020009", "scode": "0x800A1018"}
+{"case": "Close(0), RouteDocument : 12", "result": null}
+{"case": "Close(0), OriginalFormat : True", "hresult": "0x80020009", "scode": "0x800A1018"}
+{"case": "Close(0), RouteDocument : True", "result": null}
+{"case": "Close(0), OriginalFormat : False", "result": null}
+{"case": "Close(0), RouteDocument : False", "result": null}
+{"case": "Close(0), OriginalFormat : 'abc'", "hresult": "0x80020009", "scode": "0x800A107A"}
+{"case": "Close(0), RouteDocument : 'abc'", "result": null}
+{"case": "SaveAs2, AddToRecentFiles : omis", "result": true}
+{"case": "SaveAs2, AddToRecentFiles : True", "result": true}
+{"case": "SaveAs2, AddToRecentFiles : False", "result": true}
+{"case": "SaveAs2, AddToRecentFiles : 0", "result": true}
+{"case": "SaveAs2, AddToRecentFiles : 1", "result": true}
+{"case": "SaveAs2, AddToRecentFiles : -1", "result": true}
+{"case": "SaveAs, AddToRecentFiles : omis", "result": true}
+{"case": "SaveAs, AddToRecentFiles : True", "result": true}
+{"case": "SaveAs, AddToRecentFiles : False", "result": true}
+{"case": "SaveAs, AddToRecentFiles : 0", "result": true}
+{"case": "SaveAs, AddToRecentFiles : 1", "result": true}
+{"case": "SaveAs, AddToRecentFiles : -1", "result": true}
+{"case": "PDF par SaveAs2", "result": null, "seen": ["Titre du dossier", "Autrice du dossier"]}
+{"case": "PDF par ExportAsFixedFormat, IncludeDocProps=True", "result": null, "seen": ["Titre du dossier", "Autrice du dossier"]}
+{"case": "PDF par ExportAsFixedFormat, IncludeDocProps=False", "result": null, "seen": []}
+{"case": "modèle de mode aucun, CompatibilityMode : 0", "result": true}
+{"case": "modèle de mode aucun, CompatibilityMode : 11", "result": false}
+{"case": "modèle de mode aucun, CompatibilityMode : 12", "result": true}
+{"case": "modèle de mode aucun, CompatibilityMode : 14", "result": false}
+{"case": "modèle de mode aucun, CompatibilityMode : 15", "result": false}
+{"case": "modèle de mode aucun, CompatibilityMode : 65535", "result": false}
+{"case": "modèle de mode 11, CompatibilityMode : 0", "result": true}
+{"case": "modèle de mode 11, CompatibilityMode : 11", "result": true}
+{"case": "modèle de mode 11, CompatibilityMode : 12", "result": false}
+{"case": "modèle de mode 11, CompatibilityMode : 14", "result": false}
+{"case": "modèle de mode 11, CompatibilityMode : 15", "result": false}
+{"case": "modèle de mode 11, CompatibilityMode : 65535", "result": false}
+{"case": "modèle de mode 12, CompatibilityMode : 0", "result": true}
+{"case": "modèle de mode 12, CompatibilityMode : 11", "result": false}
+{"case": "modèle de mode 12, CompatibilityMode : 12", "result": true}
+{"case": "modèle de mode 12, CompatibilityMode : 14", "result": false}
+{"case": "modèle de mode 12, CompatibilityMode : 15", "result": false}
+{"case": "modèle de mode 12, CompatibilityMode : 65535", "result": false}
+{"case": "modèle de mode 14, CompatibilityMode : 0", "result": true}
+{"case": "modèle de mode 14, CompatibilityMode : 11", "result": false}
+{"case": "modèle de mode 14, CompatibilityMode : 12", "result": false}
+{"case": "modèle de mode 14, CompatibilityMode : 14", "result": true}
+{"case": "modèle de mode 14, CompatibilityMode : 15", "result": false}
+{"case": "modèle de mode 14, CompatibilityMode : 65535", "result": false}
+{"case": "modèle de mode 15, CompatibilityMode : 0", "result": true}
+{"case": "modèle de mode 15, CompatibilityMode : 11", "result": false}
+{"case": "modèle de mode 15, CompatibilityMode : 12", "result": false}
+{"case": "modèle de mode 15, CompatibilityMode : 14", "result": false}
+{"case": "modèle de mode 15, CompatibilityMode : 15", "result": true}
+{"case": "modèle de mode 15, CompatibilityMode : 65535", "result": true}
+{"case": "numéros de Documents.Add", "result": {"Add": 14, "Template": 0, "NewTemplate": 1, "DocumentType": 2, "Visible": 3}}
+{"case": "Documents.Add, sans argument", "result": {"Name": "Document1", "FullName": "Document1", "Path": "", "ReadOnly": false, "Saved": true}}
+{"case": "Documents.Add, DOTX", "result": {"Name": "Document2", "FullName": "Document2", "Path": "", "ReadOnly": false, "Saved": true}}
+{"case": "Documents.Add, DOTX de nouveau", "result": {"Name": "Document3", "FullName": "Document3", "Path": "", "ReadOnly": false, "Saved": true}}
+{"case": "Documents.Add, DOTX, NewTemplate=False, DocumentType=0", "result": {"Name": "Document4", "FullName": "Document4", "Path": "", "ReadOnly": false, "Saved": true}}
+{"case": "Documents.Add, DOTX, NewTemplate=True", "result": {"Name": "Template1", "FullName": "Template1", "Path": "", "ReadOnly": false, "Saved": true}}
+{"case": "Documents.Add, DOCX", "result": {"Name": "Document5", "FullName": "Document5", "Path": "", "ReadOnly": false, "Saved": true}}
+{"case": "Documents.Add, nom vide", "result": {"Name": "Document6", "FullName": "Document6", "Path": "", "ReadOnly": false, "Saved": true}}
+{"case": "Documents.Add, fichier absent", "hresult": "0x80020009", "scode": "0x800A1436"}
+{"case": "Documents.Add, puis ActiveDocument", "result": true}
+{"case": "Documents.Add, puis Documents(nom)", "result": true}
+{"case": "Documents.Add, puis Close()", "result": null}
+{"case": "Documents.Add avec Visible=False, puis ActiveDocument", "hresult": "0x80020009", "scode": "0x800A1098"}
+{"case": "Documents.Open, DOTX", "result": {"Name": "a.dotx", "FullName": "…\\a.dotx", "Path": "…", "ReadOnly": true, "Saved": true}}
+{"case": "a.dotx par Add, rempli : parties autres que celles du DOCX ouvert", "result": ["docProps/app.xml", "docProps/core.xml", "word/_rels/settings.xml.rels", "word/settings.xml"]}
+{"case": "a.dotx par Open, rempli : parties autres que celles du DOCX ouvert", "result": ["docProps/app.xml", "word/settings.xml"]}
+{"case": "a.docx par Add, rempli : parties autres que celles du DOCX ouvert", "result": ["docProps/core.xml"]}
+{"case": "template-emplacements.dotx par Add, rempli : parties autres que celles du DOCX ouvert", "result": ["docProps/app.xml", "docProps/core.xml", "word/_rels/settings.xml.rels", "word/document.xml", "word/settings.xml"]}
+{"case": "template-emplacements.dotx par Open, rempli : parties autres que celles du DOCX ouvert", "result": ["docProps/app.xml", "word/settings.xml"]}
+{"case": "template-emplacements.docx par Add, rempli : parties autres que celles du DOCX ouvert", "result": ["docProps/core.xml", "word/document.xml"]}
+{"case": "après Close, Document.Name", "hresult": "0x80010108", "scode": null}
+{"case": "après Close, Document.FullName", "hresult": "0x80010108", "scode": null}
+{"case": "après Close, Document.Path", "hresult": "0x80010108", "scode": null}
+{"case": "après Close, Document.ReadOnly", "hresult": "0x80010108", "scode": null}
+{"case": "après Close, Document.Saved", "hresult": "0x80010108", "scode": null}
+{"case": "après Close, Document.Saved = True", "hresult": "0x80010108", "scode": null}
+{"case": "après Close, Document.Activate", "hresult": "0x80010108", "scode": null}
+{"case": "une fois Word arrêté, Application.Version", "hresult": "0x800706BA", "scode": null}
+{"case": "une fois Word arrêté, Application.ActiveDocument", "hresult": "0x800706BA", "scode": null}
+{"case": "une fois Word arrêté, Documents.Count", "hresult": "0x800706BA", "scode": null}
+{"case": "une fois Word arrêté, Documents(1)", "hresult": "0x800706BA", "scode": null}
+{"case": "une fois Word arrêté, Document.Name", "hresult": "0x800706BA", "scode": null}
+{"case": "une fois Word arrêté, Document.Range", "hresult": "0x800706BA", "scode": null}
+{"case": "une fois Word arrêté, Selection.Find", "hresult": "0x800706BA", "scode": null}
