@@ -42,6 +42,8 @@ L'application ne donne que deux arguments à `ExportAsFixedFormat` : pywin32 ajo
 
 pywin32 trouve ces numéros dans la bibliothèque de types de Word, sans jamais appeler `GetIDsOfNames`. L'adaptateur COM décrit donc ses types lui aussi : sans cela, pywin32 lirait une méthode avant de l'appeler, recevrait l'erreur `0x800A16E6` et s'arrêterait là.
 
+`EnsureDispatch`, aussi dans pywin32, veut une bibliothèque de types inscrite dans le registre. Celle de l'adaptateur COM ne l'est pas : l'appel échoue avec `TypeError`. Employer `Dispatch`.
+
 Les interfaces de l'adaptateur COM ont d'[autres identifiants](adr/0004-nom-propre-a-l-adaptateur-com.md) que celles de Word :
 
 | Interface de Word | IID |
