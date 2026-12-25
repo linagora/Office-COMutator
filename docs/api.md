@@ -48,13 +48,18 @@ Réponse : `{}`. `word` est la seule application imitée. Créer de nouveau une 
 
 ### Ouvrir un document
 
-Le contenu de la demande est celui du modèle, un DOCX. Ni son chemin ni son nom ne sont envoyés.
+Le contenu de la demande est celui du modèle, un DOCX ou un DOTX. Ni son chemin ni son nom ne sont envoyés, sauf l'extension.
 
 ```json
 {"document": "9f2c41d07b6e4a5f8c3d1e0a72b59c64"}
 ```
 
 Cet identifiant ne vaut que dans la session. Un modèle abîmé, ou que le moteur ne rendrait pas comme Word, est refusé ([liste](compatibility-matrix.md#modèles-refusés-à-louverture)).
+
+Deux arguments peuvent suivre l'adresse, comme `/v1/sessions/{session}/documents?method=Add&extension=dotx` :
+
+- `method` : `Open`, comme `Documents.Open`, ou `Add`, comme `Documents.Add`. Omis, il vaut `Open`. Avec `Add`, le document est nouveau : sans auteur, créé à l'instant, et à sa première révision.
+- `extension` : celle du nom du modèle, sans point ni majuscules, si c'est `docx`, `dotx`, `docm` ou `dotm`. Sinon, l'omettre. Word refuse un modèle dont l'extension annonce un autre contenu que le sien, et le proxy aussi. Un DOTX sans son extension n'est accepté qu'avec `Add`.
 
 ### Remplacer
 
@@ -156,7 +161,8 @@ Seule opération sans jeton. Réponse en cinq secondes au plus : `{"ready": true
 | `unknown-document` | 404 | `0x80010108` | Document jamais ouvert, fermé, ou perdu après une panne |
 | `unexpected-number` | 409 | `0x80004005` | Numéro absent ou inattendu, ou demande différente avec le dernier numéro ; le message donne le bon |
 | `document-too-large` | 413 | `0x8007000E` | Modèle trop gros, tel quel ou une fois décompressé ; le message nomme le réglage |
-| `corrupted-template` | 422 | `0x800A1401` | Modèle abîmé, ou qui n'est pas un DOCX |
+| `corrupted-template` | 422 | `0x800A1401` | Modèle abîmé, ou qui n'est ni un DOCX ni un DOTX |
+| `wrong-extension` | 422 | `0x800A141F` | Modèle dont l'`extension` donnée annonce un autre contenu, comme `dotx` pour un DOCX |
 | `value-too-long` | 422 | `0x800A16DE` | `ReplaceWith` de plus de 255 caractères. Un `FindText` trop long, que Word accepterait, reçoit `not-compared` |
 | `unknown-save-format` | 422 | `0x800A1200` | Format que `SaveAs2` ne connaît pas |
 | `unknown-export-format` | 422 | `0x80070057` | Format qu'`ExportAsFixedFormat` ne connaît pas |
@@ -187,7 +193,8 @@ Comme Word, l'adaptateur COM rend `0x80010108` et `0x800706BA` directement, comm
 | Appel de l'application cliente | Travail de l'adaptateur COM |
 |---|---|
 | demande de `PocWord.Application` | créer une session, avec un nouvel identifiant |
-| `Documents.Open` | lire le fichier, puis ouvrir un document avec son contenu |
+| `Documents.Open` | lire le fichier, puis ouvrir un document avec son contenu et son extension |
+| `Documents.Add` | de même, avec `method=Add`, puis nommer le document « Document1 », « Document2 », etc. |
 | `Find.Execute`, depuis `Document.Content`, `Document.Range()` ou `Application.Selection` | remplacer, puis rendre `found` ; le proxy reçoit la même demande des trois |
 | `Document.SaveAs2`, `Document.ExportAsFixedFormat` | enregistrer, puis écrire le fichier |
 | `Document.SaveAs` | de même ; le proxy reçoit la même demande que pour `SaveAs2` |
@@ -200,7 +207,7 @@ Il envoie au proxy chaque argument donné par l'application cliente, sous son [n
 Un argument omis n'arrive pas, ou arrive comme une erreur `DISP_E_PARAMNOTFOUND` (`0x80020004`). L'adaptateur COM complète alors la demande :
 
 - `Find.Execute` : avec la [propriété](compatibility-matrix.md#arguments-omis) du même objet `Find` ;
-- `Document.SaveAs2`, `Document.SaveAs` et `Document.Save` : avec `FileFormat=12` ;
+- `Document.SaveAs2`, `Document.SaveAs` et `Document.Save` : avec `FileFormat=12`, sauf pour un [DOTX ouvert](compatibility-matrix.md#nouveau-document), que Word enregistre en DOTX : refuser ;
 - `Document.Close` et `Application.Quit` : avec `SaveChanges=0`, si [rien ne serait perdu](compatibility-matrix.md#fermeture-sans-savechanges).
 
 Il n'envoie pas les autres arguments omis. Il n'envoie jamais `null` : pour le proxy, c'est un argument omis, alors que Word distingue les deux ([détail](compatibility-matrix.md#valeurs-inattendues)).
@@ -210,7 +217,8 @@ L'adaptateur COM règle seul le reste :
 - les chemins, l'[extension ajoutée](compatibility-matrix.md#enregistrement) à un nom de fichier qui n'en a pas, et les erreurs du poste : fichier absent, dossier absent, fichier verrouillé ([codes de Word](compatibility-matrix.md#erreurs)) ;
 - une date donnée comme valeur de remplacement : en faire le [même texte que Word](compatibility-matrix.md#dates), selon les réglages du compte Windows ;
 - les valeurs d'un [type jamais comparé à Word](compatibility-matrix.md#valeurs-inattendues), comme un montant ou un objet, et les dates données ailleurs : les refuser avec `0x80004001` ;
-- les arguments de `Documents.Open`, qui ne vont pas au proxy : refuser avec `0x80004001` les valeurs qui [n'ont pas été comparées à Word](compatibility-matrix.md#ouverture) ;
+- les arguments de `Documents.Open` et de `Documents.Add`, qui ne vont pas au proxy : refuser avec `0x80004001` les valeurs qui [n'ont pas été comparées à Word](compatibility-matrix.md#ouverture) ;
+- le modèle d'un [nouveau document](compatibility-matrix.md#nouveau-document) : n'y laisser rien enregistrer tant que ce document est ouvert ;
 - les appels sans effet sur le document, comme `Visible`, `DisplayAlerts` ou `ClearFormatting` ;
 - les propriétés de chaque objet `Find`, dont un argument omis [prend la valeur](compatibility-matrix.md#arguments-omis), et l'erreur d'un `Find` gardé après la fermeture de son document ;
 - le signe de vie, chaque minute ;

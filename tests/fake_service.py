@@ -11,6 +11,7 @@ import logging
 import re
 import sys
 import threading
+import urllib.parse
 import zipfile
 from pathlib import Path
 
@@ -22,6 +23,21 @@ EVERY_BYTE = bytes(range(256))
 documents, templates = {}, {}
 
 
+def check_kind(template, method="Open", extension=None):
+    """Refuse les mêmes sortes de modèles que l'adaptateur moteur, dont les contrôles ne tournent pas sous Windows."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(template)) as archive:
+            types = archive.read("[Content_Types].xml")
+    except zipfile.BadZipFile:
+        raise proxy.Refusal("corrupted-template") from None
+    body, macros = re.search(rb"(document|template)(\.macroEnabled\w*)?\.main\+xml", types).groups()
+    kind = ("doc" if body == b"document" else "dot") + ("m" if macros else "x")
+    if extension not in (kind, None):
+        raise proxy.Refusal("wrong-extension")
+    if macros or (kind, method, extension) == ("dotx", "Open", None):
+        raise proxy.Refusal("not-compared", "macros, ou DOTX sans son extension")
+
+
 def call_engine(method, path, deadline, content=b""):
     """Remplace l'appel au moteur : note chaque ordre sans l'exécuter.
 
@@ -30,11 +46,11 @@ def call_engine(method, path, deadline, content=b""):
     """
     if method != "POST":
         return b""
+    path, _, query = path.partition("?")
     _, document, action = path.split("/")
     match action:
         case "open":
-            if not content.startswith(b"PK"):
-                raise proxy.Refusal("corrupted-template")
+            check_kind(content, **dict(urllib.parse.parse_qsl(query)))
             documents[document], templates[document] = [["open", hashlib.sha256(content).hexdigest()]], content
             return b""
         case "close":

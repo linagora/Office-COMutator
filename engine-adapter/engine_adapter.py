@@ -19,16 +19,17 @@ import sys
 import tempfile
 import threading
 import traceback
+import urllib.parse
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from socketserver import ThreadingMixIn, UnixStreamServer
 
-from checks import TooLarge, Unsupported, is_sound_docx, is_sound_pdf
+from checks import TooLarge, Unsupported, is_sound_pdf, read_kind
 from drawings import read_drawings
-from fields import NOT_IN_DATES, body_dates, expand_simple_fields
+from fields import NOT_IN_DATES, body_dates, check_new_document, expand_simple_fields
 from fonts import SYMBOL_FONTS, check_characters, read_index
 from groups import grouped_text
-from parts import with_parts
+from parts import as_docx, with_parts
 from printing import check_template
 from settings import read_compatibility_mode
 from xml_data import put_back, set_aside
@@ -68,6 +69,10 @@ class UnknownDocument(Exception):
 
 class CorruptedTemplate(Exception):
     """Le modèle ne peut pas être ouvert, ou pas sans perdre du texte."""
+
+
+class WrongExtension(Exception):
+    """L'extension du modèle annonce autre chose que ce qu'il contient."""
 
 
 class EngineFailure(Exception):
@@ -119,14 +124,14 @@ class Document:
         self.process_lock = threading.Lock()
         self.commands = 0
 
-    def open(self, template):
+    def open(self, template, is_new=False):
         self.drawings = read_drawings(template)
         stand_ins, self.xml_data = set_aside(template)
         self.template.write_bytes(with_parts(template, expand_simple_fields(template) | stand_ins))
         dates = body_dates(template)
         # Si le document est fermé avant ce lancement, son dossier n'existe plus, et le lancement échoue.
         with self.process_lock:
-            self.process = launch(self.template, str(self.folder), dates, NOT_IN_DATES)
+            self.process = launch(self.template, str(self.folder), dates, NOT_IN_DATES, is_new)
         try:
             read_answer(self.process)
         except EngineFailure:
@@ -189,7 +194,7 @@ class Document:
         content = output.read_bytes()
         # Si le moteur n'écrit rien la prochaine fois, ce fichier ne doit pas passer pour le nouveau.
         output.unlink()
-        if extension == "docx" and is_sound_docx(content):
+        if extension == "docx" and read_kind(content) == "docx":
             return with_parts(content, put_back(content, self.xml_data))
         if extension == "pdf" and is_sound_pdf(content):
             return content
@@ -208,15 +213,31 @@ class Document:
                 shutil.rmtree(self.folder, ignore_errors=True)
 
 
-def open_document(name, template):
-    """Ouvre un document, s'il reste une place. Il l'occupe dès maintenant, car d'autres peuvent s'ouvrir aussi."""
+def open_document(name, template, method="Open", extension=None):
+    """Ouvre un document, s'il reste une place. Il l'occupe dès maintenant, car d'autres peuvent s'ouvrir aussi.
+
+    Avec la méthode « Add », c'est un nouveau document, fait d'après ce modèle. `extension` est celle du modèle, si elle
+    annonce ce qu'il contient.
+    """
     with documents_lock:
         if len(documents) >= MAX_DOCUMENTS:
             raise TooManyDocuments
         documents[name] = document = Document()
-    if not is_sound_docx(template, MAX_UNPACKED_SIZE):
+    kind = read_kind(template, MAX_UNPACKED_SIZE)
+    if not kind:
         raise CorruptedTemplate
-    document.open(template)
+    if extension not in (kind, None):
+        raise WrongExtension
+    if kind in ("docm", "dotm"):
+        raise Unsupported("le modèle peut contenir des macros (DOCM ou DOTM)")
+    if kind == "dotx":
+        if method == "Add":
+            check_new_document(template)
+        elif not extension:
+            # Word l'enregistre en DOTX quand l'application ne dit pas le format. L'adaptateur COM doit donc le savoir.
+            raise Unsupported("le modèle est un DOTX sans l'extension .dotx")
+        template = as_docx(template)
+    document.open(template, method == "Add")
 
 
 def close(name):
@@ -259,14 +280,17 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         content = self.rfile.read(int(self.headers["Content-Length"]))
-        _, name, action = self.path.split("/")
+        path, _, query = self.path.partition("?")
+        _, name, action = path.split("/")
         status, answer = 200, b""
         try:
-            answer = self.act(name, action, content)
+            answer = self.act(name, action, dict(urllib.parse.parse_qsl(query)), content)
         except UnknownDocument:
             status = 404
         except TooLarge:
             status = 413
+        except WrongExtension:
+            status = 415
         except CorruptedTemplate:
             status = 422
         except Unsupported as error:
@@ -292,13 +316,13 @@ class Handler(BaseHTTPRequestHandler):
             close(name)
         self.reply(200)
 
-    def act(self, name, action, content):
+    def act(self, name, action, arguments, content):
         document = documents.get(name)
         if not document and action != "open":
             raise UnknownDocument
         match action:
             case "open":
-                open_document(name, content)
+                open_document(name, content, **arguments)
             case "replace":
                 return json.dumps(document.replace(**json.loads(content))).encode()
             case "compatibility-mode":

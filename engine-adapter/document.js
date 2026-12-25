@@ -2,7 +2,7 @@
    moteur, des fichiers numérotés, et répond sur la sortie standard. Sans dossier, ne fait que relever les
    caractères du document. docbuilder lit son script ligne par ligne : l'adaptateur moteur réunit donc ce
    fichier en une seule ligne. Pas de commentaire « // » ici, et un point-virgule après chaque instruction. */
-(function (symbolFonts, folder, dates, notInDates) {
+(function (symbolFonts, folder, dates, notInDates, isNew) {
   const doc = Api.GetDocument();
   const pause = new Int32Array(new SharedArrayBuffer(4));
   const answer = (value) => console.log("COMUTATOR:" + JSON.stringify(value));
@@ -357,6 +357,13 @@
   if (!folder) {
     answer(charactersByFont());
     return;
+  }
+  const core = doc.GetCore();
+  if (isNew && readProperties(core).length) {
+    /* Un nouveau document n'a pas l'auteur de son modèle. Word y met son utilisateur, que le service ne connaît pas. */
+    core.SetCreator("");
+    core.SetCreated(new Date());
+    core.SetRevision("0");
   }
   const actions = {replace, charactersByFont, save};
   answer(true);

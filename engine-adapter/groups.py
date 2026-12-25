@@ -52,7 +52,7 @@ class GroupReader(xml.sax.ContentHandler):
 def grouped_text(docx):
     """Renvoie un DOCX dont le seul texte est celui des groupes de dessins, ou `None` s'ils n'en ont pas.
 
-    `is_sound_docx` a déjà refusé un modèle dont le XML serait dangereux à lire.
+    `read_kind` a déjà refusé un modèle dont le XML serait dangereux à lire.
     """
     reader = GroupReader()
     with zipfile.ZipFile(io.BytesIO(docx)) as archive:

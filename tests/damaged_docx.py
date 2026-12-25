@@ -104,7 +104,6 @@ def damaged_templates(template, hard_cases):
         "fichier tronqué": half(template),
         "types absents": damaged(template, "[Content_Types].xml"),
         "classeur": workbook(),
-        "contenu d'un modèle DOTX": as_kind(template, "dotx"),
         "corps absent": damaged(template, "word/document.xml"),
         "corps tronqué": damaged(template, "word/document.xml", half),
         "styles tronqués": damaged(template, "word/styles.xml", half),
