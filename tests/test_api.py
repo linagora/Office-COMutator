@@ -24,6 +24,7 @@ import check_documents
 import check_same
 from damaged_docx import damaged, damaged_templates, with_zeros
 from docx_text import STRICT, TRANSITIONAL, W, paragraph_text, parse, texts, xml_data
+from sample_pictures import KEPT, LOST
 from unsupported_docx import (
     CELL_LABELS,
     CHECK_BOX,
@@ -36,6 +37,8 @@ from unsupported_docx import (
     field,
     formula,
     in_font,
+    old_picture,
+    picture,
     printable_template,
     simple_field,
     symbol,
@@ -53,6 +56,7 @@ from unsupported_docx import (
     with_number,
     with_other_prefix,
     with_part,
+    with_picture,
     with_properties,
     with_recent_chart,
     with_settings,
@@ -69,6 +73,7 @@ TEMPLATE = (FIXTURES / "template.docx").read_bytes()
 HARD_CASES = (FIXTURES / "template-limites.docx").read_bytes()
 PLACES = (FIXTURES / "template-emplacements.docx").read_bytes()
 LOOKALIKES = Path(__file__).with_name("word_lookalikes.json")
+LINKS = "word/_rels/document.xml.rels"
 GROUPED = with_body(TEMPLATE, TEXT_BOXES["groupe"] % f"<w:p>{text_in('Arial')}</w:p>")
 # Police d'un texte de graphique ou de SmartArt, puis puce, à compléter.
 LATIN, BULLET = '<a:latin typeface="%s"/>', '<a:buFont typeface="Wingdings"/><a:buChar char="%s"/>'
@@ -880,6 +885,12 @@ class ApiTest(ServiceTest):
                 session.open(with_chart(TEMPLATE, kind=kind))
         with self.assertRefused("not-compared", "aux étiquettes prises dans des cellules"):
             session.open(with_chart(TEMPLATE, labels=CELL_LABELS))
+        link = b'Id="chartEx"'
+        outside = damaged(
+            with_recent_chart(TEMPLATE), LINKS, lambda part: part.replace(link, link + b' TargetMode="External"')
+        )
+        with self.assertRefused("not-compared", "un graphique d'un genre récent"):
+            session.open(outside)
         session.open(with_chart(TEMPLATE, kind="pie3DChart"))
 
     def test_reads_only_once_a_chart_that_a_thousand_relations_share(self):
@@ -889,10 +900,40 @@ class ApiTest(ServiceTest):
             link = re.search(rb'<Relationship Id="chart"[^>]*>', relations)[0]
             return relations.replace(link, b"".join(link.replace(b'"chart"', b'"c%d"' % n) for n in range(1000)))
 
-        charts = damaged(with_recent_chart(with_chart(TEMPLATE)), "word/_rels/document.xml.rels", repeat)
+        charts = damaged(with_recent_chart(with_chart(TEMPLATE)), LINKS, repeat)
         charts = damaged(charts, "word/charts/chart.xml", lambda part: part + b" " * 20_000_000)
         with self.assertRefused("not-compared", "un graphique d'un genre récent"):
             self.session().open(charts)
+
+    def test_refuses_a_picture_that_the_engine_would_lose(self):
+        """Il ne resterait rien de l'image dans le DOCX, et souvent un rectangle noir dans le PDF."""
+        session = self.session()
+        for name, content in LOST.items():
+            with self.subTest(name), self.assertRefused("not-compared", "ni PNG, JPEG, GIF, SVG, WMF ou EMF, ni BMP"):
+                session.open(with_picture(TEMPLATE, content))
+        for name, linked in {"dessin": picture('r:link="image"'), "VML": old_picture('r:href="image"')}.items():
+            with self.subTest(name), self.assertRefused("not-compared", "une image seulement liée à un fichier"):
+                session.open(with_body(TEMPLATE, linked))
+        # Word ne distingue pas les majuscules dans le nom d'un fichier de l'archive.
+        renamed = damaged(with_picture(TEMPLATE, KEPT["PNG"]), LINKS, lambda part: part.replace(b"a/image", b"a/IMAGE"))
+        with self.assertRefused("not-compared", "une image introuvable sous le nom que donne son lien, majuscules"):
+            session.open(renamed)
+
+    def test_keeps_the_common_pictures(self):
+        session = self.session()
+        for name, content in KEPT.items():
+            template = with_picture(TEMPLATE, content)
+            with self.subTest(name), zipfile.ZipFile(io.BytesIO(session.open(template).save())) as saved:
+                self.assertTrue([part for part in saved.namelist() if part.startswith("word/media/")])
+
+    def test_keeps_the_copy_of_a_picture_linked_to_a_file(self):
+        """Word garde les deux si l'on insère l'image avec son lien."""
+        kind = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"
+        file = f'<Relationship Id="file" Type="{kind}" Target="file:///C:/logo.png" TargetMode="External"/>'
+        linked = with_picture(TEMPLATE, KEPT["PNG"], 'r:embed="image" r:link="file"')
+        linked = damaged(linked, LINKS, lambda part: part.replace(b"</Rel", file.encode() + b"</Rel"))
+        with zipfile.ZipFile(io.BytesIO(self.session().open(linked).save())) as saved:
+            self.assertTrue([part for part in saved.namelist() if part.startswith("word/media/")])
 
     def test_accepts_the_contents_that_the_engines_read_in_several_versions(self):
         """Word enregistre aussi un dessin, un format de numéro ou une police pour les logiciels plus anciens."""
