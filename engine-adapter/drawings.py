@@ -95,7 +95,7 @@ class DrawingReader(xml.sax.ContentHandler):
 def read_drawings(docx):
     """Renvoie ce que `DrawingReader` relève dans un modèle. Lève `Unsupported` si le moteur y perdrait un symbole.
 
-    `is_sound_docx` a déjà refusé un modèle dont le XML serait dangereux à lire, ou aux préfixes inhabituels.
+    `read_kind` a déjà refusé un modèle dont le XML serait dangereux à lire, ou aux préfixes inhabituels.
     """
     reader = DrawingReader()
     with zipfile.ZipFile(io.BytesIO(docx)) as archive:

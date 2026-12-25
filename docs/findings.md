@@ -274,13 +274,13 @@ La commande refuse les cinq. Elle voit même le dernier deux fois : une partie m
 
 ## Modèles publics
 
-Essai du 24 décembre 2026, avec [`scripts/try-templates.sh`](../README.md#essayer-ses-modèles), sur quarante modèles publiés par des administrations, des universités et d'autres organismes, dont trente-deux en français. Aucun n'est dans ce dépôt. Les deux moteurs donnent le même relevé, au mot près.
+Essai du 25 décembre 2026, avec [`scripts/try-templates.sh`](../README.md#essayer-ses-modèles), sur quarante modèles publiés par des administrations, des universités et d'autres organismes, dont trente-deux en français. Un seul est un DOTX. Aucun n'est dans ce dépôt. Les deux moteurs donnent le même relevé, au mot près.
 
 | Ce que rend le service | Modèles |
 |---|---|
-| DOCX et PDF | 26 |
+| DOCX et PDF | 27 |
 | DOCX seulement | 7 |
-| Aucun document | 7 |
+| Aucun document | 6 |
 
 Le service s'arrête à la première cause qu'il trouve. Un même modèle peut donc en avoir d'autres, que ce tableau ne compte pas :
 
@@ -293,11 +293,10 @@ Le service s'arrête à la première cause qu'il trouve. Un même modèle peut d
 | Contrôle de contenu lié à des données | tout | 1 |
 | Protection contre les modifications | tout | 1 |
 | Trait d'union conditionnel | tout | 1 |
-| Modèle au format DOTX, que le message dit « corrompu, ou n'est pas un DOCX » | tout | 1 |
 
-- **Repères** : 261 remplacés sur 263. Les deux autres sont une consigne de plus de 255 caractères et une consigne qui contient un lien. Six modèles n'ont aucun repère : un mot y a été remplacé.
-- **Contenu** : dans les 33 DOCX rendus, le texte, les tableaux, les images, les listes, les champs, les notes et les signets sont ceux du modèle.
-- **Mise en forme** : comparée caractère par caractère, styles compris. Dix-sept DOCX n'ont rien perdu. Les seize autres ont perdu un détail ou plusieurs :
+- **Repères** : 264 remplacés sur 266. Les deux autres sont une consigne de plus de 255 caractères et une consigne qui contient un lien. Six modèles n'ont aucun repère : un mot y a été remplacé.
+- **Contenu** : dans les 34 documents rendus, le texte, les tableaux, les images, les listes, les champs, les notes et les signets sont ceux du modèle.
+- **Mise en forme** : comparée le 24 décembre, caractère par caractère, styles compris, pour les 33 modèles au format DOCX. Dix-sept n'ont rien perdu. Les seize autres ont perdu un détail ou plusieurs :
   - crénage (8), hauteur réduite d'une ligne de tableau vide (6), traits d'un style de tableau (3) ;
   - distinction entre plusieurs lignes de titre (2), traits pointillés devenus pleins (1) ;
   - autre [réglage](compatibility-matrix.md#mise-en-forme-perdue-par-les-moteurs) (5).
@@ -305,7 +304,7 @@ Le service s'arrête à la première cause qu'il trouve. Un même modèle peut d
 
 **Avis sur le remplacement direct dans le DOCX, sans le moteur : pas pour l'instant.**
 
-- Il rendrait au plus 7 DOCX de plus, et aucun des 14 PDF qui manquent.
+- Il rendrait au plus 6 DOCX de plus, et aucun des 13 PDF qui manquent.
 - Il faudrait écrire une seconde façon de remplacer, et la comparer à Word à son tour.
 - En sa faveur : le DOCX garderait toute sa mise en forme.
 - De vrais modèles peuvent changer cet avis, s'ils sont souvent refusés à l'ouverture.

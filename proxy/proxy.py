@@ -21,6 +21,7 @@ import threading
 import time
 import traceback
 import typing
+import urllib.parse
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -50,6 +51,8 @@ CONTENT_TYPES = {
 # Seules demandes acceptées : celles qui ont été comparées à Word, avec les valeurs de chaque argument ou leur motif,
 # et None s'il peut être omis. Toute autre pourrait donner un document faux sans le dire.
 CREATE = {"application": ["word"]}
+# `Documents.Open` par défaut. L'extension du modèle n'est donnée que si elle annonce son contenu.
+OPEN = {"method": [None, "Open", "Add"], "extension": [None, "docx", "dotx", "docm", "dotm"]}
 # Ni code « ^ », ni caractère de contrôle, ni caractère interdit en XML.
 TEXT = r"[^\^\x00-\x1f\ud800-\udfff\ufffe\uffff]"
 REPLACE = {
@@ -130,7 +133,8 @@ ERRORS = {
     "unknown-document": (404, "0x80010108", "Le document n'existe pas dans cette session, ou il a été fermé."),
     "unexpected-number": (409, "0x80004005", "En-tête Operation-Number absent ou inattendu : le prochain est {}."),
     "document-too-large": (413, "0x8007000E", "Le document est trop gros : voir {}."),
-    "corrupted-template": (422, "0x800A1401", "Le modèle est corrompu, ou n'est pas un DOCX."),
+    "corrupted-template": (422, "0x800A1401", "Le modèle est corrompu, ou n'est ni un DOCX ni un DOTX."),
+    "wrong-extension": (422, "0x800A141F", "L'extension du modèle annonce un autre contenu que le sien."),
     "value-too-long": (422, "0x800A16DE", "La valeur dépasse 255 caractères."),
     "unknown-save-format": (422, "0x800A1200", "SaveAs2 ne connaît pas ce format."),
     "unknown-export-format": (422, "0x80070057", "ExportAsFixedFormat ne connaît pas ce format."),
@@ -203,6 +207,8 @@ def call_engine(method, path, deadline, content=b""):
             raise Refusal("unknown-document")
         case 413:
             raise Refusal("document-too-large", "COMUTATOR_MAX_UNPACKED_SIZE_MB")
+        case 415:
+            raise Refusal("wrong-extension")
         case 422:
             raise Refusal("corrupted-template")
         case 501:
@@ -361,10 +367,10 @@ class Session:
                     call_engine("POST", f"/{document}/close", self.deadline + 1)
             raise
 
-    def open(self, template):
+    def open(self, template, arguments):
         """Ouvre un document et renvoie son identifiant."""
         document = secrets.token_hex(16)
-        self.order(document, "open", template)
+        self.order(document, f"open?{urllib.parse.urlencode(arguments)}", template)
         self.document_numbers[document] = next(self.document_counter)
         return document
 
@@ -583,7 +589,8 @@ class Handler(BaseHTTPRequestHandler):
             raise Refusal("document-too-large", "COMUTATOR_MAX_SIZE_MB")
         match operation:
             case "open":
-                document = session.open(content)
+                arguments = dict(urllib.parse.parse_qsl(self.path.partition("?")[2], keep_blank_values=True))
+                document = session.open(content, check(arguments, OPEN))
                 self.entry["document"] = session.document_numbers[document]
                 return {"document": document}
             case "replace":
@@ -641,7 +648,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise Refusal("unknown-session")
                 # Sans attendre la fin de l'opération en cours, donc sans numéro.
                 return {}
-            case "POST", ["v1", "sessions", _, "documents"]:
+            case "POST", ["v1", "sessions", _, resource] if resource.partition("?")[0] == "documents":
                 self.entry["bytes"] = int(self.headers["Content-Length"])
                 return self.apply_once("open", session, None, content)
             case "POST", ["v1", "sessions", _, "documents", document, ("replace" | "save" | "close") as operation]:

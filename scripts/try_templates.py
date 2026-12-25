@@ -20,7 +20,9 @@ from example import (
     Session,
 )
 
-EXTENSIONS = {".doc", ".docm", ".docx", ".dot", ".dotm", ".dotx", ".rtf"}
+# Méthode de `Documents` qui sert d'habitude à ouvrir ces modèles, selon leur extension.
+METHODS = {".docx": "Open", ".docm": "Open", ".dotx": "Add", ".dotm": "Add"}
+EXTENSIONS = {".doc", ".dot", ".rtf", *METHODS}
 # Word et macOS laissent de tels fichiers à côté des modèles.
 LEFTOVERS = ("~$", "._")
 # Formes courantes d'un repère : {{nom}}, [nom], <nom>, #nom#, XXX, ____, .... et …… ; «nom» aussi, mais une citation a
@@ -68,6 +70,12 @@ def read_cause(error):
     return message.partition(" : ")[2] if error.id == "not-compared" else message
 
 
+def open_document(session, extension, template):
+    """Ouvre un modèle et renvoie le chemin du document. Un DOTX sert à en créer un nouveau, comme avec Word."""
+    arguments = f"?method={METHODS[extension]}&extension={extension[1:]}" if extension in METHODS else ""
+    return f"documents/{session.perform(f'documents{arguments}', template)['document']}"
+
+
 def replace(session, document, text):
     """Remplace un texte partout dans le corps. Renvoie la cause si le service ne le fait pas."""
     find = {"FindText": text, "MatchCase": True, "ReplaceWith": VALUE, "Replace": WD_REPLACE_ALL}
@@ -101,7 +109,7 @@ def try_template(path):
         return saved, f"fichier illisible, {error.strerror}", texts
     session = Session()
     try:
-        document = f"documents/{session.perform('documents', template)['document']}"
+        document = open_document(session, path.suffix.lower(), template)
         texts = {}
         # Le service vient d'accepter ce modèle : son XML est lisible, ni trop gros, ni trop imbriqué.
         for text in texts_to_replace(read_body(template)):

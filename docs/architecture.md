@@ -42,10 +42,10 @@ flowchart LR
 | `engine-adapter/engine_adapter.py` | Ordres du proxy, démarrage et arrêt des moteurs |
 | `engine-adapter/document.js` | Travail dans le moteur : remplacer, relever les caractères à imprimer, enregistrer |
 | `engine-adapter/checks.py` | Contrôle du modèle à l'ouverture, et de chaque document avant de le rendre |
-| `engine-adapter/fields.py` | Champs simples récrits avant l'ouverture, pour que les moteurs gardent leur code ; dates du corps, que Word met à jour |
+| `engine-adapter/fields.py` | Champs simples récrits avant l'ouverture, pour que les moteurs gardent leur code ; dates du corps et champs d'un nouveau document, que Word met à jour |
 | `engine-adapter/xml_data.py` | Données XML placées à côté du texte, comme celles de SharePoint : mises de côté à l'ouverture, puis rendues intactes dans le DOCX |
 | `engine-adapter/settings.py` | Mode de compatibilité du modèle |
-| `engine-adapter/parts.py` | Récriture de quelques parties d'un DOCX |
+| `engine-adapter/parts.py` | Récriture de quelques parties d'un DOCX ; DOTX changé en DOCX |
 | `engine-adapter/printing.py`, `fonts.py` | Contrôles avant un PDF : champs, texte masqué, révisions, graphiques, polices |
 | `engine-adapter/groups.py` | Texte des groupes de dessins, recopié à part pour ces contrôles |
 | `engine-adapter/drawings.py` | Symboles et polices des SmartArt, des graphiques et des formules : relevés et contrôlés à l'ouverture, puis avant un PDF |

@@ -17,6 +17,13 @@ from xml.parsers import expat
 NOTES = {"footnoteReference": "footnotes", "endnoteReference": "endnotes"}
 # Éléments qui relient les parties d'un DOCX entre elles, ou qui donnent leur type.
 LINKS = {"Relationship", "Default", "Override", "headerReference", "footerReference", *NOTES}
+# Type du corps d'un document, d'un modèle, et de ceux qui peuvent contenir des macros. Rien d'autre ne les distingue.
+KINDS = {
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml": "docx",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.template.main+xml": "dotx",
+    "application/vnd.ms-word.document.macroEnabled.main+xml": "docm",
+    "application/vnd.ms-word.template.macroEnabledTemplate.main+xml": "dotm",
+}
 
 # Contenus que les moteurs perdent ou changent, que Word met à jour, ou avec lesquels il remplace autrement qu'eux.
 UNSUPPORTED = {
@@ -110,9 +117,10 @@ def is_sound_pdf(pdf):
     return bool(pdf.startswith(b"%PDF-") and end and re.compile(rb"\d+ \d+ obj\s").match(pdf, int(end[1])))
 
 
-def is_sound_docx(docx, max_size=math.inf):
-    """Dit si c'est bien un DOCX, dont chaque partie est lisible, avec son corps et le texte auquel il renvoie.
+def read_kind(docx, max_size=math.inf):
+    """Renvoie « docx », « dotx », « docm » ou « dotm » selon le type du corps.
 
+    Renvoie `None` si ce n'en est pas un, ou s'il y manque une partie lisible, le corps ou un texte auquel il renvoie.
     Lève `Unsupported` si le moteur en changerait le contenu, et `TooLarge` si, une fois décompressé, il dépasse
     `max_size` octets.
     """
@@ -125,17 +133,16 @@ def is_sound_docx(docx, max_size=math.inf):
                 link.get("PartName") or link["Extension"]: link["ContentType"]
                 for _, link in parts["[Content_Types].xml"][1:]
             }
-            # Un modèle de Word (DOTX) ou un document à macros (DOCM) a le même contenu, mais un autre type.
-            if not types.get(f"/{body}", types.get("xml", "")).endswith(".document.main+xml"):
-                return False
+            kind = KINDS[types.get(f"/{body}") or types["xml"]]
             check_relations(archive, parts)
         (root, _), *references = parts[body]
         linked = targets(parts, body)
-        return root == "document" and all(linked[NOTES.get(name, link["id"])] in parts for name, link in references)
+        is_whole = all(linked[NOTES.get(name, link["id"])] in parts for name, link in references)
+        return kind if root == "document" and is_whole else None
     except (Unsupported, TooLarge):
         raise
     except Exception:  # Archive, compression, chiffrement, XML, relation absente : tout échec de lecture se vaut.
-        return False
+        return None
 
 
 def check_parts(archive, max_size):

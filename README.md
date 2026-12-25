@@ -141,7 +141,7 @@ Une erreur imprévue y laisse aussi son type (`error`) et l'endroit du code (`at
 
 ## Essayer ses modèles
 
-Pour savoir quels modèles le service accepte, donner le dossier qui les contient. Il faut aussi Python 3.9 ou plus récent.
+Pour savoir quels modèles le service accepte, DOCX ou DOTX, donner le dossier qui les contient. Il faut aussi Python 3.9 ou plus récent.
 
 ```bash
 scripts/try-templates.sh onlyoffice ~/modeles
@@ -154,6 +154,8 @@ DOCX et PDF     convention.docx (textes remplacés : 12 sur 12)
 DOCX seulement  lettres/rappel.docx (textes remplacés : 3 sur 3) : PDF d'un modèle qui contient un commentaire
 aucun document  lettres/relance.docx : le modèle contient une ligne de tableau masquée
 ```
+
+Un DOCX est essayé comme avec `Documents.Open`, un DOTX comme avec `Documents.Add`, qui [refuse plus de champs](docs/compatibility-matrix.md#modèles-refusés-à-louverture).
 
 Le relevé finit par le nombre de modèles pour chaque cause de refus, à chercher dans la [matrice de compatibilité](docs/compatibility-matrix.md). Le service s'arrête à la première cause : une fois celle-ci corrigée, repasser le modèle peut en montrer une autre.
 

@@ -4,6 +4,7 @@ import contextlib
 import html
 import http.client
 import io
+import itertools
 import json
 import os
 import re
@@ -14,6 +15,7 @@ import sys
 import tempfile
 import time
 import unittest
+import urllib.parse
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
@@ -22,12 +24,15 @@ from unittest import mock
 
 import check_documents
 import check_same
-from damaged_docx import damaged, damaged_templates, with_zeros
+from damaged_docx import as_kind, damaged, damaged_templates, with_zeros
 from docx_text import STRICT, TRANSITIONAL, W, paragraph_text, parse, texts, xml_data
 from sample_pictures import KEPT, LOST
 from unsupported_docx import (
     CELL_LABELS,
     CHECK_BOX,
+    CORE_PROPERTIES,
+    FIELD_PLACES,
+    FIELDS,
     OLD_DATE,
     PREFIXES,
     SHAPE,
@@ -74,7 +79,9 @@ TEMPLATE = (FIXTURES / "template.docx").read_bytes()
 HARD_CASES = (FIXTURES / "template-limites.docx").read_bytes()
 PLACES = (FIXTURES / "template-emplacements.docx").read_bytes()
 LOOKALIKES = Path(__file__).with_name("word_lookalikes.json")
-APPLICATION_ANSWERS = Path(__file__).with_name("application_answers.jsonl")
+APPLICATION_ANSWERS = Path(__file__).with_name("application_answers.jsonl").read_text(encoding="utf-8")
+# Réponses de Word à tests/application_answers.py : {question: réponse}.
+WORD_ANSWERS = {answer.pop("case"): answer for answer in map(json.loads, APPLICATION_ANSWERS.splitlines())}
 LINKS = "word/_rels/document.xml.rels"
 GROUPED = with_body(TEMPLATE, TEXT_BOXES["groupe"] % f"<w:p>{text_in('Arial')}</w:p>")
 # Police d'un texte de graphique ou de SmartArt, puis puce, à compléter.
@@ -112,6 +119,7 @@ ERRORS = {
     "unexpected-number": (409, "0x80004005"),
     "document-too-large": (413, "0x8007000E"),
     "corrupted-template": (422, "0x800A1401"),
+    "wrong-extension": (422, "0x800A141F"),
     "value-too-long": (422, "0x800A16DE"),
     "unknown-save-format": (422, "0x800A1200"),
     "unknown-export-format": (422, "0x80070057"),
@@ -295,6 +303,11 @@ def count_pages(pdf):
     return len(re.findall(rb"/Type\s*/Page\b", pdf))
 
 
+def without_dates(pdf):
+    """Un PDF sans ses dates. À cela près, un moteur écrit toujours les mêmes octets pour un même document."""
+    return re.sub(rb"D:\d{14}|\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d", b"", pdf)
+
+
 def font_names(pdf):
     """Noms des polices d'un PDF, que les deux moteurs y écrivent en clair après un préfixe."""
     return {name.decode().replace("#20", " ") for name in re.findall(rb"/BaseFont\s*/[A-Z]{6}\+([^\s/<>]+)", pdf)}
@@ -319,8 +332,10 @@ class Session:
         number = self.number if number is None else number
         return call("POST", *self.request, {"Operation-Number": str(number)}, wait=wait)
 
-    def open(self, template=TEMPLATE):
-        return Document(self, f"{self.path}/documents/{self.send(f'{self.path}/documents', template)['document']}")
+    def open(self, template=TEMPLATE, **arguments):
+        path = f"{self.path}/documents"
+        query = f"?{urllib.parse.urlencode(arguments)}" if arguments else ""
+        return Document(self, f"{path}/{self.send(f'{path}{query}', template)['document']}")
 
     @contextlib.contextmanager
     def announce(self, length, token=TOKEN):
@@ -457,7 +472,9 @@ class TemplatesTest(unittest.TestCase):
         )
         files = {
             "autres/ancien.doc": b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1",
+            "autres/lettre.dotx": as_kind(TEMPLATE, "dotx"),
             "autres/ligne masquée.docx": unsupported_templates(TEMPLATE)["une ligne de tableau masquée"],
+            "autres/macros.dotm": as_kind(TEMPLATE, "dotm"),
             "autres/photo.DOCX": b"\x89PNG\r\n\x1a\n",
             "autres/repères refusés.docx": with_body(TEMPLATE, refused_texts),
             "autres/sans repère.docx": damaged(
@@ -495,9 +512,11 @@ class TemplatesTest(unittest.TestCase):
             report,
             """\
 aucun document  autres/absent.docx : fichier illisible, No such file or directory
-aucun document  autres/ancien.doc : Le modèle est corrompu, ou n'est pas un DOCX
+aucun document  autres/ancien.doc : Le modèle est corrompu, ou n'est ni un DOCX ni un DOTX
+DOCX et PDF     autres/lettre.dotx (textes remplacés : 3 sur 3)
 aucun document  autres/ligne masquée.docx : le modèle contient une ligne de tableau masquée
-aucun document  autres/photo.DOCX : Le modèle est corrompu, ou n'est pas un DOCX
+aucun document  autres/macros.dotm : le modèle peut contenir des macros (DOCM ou DOTM)
+aucun document  autres/photo.DOCX : Le modèle est corrompu, ou n'est ni un DOCX ni un DOTX
 DOCX et PDF     autres/repères refusés.docx (textes remplacés : 2 sur 4) : « [consigne consigne consigne consigne \
 consign… », le texte dépasse 255 caractères, ou contient un signe jamais comparé à Word ; « {{nom}} », un repère \
 chevauche le bord d'un lien ou d'un contrôle de contenu
@@ -508,19 +527,20 @@ DOCX seulement  autres/texte masqué.docx (textes remplacés : 3 sur 3) : PDF d'
 DOCX et PDF     modèle.docx (textes remplacés : 3 sur 3)
 
 Modèles :
-   5  DOCX et PDF
+   6  DOCX et PDF
    1  DOCX seulement
-   4  aucun document
+   5  aucun document
 
 Modèles par cause de refus :
-   2  Le modèle est corrompu, ou n'est pas un DOCX
+   2  Le modèle est corrompu, ou n'est ni un DOCX ni un DOTX
    1  PDF d'un modèle qui contient un texte masqué
    1  fichier illisible, No such file or directory
    1  le modèle contient une ligne de tableau masquée
+   1  le modèle peut contenir des macros (DOCM ou DOTM)
    1  le texte dépasse 255 caractères, ou contient un signe jamais comparé à Word
    1  un repère chevauche le bord d'un lien ou d'un contrôle de contenu
 
-Textes remplacés : 12 sur 14
+Textes remplacés : 15 sur 17
 Autres fichiers, ignorés : 3
 Dossier illisible, ignoré : privé
 """,
@@ -859,6 +879,101 @@ class ApiTest(ServiceTest):
         self.assertEqual(session.open().replace("{{nom}}", "Dupont")["count"], 3)
         self.assertNothingSensitiveInLogs()
 
+    def test_fills_a_dotx_as_the_docx_of_the_same_content(self):
+        """Dans Word non plus, ni le texte ni la mise en page n'en changent."""
+        session = self.session()
+
+        def fill(docx, template, **arguments):
+            document = session.open(template, **arguments)
+            self.assertTrue(document.replace("{{nom}}", "Dupont")["found"])
+            parts = check_same.content(io.BytesIO(document.save()))
+            # Le service refuse le PDF de l'autre modèle, qui contient des modifications suivies.
+            if docx is TEMPLATE:
+                parts["PDF"] = without_dates(document.export())
+            document.close()
+            return parts
+
+        for name, docx in {"template": TEMPLATE, "limites": HARD_CASES}.items():
+            usual = fill(docx, docx)
+            for kind, template in {"docx": docx, "dotx": as_kind(docx, "dotx")}.items():
+                for method in ("Open", "Add"):
+                    filled = fill(docx, template, method=method, extension=kind)
+                    with self.subTest(name, kind=kind, method=method):
+                        changed = [part for part in usual.keys() | filled.keys() if usual.get(part) != filled.get(part)]
+                        self.assertEqual(changed, [])
+
+    def test_a_new_document_keeps_the_properties_that_word_keeps(self):
+        """L'auteur n'en est pas : Word met à sa place son utilisateur, que le service ne connaît pas."""
+        names = 'xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"'
+        created = f'<dcterms:created {names} xsi:type="dcterms:W3CDTF">2020-01-02T03:04:05Z</dcterms:created>'
+        end, history = b"</cp:coreProperties>", f"<cp:revision>7</cp:revision>{created}".encode()
+        docx = with_properties(TEMPLATE, *CORE_PROPERTIES)
+        docx = damaged(docx, "docProps/core.xml", lambda part: part.replace(end, history + end))
+        session = self.session()
+        for kind, template in {"docx": docx, "dotx": as_kind(docx, "dotx")}.items():
+            for method in ("Open", "Add"):
+                document = session.open(template, method=method, extension=kind)
+                with zipfile.ZipFile(io.BytesIO(document.save())) as saved:
+                    core = saved.read("docProps/core.xml")
+                files = {"DOCX": core, "PDF": document.save(FileFormat=17)}
+                document.close()
+                case = f"titre.{kind} par {method} : propriétés gardées"
+                with self.subTest(case):
+                    kept = {name: [text for text in CORE_PROPERTIES if text.encode() in files[name]] for name in files}
+                    self.assertEqual(kept, WORD_ANSWERS[case]["result"])
+                    # Ses révisions repartent de 1, et il date du moment où il est créé.
+                    first, old = b"<cp:revision>1</cp:revision>" in core, b">2020-01-02T03:04:05Z<" in core
+                    self.assertEqual((first, old), (method == "Add", method == "Open"))
+
+    def test_refuses_the_fields_that_word_updates_in_a_new_document(self):
+        """Seulement si le modèle est un DOTX. Le moteur garderait leur ancien résultat."""
+        session, reason = self.session(), "un champ que Word met à jour dans un nouveau document"
+        updated, dates = (
+            WORD_ANSWERS[f"{group}.dotx par Add : champs mis à jour"]["result"] for group in ("champs", "dates")
+        )
+        fields = {code: field(f" {code} ") for code in (*FIELDS, "PRINTDATE")}
+        # Refusé dans tout modèle, car le moteur en perdrait la variable.
+        del fields["DOCVARIABLE a"]
+        for place, add in FIELD_PLACES.items():
+            refused = {code for code in fields if code.split()[0] in updated[place] + dates[place]}
+            for code in refused:
+                template = as_kind(add(TEMPLATE, f"<w:p>{fields[code]}</w:p>"), "dotx")
+                with self.subTest(place, code=code), self.assertRefused("not-compared", reason):
+                    session.open(template, method="Add")
+            kept = "".join(content for code, content in fields.items() if code not in refused)
+            with self.subTest(place):
+                session.open(as_kind(add(TEMPLATE, f"<w:p>{kept}</w:p>"), "dotx"), method="Add").close()
+        everything = with_body(TEMPLATE, f"<w:p>{''.join(fields.values())}</w:p>")
+        session.open(everything, method="Add").close()
+        session.open(as_kind(everything, "dotx"), extension="dotx").close()
+        for case, template in {
+            "champ simple": with_body(TEMPLATE, f"<w:p>{simple_field('CREATEDATE')}</w:p>"),
+            # Word le garde dans un pied de page, mais une zone de texte qui s'y trouve ne lui a pas été soumise.
+            "zone de texte d'un pied de page": with_footer(
+                TEMPLATE, f"<w:p><w:r>{text_box(f'<w:p>{field(" NUMPAGES ")}</w:p>')}</w:r></w:p>"
+            ),
+        }.items():
+            with self.subTest(case), self.assertRefused("not-compared", reason):
+                session.open(as_kind(template, "dotx"), method="Add")
+
+    def test_refuses_a_template_whose_extension_announces_something_else(self):
+        """Comme Word. Le service refuse aussi les macros, et un DOTX ouvert dont rien n'annonce le type."""
+        session = self.session()
+        templates = {"docx": TEMPLATE} | {kind: as_kind(TEMPLATE, kind) for kind in ("dotx", "docm", "dotm")}
+        for (kind, template), method in itertools.product(templates.items(), ("Open", "Add")):
+            for extension in (*templates, "tmp"):
+                case = f"Documents.{method}, {kind.upper()} nommé en .{extension}"
+                arguments = {"method": method} | ({} if extension == "tmp" else {"extension": extension})
+                refusal = None
+                if "scode" in WORD_ANSWERS[case]:
+                    refusal = "wrong-extension", "."
+                elif kind in ("docm", "dotm"):
+                    refusal = "not-compared", "peut contenir des macros"
+                elif (kind, method, extension) == ("dotx", "Open", "tmp"):
+                    refusal = "not-compared", "un DOTX sans l'extension .dotx"
+                with self.subTest(case), self.assertRefused(*refusal) if refusal else contextlib.nullcontext():
+                    session.open(template, **arguments).close()
+
     def test_refuses_a_template_that_the_engine_would_change(self):
         """Word ouvre ces modèles. Seuls les cinq derniers ne lui ont pas été soumis."""
         session = self.session()
@@ -1064,13 +1179,12 @@ class ApiTest(ServiceTest):
 
     def test_copies_the_properties_of_the_document_into_a_pdf_when_word_does(self):
         """Word le fait toujours avec SaveAs2, et seulement à la demande de l'application cliente avec un export."""
-        properties = "Titre du dossier", "Sujet du dossier", "Autrice du dossier", "Mots du dossier"
-        document = self.session().open(with_properties(TEMPLATE, *properties))
+        document = self.session().open(with_properties(TEMPLATE, *CORE_PROPERTIES))
         with zipfile.ZipFile(io.BytesIO(document.save())) as docx:
             core = docx.read("docProps/core.xml")
         bare = [document.export(IncludeDocProps=value) for value in (False, *OMITTED)]
         complete = document.save(FileFormat=17), document.export(IncludeDocProps=True)
-        for text in properties:
+        for text in CORE_PROPERTIES:
             # Un PDF écrit ses propriétés deux fois, dans deux codages.
             twice = text.encode(), text.encode("utf-16-be").replace(b"\0", b"\\000")
             with self.subTest(text):
@@ -1574,6 +1688,9 @@ class ApiTest(ServiceTest):
         ):
             with self.subTest(operation), self.assertRefused("not-compared", argument):
                 document.send(operation, arguments)
+        for argument, value in (("method", "New"), ("method", ""), ("extension", "doc"), ("Visible", "False")):
+            with self.subTest(argument, value=value), self.assertRefused("not-compared", argument):
+                session.open(**{argument: value})
         self.assertEqual(document.text(), before)
 
     def test_refuses_an_unknown_format_with_the_error_of_each_method(self):
@@ -1622,8 +1739,6 @@ class ApiTest(ServiceTest):
 
     def test_accepts_the_compatibility_mode_that_the_template_already_has(self):
         """Tout autre mode donne un autre document dans Word."""
-        answers = map(json.loads, APPLICATION_ANSWERS.read_text(encoding="utf-8").splitlines())
-        same_document = {answer["case"]: answer.get("result") for answer in answers}
         demands = [(file_format, asked) for file_format in (12, 16) for asked in (0, 11, 12, 14, 15, 65535)]
         for mode in (None, 11, 12, 14, 15):
             document = self.session().open(with_compatibility_mode(TEMPLATE, mode) if mode else TEMPLATE)
@@ -1631,7 +1746,7 @@ class ApiTest(ServiceTest):
                 arguments = {"FileFormat": file_format, "CompatibilityMode": asked}
                 case = f"modèle de mode {mode or 'aucun'}, format {file_format}, CompatibilityMode : {asked}"
                 with self.subTest(case):
-                    if same_document[case]:
+                    if WORD_ANSWERS[case]["result"]:
                         with zipfile.ZipFile(io.BytesIO(document.save(**arguments))) as docx:
                             kept = re.findall(rb'"compatibilityMode".*?w:val="(\d+)"', docx.read("word/settings.xml"))
                         self.assertEqual(kept, [b"%d" % (mode or 12)])

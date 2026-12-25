@@ -24,6 +24,7 @@ import threading
 import time
 import unittest
 import winreg
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -33,6 +34,7 @@ import win32con
 import win32file
 import win32gui
 import win32process
+from damaged_docx import with_zeros
 from installed_adapter import (
     COMPILED_ADAPTER,
     FOLDER,
@@ -1546,7 +1548,8 @@ class OutageTest(FolderTest):
 
     def test_takes_a_template_as_large_as_the_proxy_allows(self):
         template, documents = self.folder / "gros.docx", self.start().Documents
-        template.write_bytes(TEMPLATE.read_bytes().ljust(MAX_SIZE_MB * 2**20, b"\0"))
+        fill = functools.partial(with_zeros, TEMPLATE.read_bytes(), compression=zipfile.ZIP_STORED)
+        template.write_bytes(fill(MAX_SIZE_MB * 2**20 - len(fill(0))))
         started = time.monotonic()
         documents.Open(str(template), False, True).Close(0)
         with template.open("ab") as file:
