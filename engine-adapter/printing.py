@@ -1,13 +1,14 @@
 """Contrôle d'un modèle avant de l'enregistrer en PDF.
 
 À l'impression, Word recalcule certains champs, cache le texte masqué et tient compte des modifications suivies et des
-commentaires. Les moteurs impriment le document tel qu'il est enregistré.
+commentaires. Les moteurs impriment le document tel qu'il est enregistré. Dans un graphique, ils écrivent les nombres et
+les dates à l'américaine.
 """
 
 import re
 import zipfile
 
-from checks import OFF, Unsupported, elements, field_type, is_date
+from checks import OFF, Unsupported, elements, field_type, is_date, read_parts, relations
 
 # Champs dont Word imprime le résultat enregistré, comme les moteurs, sauf dans un en-tête ou un pied de page.
 PRINTED_AS_SAVED = {
@@ -63,7 +64,10 @@ PRINTED_IN_HEADERS = re.compile(
 def check_template(docx):
     """Lève `Unsupported` si les moteurs impriment, ou pourraient imprimer, ce modèle autrement que Word."""
     with zipfile.ZipFile(docx) as archive:
+        links = read_parts(archive, ".rels")
         for name in printed_parts(archive):
+            if any(kind == "chart" for _, kind, _ in relations(links, name)):
+                raise Unsupported("PDF d'un modèle qui contient un graphique, dont le moteur changerait les nombres")
             with archive.open(name) as part:
                 check_part(part)
 

@@ -8,7 +8,7 @@ import xml.sax
 import zipfile
 from xml.sax.saxutils import XMLGenerator, quoteattr
 
-from checks import read_parts, targets
+from checks import contains, read_parts, targets
 from parts import with_parts
 from printing import printed_parts
 
@@ -58,10 +58,9 @@ def grouped_text(docx):
     with zipfile.ZipFile(io.BytesIO(docx)) as archive:
         body = targets(read_parts(archive, ".rels"), "")["officeDocument"]
         for name in printed_parts(archive):
-            part = archive.read(name)
-            # Lire tout le XML d'un long document prend du temps. Une partie en UTF-16 a un octet nul par lettre.
-            if b"txbxContent" in part.replace(b"\0", b""):
-                xml.sax.parseString(part, reader)
+            # Lire tout le XML d'un long document prend du temps.
+            if contains(archive, name, b"txbxContent"):
+                xml.sax.parseString(archive.read(name), reader)
     if not reader.texts:
         return None
     namespaces = " ".join(f"{name}={quoteattr(value)}" for name, value in reader.namespaces.items())

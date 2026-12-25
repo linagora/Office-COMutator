@@ -25,6 +25,7 @@ import check_same
 from damaged_docx import damaged, damaged_templates, with_zeros
 from docx_text import STRICT, TRANSITIONAL, W, paragraph_text, parse, texts, xml_data
 from unsupported_docx import (
+    CELL_LABELS,
     CHECK_BOX,
     FORMULA,
     OLD_DATE,
@@ -43,6 +44,7 @@ from unsupported_docx import (
     versions,
     with_body,
     with_bullet,
+    with_chart,
     with_every_prefix,
     with_footer,
     with_note,
@@ -50,6 +52,7 @@ from unsupported_docx import (
     with_other_prefix,
     with_part,
     with_properties,
+    with_recent_chart,
     with_settings,
     with_style,
     with_table,
@@ -848,12 +851,14 @@ class ApiTest(ServiceTest):
         self.assertNothingSensitiveInLogs()
 
     def test_refuses_a_template_that_the_engine_would_change(self):
-        """Word ouvre ces modèles. Seuls les quatre derniers ne lui ont pas été soumis."""
+        """Word ouvre ces modèles. Seuls les cinq derniers ne lui ont pas été soumis."""
         session = self.session()
         rich_text = '<w15:dataBinding xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml"/>'
         nested = "<w:sdt><w:sdtContent>" * 128 + "<w:p/>" + "</w:sdtContent></w:sdt>" * 128
         for content, template in {
             **unsupported_templates(TEMPLATE),
+            "un graphique sans classeur": with_chart(TEMPLATE, workbook=""),
+            "un graphique d'un genre récent": with_recent_chart(TEMPLATE),
             "un document importé": with_body(TEMPLATE, "<w:altChunk/>"),
             "un sous-document": with_body(TEMPLATE, "<w:subDoc/>"),
             "un contrôle de contenu lié": with_body(TEMPLATE, control("<w:p/>", rich_text)),
@@ -861,6 +866,28 @@ class ApiTest(ServiceTest):
         }.items():
             with self.subTest(content), self.assertRefused("not-compared", content):
                 session.open(template)
+
+    def test_refuses_a_chart_that_the_engine_would_change(self):
+        """Des bulles deviendraient des points de même taille. Un camembert en relief reste le même."""
+        session = self.session()
+        for kind in ("area3DChart", "bubbleChart", "ofPieChart", "surface3DChart"):
+            with self.subTest(kind), self.assertRefused("not-compared", "que le moteur change en un autre"):
+                session.open(with_chart(TEMPLATE, kind=kind))
+        with self.assertRefused("not-compared", "aux étiquettes prises dans des cellules"):
+            session.open(with_chart(TEMPLATE, labels=CELL_LABELS))
+        session.open(with_chart(TEMPLATE, kind="pie3DChart"))
+
+    def test_reads_only_once_a_chart_that_a_thousand_relations_share(self):
+        """Sinon, un petit modèle hostile occuperait l'adaptateur moteur pendant des minutes."""
+
+        def repeat(relations):
+            link = re.search(rb'<Relationship Id="chart"[^>]*>', relations)[0]
+            return relations.replace(link, b"".join(link.replace(b'"chart"', b'"c%d"' % n) for n in range(1000)))
+
+        charts = damaged(with_recent_chart(with_chart(TEMPLATE)), "word/_rels/document.xml.rels", repeat)
+        charts = damaged(charts, "word/charts/chart.xml", lambda part: part + b" " * 20_000_000)
+        with self.assertRefused("not-compared", "un graphique d'un genre récent"):
+            self.session().open(charts)
 
     def test_accepts_the_contents_that_the_engines_read_in_several_versions(self):
         """Word enregistre aussi un dessin, un format de numéro ou une police pour les logiciels plus anciens."""

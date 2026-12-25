@@ -399,6 +399,7 @@ Les moteurs impriment le document tel qu'il est enregistré. Word en recalcule u
 | Symbole mis en majuscules ou en petites majuscules, comme ✓ en Wingdings dans un titre | le symbole (petites majuscules non essayées) ; les moteurs impriment un autre signe ou rien |
 | Symbole de code 160, comme le plus petit carré de Wingdings, sauf dans une puce, et ↑ en Symbol (code 173), même si la police est ajoutée | le symbole ; les moteurs n'impriment rien |
 | Caractère U+00AD, U+2028 ou U+2029, même dans une valeur | trait d'union ou blanc ; les moteurs n'impriment rien |
+| Graphique | nombres et dates selon les réglages de Windows, comme « 3,5 » et « 01/05/2002 » ; les moteurs impriment « 3.5 » et « 5/1/2002 » |
 
 Les champs acceptés dans le corps, les notes et les zones de texte sont ceux dont Word imprime le résultat enregistré :
 
@@ -434,11 +435,17 @@ Le moteur dessine les symboles suivants avec des polices du projet Wine. Ce sont
 
 Les autres symboles de ces polices, comme ☒ en Wingdings (253), et tous ceux de Wingdings 2, Wingdings 3, Marlett et MT Extra, font refuser le PDF tant que [leur police n'est pas ajoutée](../README.md#ajouter-des-polices). Une fois ajoutée, elle remplace celle de Wine. Il en va de même pour un caractère privé d'Unicode (U+E000 à U+F0FF) dans une police de texte, même livrée avec le moteur.
 
-Ces contrôles ne voient pas tout. Dans un SmartArt, un graphique ou une formule, ni un symbole mal dessiné ni une police absente ne sont détectés. Il en va de même pour des lettres accentuées qui n'ont pas la même police que les autres (`w:hAnsi` différent de `w:ascii`).
+Ces contrôles ne voient pas tout. Dans un SmartArt ou une formule, ni un symbole mal dessiné ni une police absente ne sont détectés. Il en va de même pour des lettres accentuées qui n'ont pas la même police que les autres (`w:hAnsi` différent de `w:ascii`).
 
 ## Modèles refusés à l'ouverture
 
-Les moteurs perdent ou changent le contenu de ces modèles, ou n'y remplacent pas le texte et n'y mettent pas les champs à jour comme Word. Le message nomme le contenu en cause. Word, lui, les ouvre tous. Quatre ne lui ont pas été soumis : le document importé, le sous-document, le contrôle de texte enrichi lié à des données et l'excès d'éléments XML imbriqués.
+Les moteurs perdent ou changent le contenu de ces modèles, ou n'y remplacent pas le texte et n'y mettent pas les champs à jour comme Word. Le message nomme le contenu en cause. Word, lui, les ouvre tous. Certains ne lui ont pas été soumis :
+
+- le document importé, le sous-document et le contrôle de texte enrichi lié à des données ;
+- l'excès d'éléments XML imbriqués ;
+- le graphique d'un genre récent, en secteurs de secteur, en aires ou en surface 3D, ou aux étiquettes prises dans des cellules.
+
+La liste des modèles refusés :
 
 - **Suivi des modifications** : suivi activé, déplacement, cellule de tableau insérée ou supprimée, contrôle de contenu inséré ou supprimé.
 - **Contrôles de contenu** : groupe verrouillé, contrôle autour d'une ligne ou d'une cellule de tableau, contrôle lié à une propriété du document ou à des données XML. Word remplace aussi le repère dans la propriété ou dans les données ; les moteurs l'y laissent, et Word l'afficherait de nouveau à l'ouverture du document rendu.
@@ -446,6 +453,7 @@ Les moteurs perdent ou changent le contenu de ces modèles, ou n'y remplacent pa
 - **Date du jour** (`DATE`, `TIME`) : seulement si elle est verrouillée (`w:fldLock`), ou placée dans le code d'un autre champ. Dans le corps, aussi si son résultat enregistré est vide, ou si ce résultat ou son format contient [un signe étranger aux dates](#selon-le-texte-cherché).
 - **XML** : préfixe autre que l'habituel pour les espaces de noms `w`, `r`, `m`, `a`, `wp`, `mc` et `v`, texte en plusieurs versions (`mc:AlternateContent`), texte dans un balisage étranger à Word (`mc:ProcessContent`), plus de 256 éléments imbriqués. Les moteurs perdent ce contenu. Word écrit lui-même en deux versions un emoji choisi dans le panneau de Windows.
 - **Texte** : guide phonétique, sens d'écriture imposé, trait d'union conditionnel, tabulation d'alignement, numéro de page ou date d'un ancien format.
+- **Graphiques** ([détail](findings.md#limites-constatées)) : en bulles, en secteurs de secteur, en aires ou en surface 3D, que les moteurs changent en un autre genre ; aux étiquettes prises dans des cellules, qu'Euro-Office perd ; sans classeur, car Word pourrait ne plus ouvrir le document rendu ; d'un genre récent, comme la cascade, l'entonnoir ou l'histogramme, jamais comparé à Word.
 - **Autres** : balisage XML personnalisé, ligne de tableau masquée, document importé, sous-document, protection contre les modifications. Une protection inactive est acceptée, sauf celle qui impose le suivi des modifications : les moteurs activent alors ce suivi.
 
 La liste vient d'essais : un contenu qui n'y figure pas et que le moteur perdrait n'est pas détecté.
