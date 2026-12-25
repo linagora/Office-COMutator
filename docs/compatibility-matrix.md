@@ -442,7 +442,7 @@ Ces contrôles ne voient pas tout : des lettres accentuées qui n'ont pas la mê
 Les moteurs perdent ou changent le contenu de ces modèles, ou n'y remplacent pas le texte et n'y mettent pas les champs à jour comme Word. Le message nomme le contenu en cause. Word, lui, les ouvre tous. Certains ne lui ont pas été soumis :
 
 - le document importé, le sous-document et le contrôle de texte enrichi lié à des données ;
-- l'excès d'éléments XML imbriqués ;
+- l'excès d'éléments XML imbriqués, et le préfixe inhabituel dans un SmartArt ;
 - le graphique d'un genre récent, en secteurs de secteur, en aires ou en surface 3D, ou aux étiquettes prises dans des cellules.
 
 La liste des modèles refusés :
@@ -451,7 +451,7 @@ La liste des modèles refusés :
 - **Contrôles de contenu** : groupe verrouillé, contrôle autour d'une ligne ou d'une cellule de tableau, contrôle lié à une propriété du document ou à des données XML. Word remplace aussi le repère dans la propriété ou dans les données ; les moteurs l'y laissent, et Word l'afficherait de nouveau à l'ouverture du document rendu.
 - **Champs** : `SAVEDATE`, champ marqué comme périmé (`w:dirty`), réglage qui met à jour tous les champs (`w:updateFields`). Word les recalcule à l'ouverture, les moteurs gardent l'ancien résultat. `DOCVARIABLE` est refusé aussi : les moteurs perdent les variables du document, et Word y mettrait une erreur à la prochaine mise à jour des champs.
 - **Date du jour** (`DATE`, `TIME`) : seulement si elle est verrouillée (`w:fldLock`), ou placée dans le code d'un autre champ. Dans le corps, aussi si son résultat enregistré est vide, ou si ce résultat ou son format contient [un signe étranger aux dates](#selon-le-texte-cherché).
-- **XML** : préfixe autre que l'habituel pour les espaces de noms `w`, `r`, `m`, `a`, `wp`, `mc` et `v`, texte en plusieurs versions (`mc:AlternateContent`), texte dans un balisage étranger à Word (`mc:ProcessContent`), plus de 256 éléments imbriqués. Les moteurs perdent ce contenu. Word écrit lui-même en deux versions un emoji choisi dans le panneau de Windows.
+- **XML** : préfixe inhabituel pour un espace de noms de Word (`w`, `r`, `m`, `a`, `wp`, `dgm`, `mc` ou `v`) ; texte en plusieurs versions (`mc:AlternateContent`), ou dans un balisage étranger à Word (`mc:ProcessContent`) ; plus de 256 éléments imbriqués. Les moteurs perdent ce contenu. Word écrit lui-même en deux versions un emoji choisi dans le panneau de Windows.
 - **Texte** : guide phonétique, sens d'écriture imposé, trait d'union conditionnel, tabulation d'alignement, numéro de page ou date d'un ancien format.
 - **Graphiques** ([détail](findings.md#limites-constatées)) : en bulles, en secteurs de secteur, en aires ou en surface 3D, que les moteurs changent en un autre genre ; aux étiquettes prises dans des cellules, qu'Euro-Office perd ; sans classeur, car Word pourrait ne plus ouvrir le document rendu ; d'un genre récent, comme la cascade, l'entonnoir ou l'histogramme, jamais comparé à Word.
 - **Symboles** : dans un graphique, un SmartArt ou une formule, un symbole dont les moteurs effacent la police ou le signe ([détail](findings.md#limites-constatées)).

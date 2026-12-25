@@ -921,6 +921,9 @@ class ApiTest(ServiceTest):
             with self.subTest(prefix), self.assertRefused("not-compared", f"préfixe XML habituel, « {prefix} »"):
                 session.open(with_other_prefix(template, prefix))
         self.assertEqual(session.open(template).replace("{{nom}}", "Dupont")["found"], True)
+        smartart = with_smartart_text(TEMPLATE, drawing_paragraph("un"))
+        with self.assertRefused("not-compared", "préfixe XML habituel, « dgm »"):
+            session.open(with_other_prefix(smartart, "dgm", "word/diagrams/data.xml"))
 
     def test_refuses_only_the_fields_that_would_not_show_the_same_text_as_in_word(self):
         """Relevé dans Word, qui met certains champs à jour en ouvrant le modèle."""

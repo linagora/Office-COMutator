@@ -124,7 +124,7 @@ SETTINGS = {
     "une protection contre les modifications": '<w:documentProtection w:edit="readOnly" w:enforcement="1"/>',
     "le réglage qui met à jour tous les champs à l'ouverture": "<w:updateFields/>",
 }
-# Préfixes XML que les moteurs ne reconnaissent que sous leur nom habituel.
+# Préfixes XML du corps que les moteurs ne reconnaissent que sous leur nom habituel. Un SmartArt en a un de plus, `dgm`.
 PREFIXES = ("w", "r", "wp", "a", "mc", "m", "v")
 # Début des espaces de noms des dessins, puis de ceux d'une forme, d'un groupe et d'une zone de dessin.
 DRAWINGML = "http://schemas.openxmlformats.org/drawingml/2006"
@@ -236,10 +236,10 @@ def with_every_prefix(template):
     return with_body(template, f"<w:p>{formula()}</w:p><w:p><w:r>{SHAPE}</w:r></w:p>")
 
 
-def with_other_prefix(template, prefix):
-    """Change un préfixe XML dans tout le corps, ce qui ne change rien pour Word."""
+def with_other_prefix(template, prefix, part="word/document.xml"):
+    """Change un préfixe XML dans toute une partie, ce qui ne change rien pour Word."""
     pattern = rf"(?<=[</ ]){prefix}(?=:)|(?<=xmlns:){prefix}(?==)".encode()
-    return damaged(template, "word/document.xml", lambda part: re.sub(pattern, b"autre", part))
+    return damaged(template, part, lambda xml: re.sub(pattern, b"autre", xml))
 
 
 def add_part(template, path, content_type, relations, relation, xml):
