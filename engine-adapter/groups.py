@@ -8,9 +8,9 @@ import xml.sax
 import zipfile
 from xml.sax.saxutils import XMLGenerator, quoteattr
 
-from checks import contains, read_parts, targets
+from checks import read_parts, targets
 from parts import with_parts
-from printing import printed_parts
+from printing import read_printed_parts
 
 # Un groupe de dessins, une zone de dessin et un groupe d'un ancien format, dont les moteurs acceptent tout préfixe.
 GROUPS = {"wgp", "wpc", "group"}
@@ -57,10 +57,7 @@ def grouped_text(docx):
     reader = GroupReader()
     with zipfile.ZipFile(io.BytesIO(docx)) as archive:
         body = targets(read_parts(archive, ".rels"), "")["officeDocument"]
-        for name in printed_parts(archive):
-            # Lire tout le XML d'un long document prend du temps.
-            if contains(archive, name, b"txbxContent"):
-                xml.sax.parseString(archive.read(name), reader)
+        read_printed_parts(archive, b"txbxContent", reader)
     if not reader.texts:
         return None
     namespaces = " ".join(f"{name}={quoteattr(value)}" for name, value in reader.namespaces.items())

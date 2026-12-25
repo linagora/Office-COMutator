@@ -27,13 +27,15 @@ from docx_text import STRICT, TRANSITIONAL, W, paragraph_text, parse, texts, xml
 from unsupported_docx import (
     CELL_LABELS,
     CHECK_BOX,
-    FORMULA,
     OLD_DATE,
     PREFIXES,
     SHAPE,
     TEXT_BOXES,
     control,
+    drawing_paragraph,
     field,
+    formula,
+    in_font,
     printable_template,
     simple_field,
     symbol,
@@ -54,6 +56,7 @@ from unsupported_docx import (
     with_properties,
     with_recent_chart,
     with_settings,
+    with_smartart_text,
     with_style,
     with_table,
     with_xml_data,
@@ -67,6 +70,8 @@ HARD_CASES = (FIXTURES / "template-limites.docx").read_bytes()
 PLACES = (FIXTURES / "template-emplacements.docx").read_bytes()
 LOOKALIKES = Path(__file__).with_name("word_lookalikes.json")
 GROUPED = with_body(TEMPLATE, TEXT_BOXES["groupe"] % f"<w:p>{text_in('Arial')}</w:p>")
+# Police d'un texte de graphique ou de SmartArt, puis puce, à compléter.
+LATIN, BULLET = '<a:latin typeface="%s"/>', '<a:buFont typeface="Wingdings"/><a:buChar char="%s"/>'
 
 # Les deux façons d'omettre un argument : l'envoyer à `null`, ou ne pas l'envoyer.
 ABSENT = ...
@@ -654,7 +659,7 @@ class ApiTest(ServiceTest):
 
     def test_sees_a_formula_in_a_simple_field(self):
         """Après une formule, ONLYOFFICE écrirait la valeur quelques caractères à côté."""
-        content = simple_field("AUTHOR", result=FORMULA) + text_in("Arial", "_{{ville}}")
+        content = simple_field("AUTHOR", result=formula()) + text_in("Arial", "_{{ville}}")
         document = self.session().open(with_body(TEMPLATE, f"<w:p>{content}</w:p>"))
         with self.assertRefused("not-compared", "une formule"):
             document.replace("{{ville}}", "Lyon")
@@ -1114,6 +1119,51 @@ class ApiTest(ServiceTest):
             with self.subTest(place), self.assertRefused("not-compared", "PDF d'un symbole en majuscules"):
                 document.export()
 
+    def test_refuses_a_symbol_that_the_engine_loses(self):
+        """Dans un graphique, un SmartArt ou une formule, Word trouve sa police à un endroit que les moteurs effacent
+        du DOCX."""
+        symbols = '<a:sym typeface="Wingdings"/>'
+        style, other_style = (
+            f"<a:lstStyle><a:lvl1pPr><a:defRPr>{LATIN % font}</a:defRPr></a:lvl1pPr></a:lstStyle>"
+            for font in ("Wingdings", "Segoe MDL2 Assets")
+        )
+        axis = f"<a:p><a:pPr><a:defRPr>{symbols}</a:defRPr></a:pPr></a:p>"
+        for place, template in {
+            "graphique": with_chart(TEMPLATE, title=drawing_paragraph("\uf0fc", symbols)),
+            "SmartArt": with_smartart_text(TEMPLATE, drawing_paragraph("\uf0fc", LATIN % "Arial" + symbols)),
+            "style de liste": with_chart(TEMPLATE, title=style + drawing_paragraph("ü")),
+            "style, autre police": with_smartart_text(TEMPLATE, other_style + drawing_paragraph("\ue700")),
+            "paragraphe sans texte": with_chart(TEMPLATE, title=axis),
+            "formule": with_body(TEMPLATE, f"<w:p>{formula('<w:sym w:font="Wingdings" w:char="F0FC"/>')}</w:p>"),
+        }.items():
+            with self.subTest(place), self.assertRefused("not-compared", "une police de symboles, que le moteur perd"):
+                self.session().open(template)
+
+    def test_refuses_the_pdf_of_a_symbol_misdrawn_in_a_smartart_or_a_formula(self):
+        latin = LATIN % "Wingdings"
+        for place, paragraph in {
+            "texte": drawing_paragraph("J", latin),
+            "sans police": drawing_paragraph("\uf0fc"),
+            "puce": drawing_paragraph("un", settings=BULLET % "J"),
+            "police du paragraphe": drawing_paragraph("J", settings=f"<a:defRPr>{latin}</a:defRPr>"),
+            "majuscules": drawing_paragraph("ü", latin, capitals=' cap="all"'),
+            "majuscules du paragraphe": drawing_paragraph("ü", latin, '<a:defRPr cap="small"/>'),
+        }.items():
+            document = self.session().open(with_smartart_text(TEMPLATE, paragraph))
+            with self.subTest(place), self.assertRefused("not-compared", "PDF d'un symbole en "):
+                document.export()
+        for text, capitals in ("J", ""), ("ü", "<w:caps/>"):
+            content = formula(f"{in_font('Wingdings', capitals)}<m:t>{text}</m:t>")
+            document = self.session().open(with_body(TEMPLATE, f"<w:p>{content}</w:p>"))
+            with self.subTest(content), self.assertRefused("not-compared", "PDF d'un symbole en "):
+                document.export()
+
+    def test_prints_a_symbol_next_to_a_text_in_capitals_in_a_smartart(self):
+        title = drawing_paragraph("Titre", capitals=' cap="all"')
+        tick = drawing_paragraph("ü", LATIN % "Wingdings", '<a:defRPr cap="all"/>', ' cap="none"')
+        document = self.session().open(with_smartart_text(TEMPLATE, title + tick))
+        self.assertEqual(count_pages(document.export()), 1)
+
     def test_prints_thousands_of_symbols_in_time(self):
         """Lire les majuscules de chaque symbole à part prendrait plus d'une minute."""
         tick = f"<w:p>{symbol('Wingdings', 'F0FC')}</w:p>"
@@ -1137,6 +1187,7 @@ class ApiTest(ServiceTest):
             ({"Wingdings"}, with_table(TEMPLATE, "<w:r><w:t>Titre</w:t></w:r>", ticked)),
             ({"Symbol"}, with_bullet(TEMPLATE, "Symbol", "\uf0b7")),
             ({"Wingdings"}, with_bullet(TEMPLATE, "Wingdings", "v")),
+            ({"Wingdings"}, with_body(TEMPLATE, f"<w:p>{formula(in_font('Wingdings') + '<m:t>ü</m:t>')}</w:p>")),
         ):
             with self.subTest(fonts):
                 document = self.session().open(template)
@@ -1197,6 +1248,16 @@ class ApiTest(ServiceTest):
             (pdf,) = read_log("proxy", skipped, 1)
             self.assertEqual(pdf["missing_fonts"], sorted(TEXT_BOXES))
         self.assertEqual(len(leftovers()), 2)
+
+    def test_finds_the_fonts_of_a_smartart_and_of_a_formula(self):
+        """Les moteurs ne donnent pas non plus ce texte. Une police du thème, « +mn-lt », n'a pas à être signalée."""
+        smartart, theme = (drawing_paragraph("un", LATIN % font, BULLET % "ü") for font in ("SmartArt", "+mn-lt"))
+        template = with_body(TEMPLATE, f"<w:p>{formula(in_font('formule') + '<m:t>x</m:t>')}</w:p>")
+        document = self.session().open(with_smartart_text(template, smartart + theme))
+        skipped = len(read_log("proxy"))
+        self.assertEqual(count_pages(document.export()), 1)
+        (pdf,) = read_log("proxy", skipped, 1)
+        self.assertEqual(pdf["missing_fonts"], ["SmartArt", "formule"])
 
     def test_reads_the_groups_of_four_documents_at_a_time(self):
         """Avec un second moteur pour chacun des vingt documents permis, la mémoire ne suffirait pas."""

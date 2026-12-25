@@ -18,9 +18,11 @@ RUBY = (
 )
 # Dessin d'un ancien format.
 SHAPE = '<w:pict><v:rect xmlns:v="urn:schemas-microsoft-com:vml" style="width:9pt;height:9pt"/></w:pict>'
-FORMULA = (
-    '<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:r><m:t>x</m:t></m:r></m:oMath>'
-)
+
+
+def formula(content="<m:t>x</m:t>"):
+    namespace = "http://schemas.openxmlformats.org/officeDocument/2006/math"
+    return f'<m:oMath xmlns:m="{namespace}"><m:r>{content}</m:r></m:oMath>'
 
 
 def text_box(content):
@@ -231,7 +233,7 @@ def with_body(template, content):
 
 def with_every_prefix(template):
     """Ajoute à template-limites.docx une formule et un dessin d'un ancien format, qui complètent PREFIXES."""
-    return with_body(template, f"<w:p>{FORMULA}</w:p><w:p><w:r>{SHAPE}</w:r></w:p>")
+    return with_body(template, f"<w:p>{formula()}</w:p><w:p><w:r>{SHAPE}</w:r></w:p>")
 
 
 def with_other_prefix(template, prefix):
@@ -272,12 +274,32 @@ def with_part(template, kind, root, content):
     )
 
 
-def with_chart(template, workbook='<c:externalData r:id="workbook"/>', kind="pieChart", labels=""):
+def drawing_paragraph(text, font="", settings="", capitals=""):
+    """Un paragraphe d'un graphique ou d'un SmartArt, avec ses réglages, comme une puce."""
+    run = f'<a:r><a:rPr lang="fr-FR"{capitals}>{font}</a:rPr><a:t>{text}</a:t></a:r>'
+    return f"<a:p><a:pPr>{settings}</a:pPr>{run}</a:p>"
+
+
+def with_smartart_text(template, paragraph):
+    """Ajoute la partie où Word range le texte d'un SmartArt, sans le SmartArt."""
+    text = f"<dgm:t><a:bodyPr/>{paragraph}</dgm:t>"
+    return add_part(
+        template,
+        "word/diagrams/data.xml",
+        "application/vnd.openxmlformats-officedocument.drawingml.diagramData+xml",
+        "word/_rels/document.xml.rels",
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/diagramData",
+        f'<dgm:dataModel xmlns:dgm="{DRAWINGML}/diagram" xmlns:a="{DRAWINGML}/main">'
+        f'<dgm:ptLst><dgm:pt modelId="1">{text}</dgm:pt></dgm:ptLst></dgm:dataModel>',
+    )
+
+
+def with_chart(template, workbook='<c:externalData r:id="workbook"/>', kind="pieChart", labels="", title=""):
     """Ajoute un graphique à une seule valeur, lié à un classeur."""
     schemas = "http://schemas.openxmlformats.org"
     relations, namespace = f"{schemas}/officeDocument/2006/relationships", f"{DRAWINGML}/chart"
     link = f'<Relationship Id="workbook" Type="{relations}/oleObject" Target="ventes.xlsx" TargetMode="External"/>'
-    names = f'xmlns:c="{namespace}" xmlns:r="{relations}"'
+    names = f'xmlns:c="{namespace}" xmlns:a="{DRAWINGML}/main" xmlns:r="{relations}"'
     values = '<c:{0}Lit><c:ptCount val="1"/><c:pt idx="0"><c:v>1</c:v></c:pt></c:{0}Lit>'
     return add_part(
         add_file(
@@ -289,7 +311,8 @@ def with_chart(template, workbook='<c:externalData r:id="workbook"/>', kind="pie
         "application/vnd.openxmlformats-officedocument.drawingml.chart+xml",
         "word/_rels/document.xml.rels",
         f"{relations}/chart",
-        f'<c:chartSpace {names}><c:chart><c:plotArea><c:{kind}><c:varyColors val="1"/>'
+        f"<c:chartSpace {names}><c:chart><c:title><c:tx><c:rich><a:bodyPr/>{title or drawing_paragraph('Ventes')}"
+        f'</c:rich></c:tx></c:title><c:plotArea><c:{kind}><c:varyColors val="1"/>'
         f'<c:ser><c:idx val="0"/><c:order val="0"/><c:cat>{values.format("str")}</c:cat>'
         f"<c:val>{values.format('num')}</c:val>{labels}</c:ser></c:{kind}></c:plotArea></c:chart>"
         f"{workbook}</c:chartSpace>",
