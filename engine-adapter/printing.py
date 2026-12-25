@@ -6,9 +6,10 @@ les dates à l'américaine.
 """
 
 import re
+import xml.sax
 import zipfile
 
-from checks import OFF, Unsupported, elements, field_type, is_date, read_parts, relations
+from checks import OFF, Unsupported, contains, elements, field_type, is_date, read_parts, relations
 
 # Champs dont Word imprime le résultat enregistré, comme les moteurs, sauf dans un en-tête ou un pied de page.
 PRINTED_AS_SAVED = {
@@ -75,6 +76,15 @@ def check_template(docx):
 def printed_parts(archive):
     """Renvoie le nom des parties XML, sauf celles du glossaire : Word propose ces textes à la saisie."""
     return [name for name in archive.namelist() if name.endswith(".xml") and "/glossary/" not in name]
+
+
+def read_printed_parts(archive, pattern, reader):
+    """Fait lire à `reader` les parties imprimées qui contiennent ce motif."""
+    for name in printed_parts(archive):
+        # Lire tout le XML d'un long document prend du temps.
+        if contains(archive, name, pattern):
+            with archive.open(name) as part:
+                xml.sax.parse(part, reader)
 
 
 def check_part(part):

@@ -47,6 +47,7 @@ flowchart LR
 | `engine-adapter/parts.py` | Récriture de quelques parties d'un DOCX |
 | `engine-adapter/printing.py`, `fonts.py` | Contrôles avant un PDF : champs, texte masqué, révisions, graphiques, polices |
 | `engine-adapter/groups.py` | Texte des groupes de dessins, recopié à part pour ces contrôles |
+| `engine-adapter/drawings.py` | Symboles et polices des SmartArt, des graphiques et des formules : relevés et contrôlés à l'ouverture, puis avant un PDF |
 | `engine-adapter/x2t.sh` | Relais devant `x2t`, qui arrête `docbuilder` si `x2t` est tué |
 | `compose.yaml` | Les deux conteneurs, leurs limites et leurs réglages |
 

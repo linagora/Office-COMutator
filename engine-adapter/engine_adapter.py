@@ -23,6 +23,7 @@ from pathlib import Path
 from socketserver import ThreadingMixIn, UnixStreamServer
 
 from checks import TooLarge, Unsupported, is_sound_docx, is_sound_pdf
+from drawings import read_drawings
 from fields import NOT_IN_DATES, body_dates, expand_simple_fields
 from fonts import SYMBOL_FONTS, check_characters, read_index
 from groups import grouped_text
@@ -110,12 +111,14 @@ class Document:
     def __init__(self):
         self.folder = Path(tempfile.mkdtemp())
         self.template = self.folder / "template.docx"
+        self.drawings = None
         self.xml_data = []
         self.process = None
         self.process_lock = threading.Lock()
         self.commands = 0
 
     def open(self, template):
+        self.drawings = read_drawings(template)
         stand_ins, self.xml_data = set_aside(template)
         self.template.write_bytes(with_parts(template, expand_simple_fields(template) | stand_ins))
         dates = body_dates(template)
@@ -149,8 +152,12 @@ class Document:
     def check_printing(self):
         """Lève `Unsupported` si le PDF ne serait pas celui de Word. Renvoie les polices qui lui manqueront."""
         check_template(self.template)
-        printed = [*self.ask("charactersByFont").items(), *self.read_groups().items()]
-        return check_characters(printed, installed_fonts)
+        # Un remplacement ne change ni un dessin, ni une formule, ni un groupe.
+        printed = [self.drawings.printed, self.ask("charactersByFont"), self.read_groups()]
+        missing = check_characters([pair for texts in printed for pair in texts.items()], installed_fonts)
+        if self.drawings.refusal:
+            raise Unsupported(self.drawings.refusal, missing)
+        return missing
 
     def read_groups(self):
         """Renvoie les caractères des groupes de dessins, par police. Un second moteur les lit à part.

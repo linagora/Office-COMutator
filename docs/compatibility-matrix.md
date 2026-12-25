@@ -435,7 +435,7 @@ Le moteur dessine les symboles suivants avec des polices du projet Wine. Ce sont
 
 Les autres symboles de ces polices, comme ☒ en Wingdings (253), et tous ceux de Wingdings 2, Wingdings 3, Marlett et MT Extra, font refuser le PDF tant que [leur police n'est pas ajoutée](../README.md#ajouter-des-polices). Une fois ajoutée, elle remplace celle de Wine. Il en va de même pour un caractère privé d'Unicode (U+E000 à U+F0FF) dans une police de texte, même livrée avec le moteur.
 
-Ces contrôles ne voient pas tout. Dans un SmartArt ou une formule, ni un symbole mal dessiné ni une police absente ne sont détectés. Il en va de même pour des lettres accentuées qui n'ont pas la même police que les autres (`w:hAnsi` différent de `w:ascii`).
+Ces contrôles ne voient pas tout : des lettres accentuées qui n'ont pas la même police que les autres (`w:hAnsi` différent de `w:ascii`) leur échappent. Dans un SmartArt ou une formule, le journal ne nomme pas une police absente qui vient d'un style ou du thème.
 
 ## Modèles refusés à l'ouverture
 
@@ -454,6 +454,7 @@ La liste des modèles refusés :
 - **XML** : préfixe autre que l'habituel pour les espaces de noms `w`, `r`, `m`, `a`, `wp`, `mc` et `v`, texte en plusieurs versions (`mc:AlternateContent`), texte dans un balisage étranger à Word (`mc:ProcessContent`), plus de 256 éléments imbriqués. Les moteurs perdent ce contenu. Word écrit lui-même en deux versions un emoji choisi dans le panneau de Windows.
 - **Texte** : guide phonétique, sens d'écriture imposé, trait d'union conditionnel, tabulation d'alignement, numéro de page ou date d'un ancien format.
 - **Graphiques** ([détail](findings.md#limites-constatées)) : en bulles, en secteurs de secteur, en aires ou en surface 3D, que les moteurs changent en un autre genre ; aux étiquettes prises dans des cellules, qu'Euro-Office perd ; sans classeur, car Word pourrait ne plus ouvrir le document rendu ; d'un genre récent, comme la cascade, l'entonnoir ou l'histogramme, jamais comparé à Word.
+- **Symboles** : dans un graphique, un SmartArt ou une formule, un symbole dont les moteurs effacent la police ou le signe ([détail](findings.md#limites-constatées)).
 - **Autres** : balisage XML personnalisé, ligne de tableau masquée, document importé, sous-document, protection contre les modifications. Une protection inactive est acceptée, sauf celle qui impose le suivi des modifications : les moteurs activent alors ce suivi.
 
 La liste vient d'essais : un contenu qui n'y figure pas et que le moteur perdrait n'est pas détecté.
