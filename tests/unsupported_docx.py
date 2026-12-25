@@ -124,7 +124,8 @@ SETTINGS = {
 }
 # Préfixes XML que les moteurs ne reconnaissent que sous leur nom habituel.
 PREFIXES = ("w", "r", "wp", "a", "mc", "m", "v")
-# Début des espaces de noms d'une forme, d'un groupe et d'une zone de dessin.
+# Début des espaces de noms des dessins, puis de ceux d'une forme, d'un groupe et d'une zone de dessin.
+DRAWINGML = "http://schemas.openxmlformats.org/drawingml/2006"
 WORD_2010 = "http://schemas.microsoft.com/office/word/2010/wordprocessing"
 SQUARE = 'cx="900000" cy="900000"'
 # Zone de texte d'un dessin récent, puis d'un ancien format, avec « %s » à la place de ses paragraphes.
@@ -135,14 +136,18 @@ TEXT_SHAPE = (
 )
 OLD_SIZE = 'style="width:90pt;height:90pt"'
 OLD_TEXT_SHAPE = f"<v:rect {OLD_SIZE}><v:textbox><w:txbxContent>%s</w:txbxContent></v:textbox></v:rect>"
+# Étiquettes de graphique prises dans des cellules.
+CELL_LABELS = (
+    '<c:extLst><c:ext uri="{02D57815-91ED-43cb-92C2-25804820EDAC}"'
+    ' xmlns:c15="http://schemas.microsoft.com/office/drawing/2012/chart"><c15:datalabelsRange/></c:ext></c:extLst>'
+)
 
 
-def drawing(kind, content):
-    """Un paragraphe avec un dessin récent : une forme, « Shape », un groupe, « Group », ou une zone, « Canvas »."""
-    drawingml = "http://schemas.openxmlformats.org/drawingml/2006"
+def drawing(namespace, content):
+    """Un paragraphe avec un dessin récent : une forme, un groupe, une zone de dessin ou un graphique."""
     return (
-        f'<w:p><w:r><w:drawing><wp:inline xmlns:wp="{drawingml}/wordprocessingDrawing"><wp:extent {SQUARE}/>'
-        f'<wp:docPr id="9" name="9"/><a:graphic xmlns:a="{drawingml}/main"><a:graphicData uri="{WORD_2010}{kind}">'
+        f'<w:p><w:r><w:drawing><wp:inline xmlns:wp="{DRAWINGML}/wordprocessingDrawing"><wp:extent {SQUARE}/>'
+        f'<wp:docPr id="9" name="9"/><a:graphic xmlns:a="{DRAWINGML}/main"><a:graphicData uri="{namespace}">'
         f"{content}</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>"
     )
 
@@ -161,14 +166,16 @@ def old_drawing(content):
 
 
 # Zones de texte, seules ou groupées, avec « %s » à la place de leurs paragraphes.
-IN_GROUP = drawing("Group", group("wgp", TEXT_SHAPE))
+IN_GROUP = drawing(f"{WORD_2010}Group", group("wgp", TEXT_SHAPE))
 TEXT_BOXES = {
-    "zone seule": drawing("Shape", TEXT_SHAPE),
+    "zone seule": drawing(f"{WORD_2010}Shape", TEXT_SHAPE),
     "groupe": IN_GROUP,
-    "groupe dans un groupe": drawing("Group", group("wgp", group("grpSp", TEXT_SHAPE))),
-    "groupe dans une zone groupée": drawing("Group", group("wgp", TEXT_SHAPE % f"<w:p>{RUN}</w:p>{IN_GROUP}")),
+    "groupe dans un groupe": drawing(f"{WORD_2010}Group", group("wgp", group("grpSp", TEXT_SHAPE))),
+    "groupe dans une zone groupée": drawing(
+        f"{WORD_2010}Group", group("wgp", TEXT_SHAPE % f"<w:p>{RUN}</w:p>{IN_GROUP}")
+    ),
     "zone de dessin": drawing(
-        "Canvas", f'<wpc:wpc xmlns:wpc="{WORD_2010}Canvas"><wpc:bg/><wpc:whole/>{TEXT_SHAPE}</wpc:wpc>'
+        f"{WORD_2010}Canvas", f'<wpc:wpc xmlns:wpc="{WORD_2010}Canvas"><wpc:bg/><wpc:whole/>{TEXT_SHAPE}</wpc:wpc>'
     ),
     "zone VML": old_drawing(OLD_TEXT_SHAPE),
     "groupe VML": old_drawing(f"<v:group {OLD_SIZE}>{OLD_TEXT_SHAPE}</v:group>"),
@@ -262,6 +269,43 @@ def with_part(template, kind, root, content):
         "word/_rels/document.xml.rels",
         f"http://schemas.openxmlformats.org/officeDocument/2006/relationships/{kind}",
         f'<w:{root} xmlns:w="{word}">{content}</w:{root}>',
+    )
+
+
+def with_chart(template, workbook='<c:externalData r:id="workbook"/>', kind="pieChart", labels=""):
+    """Ajoute un graphique à une seule valeur, lié à un classeur."""
+    schemas = "http://schemas.openxmlformats.org"
+    relations, namespace = f"{schemas}/officeDocument/2006/relationships", f"{DRAWINGML}/chart"
+    link = f'<Relationship Id="workbook" Type="{relations}/oleObject" Target="ventes.xlsx" TargetMode="External"/>'
+    names = f'xmlns:c="{namespace}" xmlns:r="{relations}"'
+    values = '<c:{0}Lit><c:ptCount val="1"/><c:pt idx="0"><c:v>1</c:v></c:pt></c:{0}Lit>'
+    return add_part(
+        add_file(
+            with_body(template, drawing(namespace, f'<c:chart {names} r:id="chart"/>')),
+            "word/charts/_rels/chart.xml.rels",
+            f'<Relationships xmlns="{schemas}/package/2006/relationships">{link}</Relationships>',
+        ),
+        "word/charts/chart.xml",
+        "application/vnd.openxmlformats-officedocument.drawingml.chart+xml",
+        "word/_rels/document.xml.rels",
+        f"{relations}/chart",
+        f'<c:chartSpace {names}><c:chart><c:plotArea><c:{kind}><c:varyColors val="1"/>'
+        f'<c:ser><c:idx val="0"/><c:order val="0"/><c:cat>{values.format("str")}</c:cat>'
+        f"<c:val>{values.format('num')}</c:val>{labels}</c:ser></c:{kind}></c:plotArea></c:chart>"
+        f"{workbook}</c:chartSpace>",
+    )
+
+
+def with_recent_chart(template):
+    """Ajoute la seule partie d'un graphique que Word ne connaît que depuis 2016, comme une cascade."""
+    schemas = "http://schemas.microsoft.com/office"
+    return add_part(
+        template,
+        "word/charts/chartEx.xml",
+        "application/vnd.ms-office.chartex+xml",
+        "word/_rels/document.xml.rels",
+        f"{schemas}/2014/relationships/chartEx",
+        f'<cx:chartSpace xmlns:cx="{schemas}/drawing/2014/chartex"/>',
     )
 
 
@@ -382,6 +426,7 @@ def unprintable_templates(template):
     for content in UNPRINTABLE_IN_FOOTER:
         yield RECALCULATED, with_footer(template, f"<w:p>{content}</w:p>")
     yield HIDDEN, with_style(template, "character", "M", "<w:rPr><w:vanish/></w:rPr>")
+    yield "un graphique", with_chart(template)
 
 
 def printable_template(template):

@@ -55,7 +55,7 @@ def corrupted_bytes(docx):
 
 
 def workbook():
-    """Un classeur minimal : une archive valide, mais pas un document Word."""
+    """Un classeur minimal, avec un graphique : une archive valide, mais pas un document Word."""
     relations = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
     main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
     package = "http://schemas.openxmlformats.org/package/2006"
@@ -70,10 +70,12 @@ def workbook():
             "_rels/.rels": f'<Relationships xmlns="{package}/relationships">'
             f'<Relationship Id="r1" Type="{relations}/officeDocument" Target="xl/workbook.xml"/></Relationships>',
             "xl/_rels/workbook.xml.rels": f'<Relationships xmlns="{package}/relationships">'
-            f'<Relationship Id="r1" Type="{relations}/worksheet" Target="sheet1.xml"/></Relationships>',
+            f'<Relationship Id="r1" Type="{relations}/worksheet" Target="sheet1.xml"/>'
+            f'<Relationship Id="r2" Type="{relations}/chart" Target="chart1.xml"/></Relationships>',
             "xl/workbook.xml": f'<workbook xmlns="{main}" xmlns:r="{relations}">'
             '<sheets><sheet name="A" sheetId="1" r:id="r1"/></sheets></workbook>',
             "xl/sheet1.xml": f'<worksheet xmlns="{main}"><sheetData/></worksheet>',
+            "xl/chart1.xml": '<chartSpace xmlns="http://schemas.openxmlformats.org/drawingml/2006/chart"/>',
         }.items():
             target.writestr(name, content)
     return output.getvalue()

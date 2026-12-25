@@ -109,14 +109,15 @@ def is_sound_docx(docx, max_size=math.inf):
         with zipfile.ZipFile(io.BytesIO(docx)) as archive:
             check_parts(archive, max_size)
             parts = read_parts(archive, ".xml", ".rels")
-        body = targets(parts, "")["officeDocument"]
-        types = {
-            link.get("PartName") or link["Extension"]: link["ContentType"]
-            for _, link in parts["[Content_Types].xml"][1:]
-        }
-        # Un modèle de Word (DOTX) ou un document à macros (DOCM) a le même contenu, mais un autre type.
-        if not types.get(f"/{body}", types.get("xml", "")).endswith(".document.main+xml"):
-            return False
+            body = targets(parts, "")["officeDocument"]
+            types = {
+                link.get("PartName") or link["Extension"]: link["ContentType"]
+                for _, link in parts["[Content_Types].xml"][1:]
+            }
+            # Un modèle de Word (DOTX) ou un document à macros (DOCM) a le même contenu, mais un autre type.
+            if not types.get(f"/{body}", types.get("xml", "")).endswith(".document.main+xml"):
+                return False
+            check_charts(archive, parts)
         (root, _), *references = parts[body]
         linked = targets(parts, body)
         return root == "document" and all(linked[NOTES.get(name, link["id"])] in parts for name, link in references)
@@ -302,6 +303,28 @@ def check_support(name, parent, attributes):
             supported = False
     if not supported:
         raise Unsupported(f"le modèle contient {UNSUPPORTED[name]}")
+
+
+def check_charts(archive, parts):
+    # Un modèle hostile peut mener des milliers de fois au même graphique : ne le lire qu'une fois.
+    for kind, target in sorted({(kind, target) for name in parts for _, kind, target in relations(parts, name)}):
+        if kind == "chartEx":
+            raise Unsupported("le modèle contient un graphique d'un genre récent, comme une cascade")
+        if kind != "chart":
+            continue
+        # Les bulles deviendraient un nuage de points, par exemple.
+        if contains(archive, target, rb"<(\w+:)?(area3D|bubble|ofPie|surface3D)Chart\b"):
+            raise Unsupported("le modèle contient un graphique que le moteur change en un autre, comme des bulles")
+        if contains(archive, target, rb"<(\w+:)?datalabelsRange\b"):
+            raise Unsupported("le modèle contient un graphique aux étiquettes prises dans des cellules")
+        # Euro-Office peut ajouter au graphique un classeur vide, et Word n'ouvre alors plus le DOCX rendu.
+        if not contains(archive, target, rb"<(\w+:)?externalData\b"):
+            raise Unsupported("le modèle contient un graphique sans classeur")
+
+
+def contains(archive, name, pattern):
+    """Dit si une partie contient ce motif. En UTF-16, elle a un octet nul par lettre."""
+    return re.search(pattern, archive.read(name).replace(b"\0", b""))
 
 
 def relations(parts, name):
