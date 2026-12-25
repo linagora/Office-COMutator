@@ -81,4 +81,4 @@ Ce que l'appelant reçoit dans chaque cas : [api.md](api.md#coupures-et-pannes).
 
 ## Changer de moteur
 
-`COMUTATOR_ENGINE` choisit l'image d'origine. Tout le reste est commun : aucune ligne de code ne dépend du moteur choisi. Les versions sont figées dans `engine-adapter/Dockerfile`. Avant d'en changer une, relancer la suite de tests et les commandes des portes G2 et G3 avec ce moteur.
+`COMUTATOR_ENGINE` choisit l'image d'origine. Tout le reste est commun : aucune ligne de code ne dépend du moteur choisi. Les versions sont figées dans `engine-adapter/Dockerfile`. Avant d'en changer une, relancer avec ce moteur la suite de tests et toutes les commandes `scripts/phase*.sh` qui en prennent un.
