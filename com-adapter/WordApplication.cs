@@ -18,7 +18,7 @@ public sealed class WordApplication : ComObject
         Program.Requested.Set();
         try
         {
-            session = Journal.Record(Name, "CreateInstance", () => new Session());
+            session = Journal.Record(ObjectName, "CreateInstance", () => new Session());
             Documents = new WordDocuments(session);
         }
         catch (WordError)
@@ -51,9 +51,15 @@ public sealed class WordApplication : ComObject
 
     public WordDocuments Documents { get; }
 
+    public WordDocument ActiveDocument =>
+        Documents.Active ?? throw new WordError(0x800A1098, "Aucun document n'est actif.");
+
+    /// <summary>La version de Word dont les réponses ont été relevées. Une application cliente peut l'exiger.</summary>
+    public string Version => "16.0";
+
     public void Quit(Dictionary<string, object> arguments)
     {
-        WordDocument.CompleteSaveChanges(arguments, Documents.IsModified);
+        WordDocument.CompleteSaveChanges(arguments, Documents.AreSaved);
         session.Quit(arguments);
         Program.Ended.Set();
     }
@@ -85,7 +91,7 @@ public sealed class WordApplication : ComObject
         catch (Exception exception)
         {
             // Le programme continue. Si la panne dure, le prochain appel la dira à l'application cliente.
-            Journal.Write(Name, "StayAlive", WordError.From(exception));
+            Journal.Write(ObjectName, "StayAlive", WordError.From(exception));
         }
     }
 
@@ -93,7 +99,7 @@ public sealed class WordApplication : ComObject
     {
         try
         {
-            Journal.Record<object>(Name, "Quit", () =>
+            Journal.Record<object>(ObjectName, "Quit", () =>
             {
                 Journal.Remark("Abandonné par l'application cliente.");
                 Quit(new Dictionary<string, object> { ["SaveChanges"] = 0 });

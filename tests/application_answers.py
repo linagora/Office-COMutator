@@ -243,14 +243,20 @@ def ask_for_a_document(program, folder):
             program.opened.remove(other)
             other.Close(0)
 
+    def close_next(_):
+        """Ferme le document qui suit. Un troisième reste ouvert après lui."""
+        if documents.Count == 3:
+            program.opened.pop(1).Close(0)
+
     program.ask("For Each", lambda: walk(lambda _: None))
     program.ask("For Each, en ouvrant un document", lambda: walk(open_another))
     program.ask("For Each, en fermant les autres", lambda: walk(close_others))
     program.close_all()
-    for name in ("a", "b", "autre/a"):
-        program.open(str(folder / f"{name}.docx"), False, True)
-    program.ask("For Each, en fermant chaque document", lambda: walk(lambda document: document.Close(0)))
-    program.close_all()
+    for case, act in {"chaque document": lambda document: document.Close(0), "le suivant": close_next}.items():
+        for name in ("a", "b", "autre/a"):
+            program.open(str(folder / f"{name}.docx"), False, True)
+        program.ask(f"For Each, en fermant {case}", lambda: walk(act))
+        program.close_all()
 
 
 def ask_about_state(program, folder):
@@ -303,6 +309,7 @@ def ask_about_state(program, folder):
         for label, name in shared.items():
             document = program.open(name, False, True)
             program.ask(f"propriétés, fichier {label}", lambda: read(document))
+            program.ask(f"SaveAs2 sans nom, fichier {label}", lambda: document.SaveAs2())
             program.close_all()
 
     document = program.open(str(path), False, True)
@@ -681,10 +688,9 @@ def ask_to_add(program, folder):
             program.ask(f"{source.name} par {method}, rempli : parties autres que celles du DOCX ouvert", compare)
 
 
-def ask_too_late(program, folder):
-    """Emploie des objets dont le document est fermé, puis dont le programme est quitté."""
-    application, document = program.application, program.open(str(folder / "a.docx"), False, True)
-    documents, selection = application.Documents, application.Selection
+def ask_after_close(program, folder):
+    """Emploie un document déjà fermé."""
+    document = program.open(str(folder / "a.docx"), False, True)
     calls = {
         **{f"Document.{name}": functools.partial(getattr, document, name) for name in PROPERTIES},
         "Document.Saved = True": lambda: setattr(document, "Saved", True),
@@ -693,6 +699,12 @@ def ask_too_late(program, folder):
     document.Close(0)
     for case, call in calls.items():
         program.ask(f"après Close, {case}", call)
+
+
+def ask_after_quit(program, folder):
+    """Emploie des objets dont le programme est déjà quitté."""
+    application, document = program.application, program.open(str(folder / "a.docx"), False, True)
+    documents, selection = application.Documents, application.Selection
     application.Quit(0)
     # D'ici là, Word répond encore un instant, puis avec un autre code.
     wait_for_word_to_end()
@@ -723,7 +735,8 @@ SUBJECTS = {
     "arguments": ask_about_arguments,
     "compatibilite": ask_about_compatibility,
     "add": ask_to_add,
-    "trop-tard": ask_too_late,
+    "apres-close": ask_after_close,
+    "apres-quit": ask_after_quit,
 }
 
 

@@ -125,7 +125,7 @@ Une clé sans objet est absente. L'état du service et `alive` reviennent sans c
 L'adaptateur COM a le sien sur le poste, `%LOCALAPPDATA%\Office-COMutator\adapter.log`. Il donne une ligne par appel de l'application cliente, sans valeur, texte, chemin, identifiant de session ni jeton. Ici, un membre de Word que l'adaptateur COM ne connaît pas :
 
 ```json
-{"object":"Application","member":"Version","result":"0x80020006","message":"Membre inconnu.","time":"2026-12-23T13:28:43.368+00:00","process":9236}
+{"object":"Application","member":"Options","result":"0x80020006","message":"Membre inconnu.","time":"2026-12-25T13:10:06.168+00:00","process":5192}
 ```
 
 | Clé | Contenu |

@@ -60,6 +60,26 @@ static class Files
         }
     }
 
+    /// <summary>Dit si ce compte a le droit d'écrire dans un fichier, sans rien y changer.</summary>
+    public static bool CanWrite(string path)
+    {
+        try
+        {
+            using var file = new FileStream(
+                path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+        catch (IOException)
+        {
+            // Un autre programme tient le fichier : c'est à l'enregistrement que l'application cliente l'apprendra.
+            return true;
+        }
+    }
+
     /// <summary>Écrit un fichier en entier, ou laisse intact celui qu'il devait remplacer.</summary>
     public static void Write(string path, byte[] content)
     {

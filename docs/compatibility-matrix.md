@@ -65,7 +65,7 @@ Dans l'ordre de Word, qui sert aux appels par position :
 | `Dispatch` de pywin32 | celui qui est déjà ouvert, même démarré par un autre programme ; sinon un nouveau |
 | `DispatchEx` de pywin32, `CreateObject` de VBScript, `New-Object` de PowerShell | un nouveau à chaque fois |
 
-L'adaptateur COM en donne toujours un nouveau : deux demandes ne partagent jamais une session.
+L'adaptateur COM en donne toujours un nouveau : deux demandes ne partagent jamais une session, ni ses documents.
 
 ### Ouverture
 
@@ -135,11 +135,11 @@ Avec `DisplayAlerts = 0` :
 
 Un PDF ne compte pas : le document reste modifié. Un document déjà fermé n'empêche pas de quitter. Après un refus, le document reste ouvert.
 
-Word se fie à [`Saved`](#documents-ouverts), que l'application cliente peut écrire. Avec `True`, il ferme sans rien enregistrer. Avec `False`, il traite le document comme modifié, même sans remplacement : `Close()` récrit alors un fichier ouvert en écriture.
+Word se fie à [`Saved`](#documents-ouverts), que l'application cliente peut écrire. Avec `True`, il ferme sans rien enregistrer. Avec `False`, il traite le document comme modifié, même sans remplacement : `Close()` récrit alors un fichier ouvert en écriture. L'adaptateur COM se fie lui aussi à `Saved`.
 
 ## Appels d'autres applications
 
-Un script AutoIt et une macro enregistrée dans Word appellent d'autres membres, ou donnent d'autres arguments à ceux que l'adaptateur COM connaît. Voici les réponses de Word à [ces questions](../tests/application_answers.py) ([relevé](../tests/application_answers.jsonl)). L'adaptateur COM n'a pas encore ces membres : il répond `0x80020006`, comme à tout nom inconnu. Il refuse aussi la plupart de ces arguments.
+Un script AutoIt et une macro enregistrée dans Word appellent d'autres membres, ou donnent d'autres arguments à ceux que l'adaptateur COM connaît. Voici les réponses de Word à [ces questions](../tests/application_answers.py) ([relevé](../tests/application_answers.jsonl)). L'adaptateur COM connaît les membres des [documents ouverts](#documents-ouverts). Il n'a pas encore les autres : il répond `0x80020006`, comme à tout nom inconnu. Il refuse aussi la plupart de ces arguments.
 
 Sauf mention contraire, un code d'erreur est ici celui de Word (`scode`), dans une exception `0x80020009`.
 
@@ -165,6 +165,15 @@ Sauf mention contraire, un code d'erreur est ici celui de Word (`scode`), dans u
 - **Nom** : celui donné à l'ouverture, avec sa casse, même si c'est un nom court comme `SUIVI~1.DOC`. À la racine d'un lecteur, `Path` finit par une barre, comme `N:\`.
 - **Après `SaveAs2`** : avec un DOCX, `Name`, `Path` et `FullName` sont ceux du nouveau fichier, et `ReadOnly` vaut `False`. Un PDF n'y change rien. L'application cliente ne peut pas écrire ces quatre propriétés.
 - **`Saved`** : un remplacement le met à `False`, un DOCX ou `Save` à `True`. Un repère absent ou un PDF n'y changent rien. L'application cliente peut l'écrire, et la [fermeture sans `SaveChanges`](#fermeture-sans-savechanges) en dépend. Word convertit en booléen un nombre, une date, `"True"` ou `"0"`. Avec `"vrai"`, un texte vide, une valeur nulle ou une liste, le HRESULT est `0x80020005`.
+
+L'adaptateur COM répond de même, à quatre détails près :
+
+- il donne toujours le nom long d'un fichier, même ouvert sous son nom court. `Documents(…)` ne retrouve donc ce document que par son nom long ;
+- il refuse une date ou une liste dans `Saved` ;
+- `Documents` avec un index omis donne l'erreur `0x8002000F`, au lieu de `0x80020005` ;
+- la description de ses types ne donne pas le numéro de `_NewEnum`. `For Each` marche tout de même avec VBScript, PowerShell et pywin32.
+
+Pour connaître `ReadOnly` quand l'application cliente ne demande pas la lecture seule, il ouvre un instant le fichier en écriture, sans rien y écrire.
 
 ### Plage et sélection
 
@@ -250,7 +259,11 @@ Rempli puis enregistré en DOCX, un tel document n'est pas tout à fait celui qu
 | `Documents.Open` sans argument, argument obligatoire d'`ExportAsFixedFormat` omis, ou propriété écrite sans valeur | `0x8002000F` | | comme Word |
 | Argument de trop, ou moins de deux arguments donnés à `ExportAsFixedFormat` | `0x8002000E` | | comme Word |
 | Propriété lue avec un argument, comme `Visible` ou `Content` | `0x80020011` | | comme Word |
-| `Application.Documents` lu avec un argument | `0x80020009` | `0x800A16E6` | `0x80020011` |
+| `Application.Documents` lu avec un argument, si l'appel ne demande pas aussi une méthode | `0x80020009` | `0x800A16E6` | comme Word |
+| `ActiveDocument` sans document actif | `0x80020009` | `0x800A1098` | comme Word |
+| `Documents(index)`, place hors limites ou valeur vide | `0x80020009` | `0x800A1735` | comme Word |
+| `Documents(index)`, nom d'un document qui n'est pas ouvert | `0x80020009` | `0x800A1040` | comme Word |
+| `Documents(index)`, valeur nulle ou omise | `0x80020009` | `0x80020005` | comme Word pour une valeur nulle ; `0x8002000F` si elle est omise |
 | Propriété impossible à convertir, comme `Find.MatchCase = "abc"` ou `Visible = None` | `0x80020005` | | comme Word |
 | Nombre trop grand pour la propriété, comme `DisplayAlerts = 2**40` | `0x8002000A` | | comme Word |
 | Argument impossible à convertir, comme `Find.Execute(MatchCase="abc")` | `0x80020009` | `0x80020005` | comme Word |
