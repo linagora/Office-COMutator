@@ -31,7 +31,7 @@ flowchart LR
 |---|---|
 | `com-adapter/Interfaces.cs` | Objets de Word tels que l'application cliente les voit : noms, numéros, arguments |
 | `com-adapter/ComObject.cs`, `ComDate.cs`, `WordError.cs` | Réception des appels COM, conversion des arguments, erreurs rendues comme Word |
-| `com-adapter/WordApplication.cs`, `WordDocuments.cs` | Objets `Application` et `Documents` ; arguments de l'ouverture |
+| `com-adapter/WordApplication.cs`, `WordDocuments.cs`, `DocumentWalk.cs` | Objets `Application` et `Documents` ; arguments de l'ouverture ; parcours des documents ouverts |
 | `com-adapter/WordDocument.cs`, `WordRange.cs` | Objets `Document`, `Range`, `Find` et `Replacement` |
 | `com-adapter/Files.cs` | Noms, lecture et écriture des fichiers |
 | `com-adapter/Session.cs` | Opérations demandées au proxy, signe de vie |

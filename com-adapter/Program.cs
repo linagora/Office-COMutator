@@ -20,6 +20,15 @@ static class Program
     /// <summary>L'objet Application a été quitté, ou n'a pas pu être créé : le programme va s'arrêter.</summary>
     public static readonly ManualResetEvent Ended = new ManualResetEvent(false);
 
+    /// <summary>Lève l'erreur de Word si l'application cliente l'a déjà quitté.</summary>
+    public static void CheckNotEnded()
+    {
+        if (Ended.WaitOne(0))
+        {
+            throw new WordError(WordError.Gone, "L'application a été quittée.");
+        }
+    }
+
     [MTAThread]
     static void Main()
     {

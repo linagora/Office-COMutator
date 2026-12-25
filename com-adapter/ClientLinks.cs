@@ -18,6 +18,20 @@ interface IExternalConnection
     int ReleaseConnection(int kind, int reserved, [MarshalAs(UnmanagedType.Bool)] bool closesLast);
 }
 
+/// <summary>Un objet que l'application cliente peut garder. Ce programme continue tant qu'elle en garde un.</summary>
+public abstract class LinkedObject : IExternalConnection
+{
+    int IExternalConnection.AddConnection(int kind, int reserved)
+    {
+        return ClientLinks.Add();
+    }
+
+    int IExternalConnection.ReleaseConnection(int kind, int reserved, bool closesLast)
+    {
+        return ClientLinks.Release();
+    }
+}
+
 /// <summary>Suit les liens de l'application cliente avec tous les objets de ce processus.</summary>
 static class ClientLinks
 {

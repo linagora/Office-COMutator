@@ -8,6 +8,12 @@ namespace OfficeComutator;
 [Guid("3F86164A-85D8-4EEE-AEE7-987E3D65E13F"), InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]
 public interface _Application
 {
+    [DispId(3)]
+    _Document ActiveDocument { get; }
+
+    [DispId(24)]
+    string Version { get; }
+
     [DispId(23)]
     bool Visible { get; set; }
 
@@ -25,6 +31,15 @@ public interface _Application
 [Guid("B264DE05-FD25-4F5B-B8EF-910FB7A26F0E"), InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]
 public interface Documents
 {
+    [DispId(-4)]
+    object _NewEnum { [return: MarshalAs(UnmanagedType.IUnknown)] get; }
+
+    [DispId(2)]
+    int Count { get; }
+
+    [DispId(0)]
+    _Document Item([In] ref object Index);
+
     [DispId(19)]
     _Document Open([In] ref object FileName, [In, Optional] ref object ConfirmConversions,
         [In, Optional] ref object ReadOnly, [In, Optional] ref object AddToRecentFiles,
@@ -39,6 +54,24 @@ public interface Documents
 [Guid("9254D757-61F5-4CE4-AC72-54A0333B19EE"), InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]
 public interface _Document
 {
+    [DispId(0)]
+    string Name { get; }
+
+    [DispId(3)]
+    string Path { get; }
+
+    [DispId(29)]
+    string FullName { get; }
+
+    [DispId(40)]
+    bool Saved { get; set; }
+
+    [DispId(44)]
+    bool ReadOnly { get; }
+
+    [DispId(113)]
+    void Activate();
+
     [DispId(41)]
     Range Content { get; }
 

@@ -17,27 +17,37 @@ public sealed class WordDocument : ComObject
     readonly WordDocuments documents;
     readonly Session session;
     readonly string identifier;
-    bool isReadOnly;
 
     internal WordDocument(WordDocuments documents, Session session, string path, bool isReadOnly, byte[] template)
         : base(typeof(_Document))
     {
         this.documents = documents;
         this.session = session;
-        this.isReadOnly = isReadOnly;
-        FilePath = path;
+        FullName = path;
+        ReadOnly = isReadOnly;
         identifier = session.Open(template);
     }
 
-    internal string FilePath { get; private set; }
+    public string Name => System.IO.Path.GetFileName(FullName);
+
+    public string Path => System.IO.Path.GetDirectoryName(FullName);
+
+    public string FullName { get; private set; }
+
+    public bool ReadOnly { get; private set; }
+
+    /// <summary>Le fermer ne perdrait aucun changement. L'application cliente peut aussi le décider.</summary>
+    public bool Saved { get; set; } = true;
 
     internal bool IsClosed { get; private set; }
 
-    /// <summary>Un remplacement n'est encore dans aucun DOCX.</summary>
-    internal bool IsModified { get; private set; }
-
     // Comme dans Word, chaque lecture donne un nouvel objet, donc une recherche neuve.
     public WordRange Content => new WordRange(this);
+
+    public void Activate(Dictionary<string, object> arguments)
+    {
+        documents.Activate(this);
+    }
 
     // L'ancien nom de SaveAs2, sans son dernier argument. Word a enregistré les mêmes documents avec les deux.
     public void SaveAs(Dictionary<string, object> arguments)
@@ -60,7 +70,7 @@ public sealed class WordDocument : ComObject
         else
         {
             // Le proxy n'accepte que des formats qui donnent un DOCX : 12, et 16, le format par défaut de Word.
-            WriteDocx(name == null ? FilePath : Files.Resolve(name, 0x800A1420, ".docx"), content);
+            WriteDocx(name == null ? FullName : Files.Resolve(name, 0x800A1420, ".docx"), content);
         }
     }
 
@@ -72,7 +82,7 @@ public sealed class WordDocument : ComObject
 
     public void Close(Dictionary<string, object> arguments)
     {
-        CompleteSaveChanges(arguments, IsModified);
+        CompleteSaveChanges(arguments, Saved);
         Ask<object>(() =>
         {
             session.Close(identifier, arguments);
@@ -82,18 +92,18 @@ public sealed class WordDocument : ComObject
     }
 
     /// <summary>
-    /// Donne à SaveChanges, s'il est omis, la valeur qui n'enregistre rien. Refuse si un remplacement serait perdu :
+    /// Donne à SaveChanges, s'il est omis, la valeur qui n'enregistre rien. Refuse si un changement serait perdu :
     /// Word ouvrirait une fenêtre, ou enregistrerait sans question dans le fichier ouvert.
     /// </summary>
-    internal static void CompleteSaveChanges(Dictionary<string, object> arguments, bool isModified)
+    internal static void CompleteSaveChanges(Dictionary<string, object> arguments, bool isSaved)
     {
         if (arguments.ContainsKey("SaveChanges"))
         {
             return;
         }
-        if (isModified)
+        if (!isSaved)
         {
-            throw new WordError(WordError.Refused, "Un remplacement n'est pas enregistré : donner SaveChanges=0.");
+            throw new WordError(WordError.Refused, "Un changement n'est pas enregistré : donner SaveChanges=0.");
         }
         arguments["SaveChanges"] = 0;
     }
@@ -106,7 +116,7 @@ public sealed class WordDocument : ComObject
     internal bool Replace(Dictionary<string, object> arguments)
     {
         bool found = Ask(() => session.Replace(identifier, arguments));
-        IsModified |= found;
+        Saved &= !found;
         return found;
     }
 
@@ -126,7 +136,7 @@ public sealed class WordDocument : ComObject
         {
             throw new WordError(0x800A1421, "Ce fichier est celui d'un autre document ouvert.");
         }
-        if (owner == this && isReadOnly)
+        if (owner == this && ReadOnly)
         {
             throw new WordError(0x800A1423, "Le document est ouvert en lecture seule : lui donner un autre nom.");
         }
@@ -135,9 +145,9 @@ public sealed class WordDocument : ComObject
             throw Files.Busy(path);
         }
         Files.Write(path, content);
-        FilePath = path;
-        isReadOnly = false;
-        IsModified = false;
+        FullName = path;
+        ReadOnly = false;
+        Saved = true;
     }
 
     void WritePdf(string name, byte[] content, uint error)

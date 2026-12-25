@@ -110,6 +110,7 @@
 {"case": "For Each, en ouvrant un document", "result": [["autre/a.docx", "b.docx", "a.docx"], 4]}
 {"case": "For Each, en fermant les autres", "result": [["c.docx"], 1]}
 {"case": "For Each, en fermant chaque document", "result": [["autre/a.docx", "b.docx", "a.docx"], 0]}
+{"case": "For Each, en fermant le suivant", "result": [["autre/a.docx", "a.docx"], 2]}
 {"case": "propriétés, ReadOnly=True, ouvert", "result": {"Name": "suivi.docx", "FullName": "…\\suivi.docx", "Path": "…", "ReadOnly": true, "Saved": true}}
 {"case": "propriétés, ReadOnly=True, repère absent", "result": {"Name": "suivi.docx", "FullName": "…\\suivi.docx", "Path": "…", "ReadOnly": true, "Saved": true}}
 {"case": "propriétés, ReadOnly=True, remplacé", "result": {"Name": "suivi.docx", "FullName": "…\\suivi.docx", "Path": "…", "ReadOnly": true, "Saved": false}}
@@ -137,7 +138,9 @@
 {"case": "propriétés, fichier interdit en écriture", "result": {"Name": "suivi.docx", "FullName": "…\\suivi.docx", "Path": "…", "ReadOnly": true, "Saved": true}}
 {"case": "SaveAs2 sans nom, fichier interdit en écriture", "hresult": "0x80020009", "scode": "0x800A1423"}
 {"case": "propriétés, fichier d'un partage", "result": {"Name": "suivi.docx", "FullName": "…\\suivi.docx", "Path": "…", "ReadOnly": true, "Saved": true}}
+{"case": "SaveAs2 sans nom, fichier d'un partage", "hresult": "0x80020009", "scode": "0x800A1423"}
 {"case": "propriétés, fichier à la racine d'un lecteur", "result": {"Name": "suivi.docx", "FullName": "N:\\suivi.docx", "Path": "N:\\", "ReadOnly": true, "Saved": true}}
+{"case": "SaveAs2 sans nom, fichier à la racine d'un lecteur", "hresult": "0x80020009", "scode": "0x800A1423"}
 {"case": "numéros de Document.Activate", "result": {"Activate": 113}}
 {"case": "numéros de Document.Name", "result": {"Name": 0}}
 {"case": "numéros de Document.FullName", "result": {"FullName": 29}}

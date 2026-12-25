@@ -37,9 +37,10 @@ interface IDispatch
 /// Il reçoit lui-même les appels, car .NET exécuterait une méthode à sa simple lecture, ne dirait pas quels membres
 /// manquent et mettrait toutes les erreurs dans une exception.
 /// </remarks>
-public abstract class ComObject : IDispatch, IExternalConnection, ICustomQueryInterface
+public abstract class ComObject : LinkedObject, IDispatch, ICustomQueryInterface
 {
     const int Ok = 0;
+    const int DefaultId = 0;
     const int BadIndex = unchecked((int)0x8002000B);
     const short BooleansAsWords = 2;
     // Un VARIANT : son type, puis sa valeur, qui occupe jusqu'à deux pointeurs.
@@ -47,7 +48,7 @@ public abstract class ComObject : IDispatch, IExternalConnection, ICustomQueryIn
     static readonly int variantSize = ValueOffset + 2 * IntPtr.Size;
 
     /// <summary>À verrouiller pour chaque appel : l'application cliente peut avoir plusieurs fils.</summary>
-    protected static readonly object Turn = new object();
+    internal static readonly object Turn = new object();
 
     // Les types de valeurs que Word a reçus pendant les essais. Les dates ont leur propre règle : voir ComDate.
     static readonly VarEnum[] comparedTypes =
@@ -70,10 +71,14 @@ public abstract class ComObject : IDispatch, IExternalConnection, ICustomQueryIn
         this.description = description;
     }
 
-    protected string Name => description.Name.TrimStart('_');
+    /// <summary>Le nom de cet objet dans Word, comme « Document ».</summary>
+    protected string ObjectName => description.Name.TrimStart('_');
 
     IEnumerable<MemberInfo> Members =>
         description.GetMembers().Where(member => member.IsDefined(typeof(DispIdAttribute)));
+
+    /// <summary>Le membre visé quand l'application cliente n'en nomme aucun, ou null.</summary>
+    MemberInfo Default => Members.FirstOrDefault(member => IdOf(member) == DefaultId);
 
     /// <summary>Attend la fin de l'appel en cours, avec sa ligne au journal.</summary>
     public static void WaitForCurrentCall()
@@ -88,7 +93,7 @@ public abstract class ComObject : IDispatch, IExternalConnection, ICustomQueryIn
         return member.GetCustomAttribute<DispIdAttribute>().Value;
     }
 
-    static bool SameName(string first, string second)
+    protected static bool SameName(string first, string second)
     {
         return first.Equals(second, StringComparison.OrdinalIgnoreCase);
     }
@@ -100,16 +105,6 @@ public abstract class ComObject : IDispatch, IExternalConnection, ICustomQueryIn
         pointer = asked
             ? Marshal.GetComInterfaceForObject(this, typeof(IDispatch), CustomQueryInterfaceMode.Ignore) : IntPtr.Zero;
         return asked ? CustomQueryInterfaceResult.Handled : CustomQueryInterfaceResult.NotHandled;
-    }
-
-    int IExternalConnection.AddConnection(int kind, int reserved)
-    {
-        return ClientLinks.Add();
-    }
-
-    int IExternalConnection.ReleaseConnection(int kind, int reserved, bool closesLast)
-    {
-        return ClientLinks.Release();
     }
 
     int IDispatch.GetTypeInfoCount(out int count)
@@ -143,7 +138,7 @@ public abstract class ComObject : IDispatch, IExternalConnection, ICustomQueryIn
         }
         var failure = new WordError(0x80020006,
             unknown > 0 ? "Argument inconnu : " + names[unknown] + "." : "Membre inconnu.");
-        Journal.Write(Name, names[0], failure);
+        Journal.Write(ObjectName, names[0], failure);
         return failure.HResult;
     }
 
@@ -153,16 +148,27 @@ public abstract class ComObject : IDispatch, IExternalConnection, ICustomQueryIn
         ClientLinks.WatchCaller();
         MemberInfo member = Members.FirstOrDefault(one => IdOf(one) == id);
         DISPPARAMS received = arguments;
+        var asked = (INVOKEKIND)kind;
+        if (id == DefaultId && asked == INVOKEKIND.INVOKE_PROPERTYGET)
+        {
+            // GetTypeInfo décrit le membre par défaut comme une propriété, même si c'est une méthode.
+            asked |= INVOKEKIND.INVOKE_FUNC;
+        }
         lock (Turn)
         {
             try
             {
-                object answer = Journal.Record(Name, member?.Name ?? "numéro " + id,
-                    () => Perform(member, (INVOKEKIND)kind, received));
+                object answer = Journal.Record(
+                    ObjectName, member?.Name ?? "numéro " + id, () => Perform(member, asked, received));
                 if (answer is ComObject)
                 {
                     // Sinon, .NET n'annonce qu'un objet COM quelconque, que VBScript ne sait pas piloter.
                     answer = new DispatchWrapper(answer);
+                }
+                else if (answer is LinkedObject)
+                {
+                    // Un parcours : comme dans Word, ce n'est pas un objet qu'on pilote.
+                    answer = new UnknownWrapper(answer);
                 }
                 if (answer != null && result != IntPtr.Zero)
                 {
@@ -184,10 +190,7 @@ public abstract class ComObject : IDispatch, IExternalConnection, ICustomQueryIn
     /// <summary>Exécute un appel. VBScript demande à la fois une méthode et la lecture d'une propriété.</summary>
     object Perform(MemberInfo member, INVOKEKIND kind, DISPPARAMS arguments)
     {
-        if (Program.Ended.WaitOne(0))
-        {
-            throw new WordError(WordError.Gone, "L'application a été quittée.");
-        }
+        Program.CheckNotEnded();
         CheckAlive();
         object[] values = ReadValues(arguments);
         bool asMethod = kind.HasFlag(INVOKEKIND.INVOKE_FUNC), asRead = kind.HasFlag(INVOKEKIND.INVOKE_PROPERTYGET);
@@ -197,9 +200,13 @@ public abstract class ComObject : IDispatch, IExternalConnection, ICustomQueryIn
                 return Run(GetType().GetMethod(method.Name), NameArguments(method, values, arguments));
             case MethodInfo when asRead:
                 throw new WordError(0x800A16E6, member.Name + " n'est pas une propriété.");
+            case PropertyInfo when asRead && values.Length == 0:
+                return Read(member.Name);
             case PropertyInfo when asRead:
-                return values.Length == 0
-                    ? Read(member.Name) : throw new WordError(0x80020011, member.Name + " se lit sans argument.");
+                // « Documents(1) » en un seul appel : l'argument est pour le membre par défaut de l'objet lu.
+                return Read(member.Name) is ComObject { Default: MemberInfo inner } owner
+                    ? owner.Perform(inner, kind, arguments)
+                    : throw new WordError(0x80020011, member.Name + " se lit sans argument.");
             case PropertyInfo when asMethod:
                 throw new WordError(0x800A16E7, member.Name + " n'est pas une méthode.");
             case PropertyInfo { CanWrite: true }:
@@ -313,7 +320,7 @@ public abstract class ComObject : IDispatch, IExternalConnection, ICustomQueryIn
     /// Convertit une valeur. Là où le type est imposé, dans une propriété surtout, Word fait de True le texte « True »
     /// et rend une erreur directe. Ailleurs, il en fait « -1 », et met l'erreur dans une exception.
     /// </summary>
-    static object ConvertLikeWord(object value, Type type, bool isTyped)
+    protected static object ConvertLikeWord(object value, Type type, bool isTyped)
     {
         if (value == Type.Missing)
         {

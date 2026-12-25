@@ -168,7 +168,7 @@ Avec lui, l'application cliente de démonstration, changée d'une seule ligne, f
 
 | | Windows Server 2025, x64 | Windows 11 25H2, ARM64 |
 |---|---|---|
-| Tests | 70/70 | 70/70 |
+| Tests | 73/73 | 73/73 |
 | Création de l'objet `Application` | 0,1 s | 0,3 à 0,5 s |
 | Lecture d'une propriété, journal compris | 0,4 ms | 0,4 à 0,9 ms |
 | Documents d'un patient, avec le faux moteur | 0,03 à 0,04 s | 0,05 à 0,15 s |
@@ -180,10 +180,10 @@ Avec lui, l'application cliente de démonstration, changée d'une seule ligne, f
 
 - **Son inscription n'ajoute que ses deux clés de registre et leurs sous-clés, et son retrait n'en laisse aucune.** Relevé de tout le registre du compte et des logiciels, soit près de 600 000 clés : les autres changements sont ceux que Windows y fait sans cesse. Son emploi n'en laisse pas non plus, car il ne cherche pas le proxy web de Windows. Sinon, Windows garderait deux clés au nom du programme, hors du compte : `PocWord_RASAPI32` et `PocWord_RASMANCS`.
 - VBScript et PowerShell, en 64 et en 32 bits, produisent les mêmes fichiers que l'application cliente, écrite avec pywin32. Les deux machines ont .NET Framework 4.8.1.
-- **Il répond comme Word ou refuse, sauf dans quelques cas que dit la [matrice](compatibility-matrix.md).** Word et lui ont reçu les mêmes 1 191 questions : valeurs vides ou d'un autre type, dates, noms de fichiers, partages réseau, formats, fermetures. 828 réponses sont identiques, et 330 demandes sont refusées. Les 33 autres sont surtout des codes d'erreur, et des fenêtres que Word ouvre. Les réponses de Word sont dans `tests/word_answers.jsonl`, et un test les compare à celles de l'adaptateur COM à chaque PR.
+- **Il répond comme Word ou refuse, sauf dans quelques cas que dit la [matrice](compatibility-matrix.md).** Word et lui ont reçu les mêmes 1 191 questions : valeurs vides ou d'un autre type, dates, noms de fichiers, partages réseau, formats, fermetures. 829 réponses sont identiques, et 330 demandes sont refusées. Les 32 autres sont surtout des codes d'erreur, et des fenêtres que Word ouvre. Les réponses de Word sont dans `tests/word_answers.jsonl`, et un test les compare à celles de l'adaptateur COM à chaque PR.
 - **D'une date, Word fait le texte que donne Windows** avec les réglages régionaux du compte (`VarBstrFromDate`). C'est vrai des 32 dates essayées, impossibles comprises. La langue que l'application cliente annonce n'y change rien : dix ont été essayées, dont une inconnue de Windows. Le compte et le système étaient tous deux en français.
 - **Compilé pour toutes les architectures (« AnyCPU »), il ne répond pas** : l'application cliente attendait encore au bout de 25 s, quand l'essai s'est arrêté. Ce programme s'annonce en 32 bits, s'exécute en 64, et Windows ne reconnaît pas celui qu'il a lancé. Compilé pour x86, il marche sur les deux machines ; compilé pour ARM64, il ne démarre pas sur x64.
-- Les SDK de .NET 8, 9, 10 et 11 le compilent. Le programme fait moins de 50 Ko.
+- Les SDK de .NET 8, 9, 10 et 11 le compilent. Le programme fait environ 50 Ko.
 - Sans la description des types, pywin32 ne sait pas appeler `Quit`, ni celui de Word ni celui de l'adaptateur COM.
 - **Une coupure ne change ni les réponses, ni les documents.** Chaque demande de l'application cliente de démonstration a été coupée avant, puis après son exécution. Les six fichiers sont les mêmes, et aucun remplacement n'est fait deux fois.
 - **Quand l'application cliente est tuée, l'adaptateur COM s'arrête en une seconde environ.** Il surveille lui-même le processus qui l'appelle, car Windows ne le prévient qu'au bout de six à sept minutes. Un réglage de Windows, `COMGLB_FAST_RUNDOWN`, ne suffisait pas : quand l'application était tuée pendant un appel, l'arrêt venait jusqu'à quatre minutes plus tard. Chaque fois, 28 applications ont été tuées sur chaque machine.

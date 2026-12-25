@@ -97,6 +97,38 @@ $word.DisplayAlerts = -1
 $word.Quit([ref]0)
 try { $word.Quit([ref]0) } catch { "{0:X}" -f $_.Exception.GetBaseException().HResult }
 """
+# Le document actif, un document par sa place puis par son nom, et la fermeture de tous dans une boucle.
+FIND_DOCUMENTS = {
+    "vbs": """
+Set word = CreateObject("PocWord.Application")
+Set documents = word.Documents
+documents.Open WScript.Arguments(0), False, True
+documents.Open WScript.Arguments(1), False, True
+found = word.ActiveDocument.Name & " " & word.Documents(1).Name & " " & word.Documents("A.docx").Name
+WScript.Echo word.Version, documents.Count, found
+For Each document In documents
+    WScript.Echo document
+    document.Close 0
+Next
+WScript.Echo documents.Count
+word.Quit 0
+""",
+    "ps1": """
+param($first, $second)
+$word = New-Object -ComObject PocWord.Application
+$documents = $word.Documents
+[void]$documents.Open($first, $false, $true)
+[void]$documents.Open($second, $false, $true)
+$found = $word.ActiveDocument.Name, $documents.Item(1).Name, $documents.Item("A.docx").Name
+"$($word.Version) $($documents.Count) $found"
+foreach ($document in $documents) {
+    $document.Name
+    $document.Close(0)
+}
+$documents.Count
+$word.Quit(0)
+""",
+}
 # .NET est le seul de ces programmes à savoir donner un argument par son nom.
 CALL_BY_NAME = """
 param([string]$template, [string]$output)
@@ -521,6 +553,16 @@ class ClientProgramTest(ComTest):
             with self.subTest(system=system, extension=extension):
                 self.assertEqual(answer, ["0 0", "1 -1", gone[extension]])
 
+    def test_vbscript_and_powershell_find_an_open_document(self):
+        with tempfile.TemporaryDirectory() as folder:
+            templates = [shutil.copy(TEMPLATE, Path(folder, name)) for name in ("a.docx", "b.docx")]
+            answers = in_each_program(
+                lambda system, extension: run_script(system, extension, FIND_DOCUMENTS[extension], *templates)
+            )
+        for (system, extension), answer in answers.items():
+            with self.subTest(system=system, extension=extension):
+                self.assertEqual(answer, ["16.0 2 b.docx b.docx a.docx", "b.docx", "a.docx", "0"])
+
     def test_names_the_arguments(self):
         with tempfile.TemporaryDirectory() as folder:
             self.assertEqual(run_script("System32", "ps1", CALL_BY_NAME, TEMPLATE, Path(folder, "a")), ["True"])
@@ -581,7 +623,7 @@ class ApplicationTest(ComTest):
         word = self.start()._oleobj_
         self.assertEqual(word.GetIDsOfNames(0, "quit", "RouteDocument"), (QUIT, 2))
         for wrong, codes, call in (
-            ("membre inconnu", (0x80020006,), lambda: word.GetIDsOfNames(0, "Version")),
+            ("membre inconnu", (0x80020006,), lambda: word.GetIDsOfNames(0, "Build")),
             ("argument inconnu", (0x80020006,), lambda: word.GetIDsOfNames(0, "Quit", "Now")),
             ("numéro inconnu", (0x80020003,), lambda: word.Invoke(99999, 0, READ, True)),
             ("argument de trop", (0x8002000E,), lambda: word.Invoke(QUIT, 0, METHOD, True, 0, 0, 0, 0)),
@@ -626,6 +668,14 @@ class ApplicationTest(ComTest):
         (first, one), (second, other) = self.start_and_find_session(), self.start_and_find_session()
         self.assertNotEqual(one, other)
         self.assertEqual(len(running_adapters()), 2)
+        first.Documents.Open(str(TEMPLATE), False, True)
+        for word, names in ((first, [TEMPLATE.name]), (second, [])):
+            self.assertEqual([document.Name for document in word.Documents], names)
+            self.assertEqual(word.Documents.Count, len(names))
+        with self.assertFails(0x80020009, 0x800A1098):
+            second.ActiveDocument  # noqa: B018
+        with self.assertFails(0x80020009, 0x800A1040):
+            second.Documents(TEMPLATE.name)
         first.Quit(0)
         self.assertTrue(wait_until(lambda: len(running_adapters()) == 1))
         self.assertIs(second.Visible, False)
@@ -1194,6 +1244,18 @@ class AbandonTest(FolderTest):
             self.assertAdapterStops()
         self.assertEqual([one["operation"] for one in operations], ["create", "open", "replace", "quit"])
 
+    def test_a_loop_over_the_documents_is_enough_to_continue(self):
+        """Comme « For Each document In CreateObject("PocWord.Application").Documents » en VBScript."""
+        documents = win32com.client.DispatchEx(PROG_ID).Documents
+        documents.Open(str(TEMPLATE), False, True)
+        loop = iter(documents)
+        del documents
+        # Plus long que le temps mis pour quitter.
+        time.sleep(2)
+        self.assertEqual([document.Name for document in loop], [TEMPLATE.name])
+        del loop
+        self.assertAdapterStops()
+
     def test_quits_when_a_script_forgets_to(self):
         before = len(SERVICE.sessions("quit"))
         in_each_program(lambda system, extension: run_script(system, extension, FORGET_TO_QUIT[extension], TEMPLATE))
@@ -1428,13 +1490,22 @@ class OutageTest(FolderTest):
 
 
 class AnswersTest(FolderTest):
-    """Pose à l'adaptateur COM les questions auxquelles Word a répondu dans tests/word_answers.jsonl."""
+    """Pose à l'adaptateur COM les questions auxquelles Word a répondu dans tests/*_answers.jsonl."""
 
     maxDiff = None
     REFUSED = {"hresult": "0x80020009", "scode": "0x80004001"}
-    # Ses autres réponses qui ne sont pas celles de Word. docs/compatibility-matrix.md dit chacune.
+    # Les sujets d'application_answers.py dont l'adaptateur COM connaît tous les membres.
+    SUBJECTS = ("sans-document", "actif", "documents", "proprietes", "fermer", "apres-close")
+    # Outre ses refus, les réponses de l'adaptateur COM qui ne sont pas celles de Word, pour application_answers.py puis
+    # pour word_answers.py. docs/compatibility-matrix.md dit chacune.
+    DIFFERENT_FOR_APPLICATIONS = {
+        "Documents(omis)": {"hresult": "0x8002000F", "scode": None},
+        "numéros de Documents._NewEnum": {"hresult": "0x8002802B", "scode": None},
+        "propriétés, nom court": {
+            "result": {"Name": "suivi.docx", "FullName": "…\\suivi.docx", "Path": "…", "ReadOnly": True, "Saved": True}
+        },
+    }
     DIFFERENT = {
-        "Documents lu avec un argument": {"hresult": "0x80020011", "scode": None},
         "Open, nom omis": {"hresult": "0x8002000F", "scode": None},
         "Open, tenu en écriture ailleurs, ReadOnly=False": {"result": "ouvert"},
         "Open, tenu en écriture ailleurs, sur un partage, ReadOnly=False": {"result": "ouvert"},
@@ -1458,18 +1529,32 @@ class AnswersTest(FolderTest):
         "une fois Word arrêté, Find.Wrap, jamais lu jusque-là": {"hresult": "0x800706BA", "scode": None},
     }
 
-    def test_answers_like_word_or_refuses(self):
+    def ask(self, script, *subjects):
+        """Pose les questions d'un script. Donne les réponses de l'adaptateur COM, puis celles de Word."""
         fixtures = shutil.copytree(ROOT / "fixtures", self.folder / "fixtures")
-        ours = read_answers(run(sys.executable, "-X", "utf8", ROOT / "tests" / "word_answers.py", PROG_ID, fixtures))
-        word = read_answers((ROOT / "tests" / "word_answers.jsonl").read_text(encoding="utf-8").splitlines())
+        file = ROOT / "tests" / script
+        ours = read_answers(run(sys.executable, "-X", "utf8", file, PROG_ID, fixtures, *subjects))
+        return ours, read_answers(file.with_suffix(".jsonl").read_text(encoding="utf-8").splitlines())
+
+    def assertUnlike(self, ours, word, different, refused):
+        """Compare à Word : les réponses qui diffèrent, puis le nombre des refus. Un refus de trop se verrait aussi."""
+        unlike = {case: answer for case, answer in ours.items() if answer != word[case]}
+        self.assertEqual({case: answer for case, answer in unlike.items() if answer != self.REFUSED}, different)
+        self.assertEqual(len(unlike) - len(different), refused, unlike.keys() - different)
+
+    def test_answers_like_word_or_refuses(self):
+        ours, word = self.ask("word_answers.py")
         # D'autres réglages changeraient le texte des dates et des nombres.
         self.assertEqual(ours[ACCOUNT], word[ACCOUNT])
         self.assertEqual(ours.keys(), word.keys())
-        unlike = {case: answer for case, answer in ours.items() if answer != word[case]}
-        different = {case: answer for case, answer in unlike.items() if answer != self.REFUSED}
-        self.assertEqual(different, self.DIFFERENT)
-        # Un refus de trop se verrait aussi : docs/findings.md donne ce nombre.
-        self.assertEqual(len(unlike) - len(different), 330)
+        # docs/findings.md donne ce nombre.
+        self.assertUnlike(ours, word, self.DIFFERENT, 330)
+
+    def test_answers_real_applications_like_word(self):
+        ours, word = self.ask("application_answers.py", *self.SUBJECTS)
+        # `Saved` avec une date et une liste, six départs sans argument qui perdraient un changement, puis `Quit` avec
+        # deux et trois arguments.
+        self.assertUnlike(ours, word, self.DIFFERENT_FOR_APPLICATIONS, 10)
 
 
 class JournalTest(ComTest):
@@ -1478,6 +1563,7 @@ class JournalTest(ComTest):
         template, start = shutil.copy(TEMPLATE, folder / "confidentiel.docx"), len(read_journal())
         documents = self.start().Documents
         document = documents.Open(str(template), False, True)
+        self.assertEqual(documents("confidentiel.docx").FullName, document.FullName)
         replace(document, "{{confidentiel}}", "confidentiel")
         replace(document, "{{confidentiel}}", BIRTH)
         document.SaveAs2(str(folder / "confidentiel-1.docx"), WD_FORMAT_XML_DOCUMENT)
@@ -1487,11 +1573,12 @@ class JournalTest(ComTest):
             ("modèle absent", lambda: documents.Open(str(absent), False, True)),
             ("valeur refusée", lambda: replace(document, "{{confidentiel}}", "confidentiel^t")),
             ("dossier absent", lambda: document.SaveAs2(str(absent), WD_FORMAT_XML_DOCUMENT)),
+            ("document pas ouvert", lambda: documents("confidentiel.docx")),
         ):
             with self.subTest(wrong), self.assertRaises(pythoncom.com_error):
                 call()
         failed = [line["member"] for line in read_journal()[start:] if line["result"] != "ok"]
-        self.assertEqual(failed, ["Open", "Execute", "SaveAs2"])
+        self.assertEqual(failed, ["Open", "Execute", "SaveAs2", "Item"])
         # La date en texte, puis en nombre de jours, comme COM la note.
         self.assertNotRegex(JOURNAL.read_text(encoding="utf-8"), "confidentiel|15/03/1950|18337")
 
@@ -1500,7 +1587,7 @@ class JournalTest(ComTest):
         word = self.start()
         word.Visible = True
         with self.assertRaises(AttributeError):
-            word.Version  # noqa: B018
+            word.Build  # noqa: B018
         word.Quit(0)
         lines = read_journal()[start:]
         self.assertEqual(
@@ -1508,7 +1595,7 @@ class JournalTest(ComTest):
             [
                 ("Application", "CreateInstance", "ok", None),
                 ("Application", "Visible", "ok", "Réglé à True : aucune fenêtre ne s'affiche."),
-                ("Application", "Version", "0x80020006", "Membre inconnu."),
+                ("Application", "Build", "0x80020006", "Membre inconnu."),
                 ("Application", "Quit", "ok", None),
             ],
         )

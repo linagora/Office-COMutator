@@ -9,11 +9,42 @@ namespace OfficeComutator;
 public sealed class WordDocuments : ComObject
 {
     readonly Session session;
-    readonly List<WordDocument> opened = new List<WordDocument>();
+
+    // Comme dans Word, le dernier ouvert vient en premier. De même pour le dernier activé. Un document fermé y reste
+    // jusqu'à l'ajout suivant.
+    readonly List<WordDocument> byOpening = new List<WordDocument>(), byActivation = new List<WordDocument>();
 
     internal WordDocuments(Session session) : base(typeof(Documents))
     {
         this.session = session;
+    }
+
+    public object _NewEnum => new DocumentWalk(Opened);
+
+    public int Count => Opened.Count();
+
+    IEnumerable<WordDocument> Opened => byOpening.Where(document => !document.IsClosed);
+
+    /// <summary>Le document actif, ou null.</summary>
+    internal WordDocument Active => byActivation.Find(document => !document.IsClosed);
+
+    /// <summary>Tout fermer ne perdrait aucun changement.</summary>
+    internal bool AreSaved => Opened.All(document => document.Saved);
+
+    /// <summary>Donne un document ouvert par son nom, par son chemin complet, ou par sa place à partir de 1.</summary>
+    public WordDocument Item(Dictionary<string, object> arguments)
+    {
+        object index = arguments["Index"];
+        // Word prend aussi pour un nom un nombre trop grand pour être une place.
+        if (index is string or long and > int.MaxValue)
+        {
+            string name = index.ToString();
+            return Opened.FirstOrDefault(one => SameName(one.Name, name) || SameName(one.FullName, name))
+                ?? throw new WordError(0x800A1040, "Aucun document ouvert ne porte ce nom.");
+        }
+        var place = (int)ConvertLikeWord(index, typeof(int), isTyped: false);
+        return Opened.ElementAtOrDefault(place - 1)
+            ?? throw new WordError(0x800A1735, "Aucun document ouvert n'a cette place.");
     }
 
     /// <summary>Ouvre un document. Rend celui qui est déjà ouvert si c'est le même fichier.</summary>
@@ -31,39 +62,44 @@ public sealed class WordDocuments : ComObject
             return null;
         }
         string path = Files.Resolve(name, WordError.Refused);
-        WordDocument former = Find(path);
-        if (former != null && !IsTrue(arguments, "Revert"))
+        WordDocument document = Find(path);
+        if (document == null || IsTrue(arguments, "Revert"))
         {
-            return former;
+            byte[] template = Files.Read(path);
+            document?.CloseWithoutSaving();
+            bool isReadOnly = IsTrue(arguments, "ReadOnly") || !Files.CanWrite(path);
+            document = new WordDocument(this, session, path, isReadOnly, template);
+            byOpening.RemoveAll(one => one.IsClosed);
+            byOpening.Insert(0, document);
         }
-        byte[] template = Files.Read(path);
-        former?.CloseWithoutSaving();
-        var document = new WordDocument(this, session, path, IsTrue(arguments, "ReadOnly"), template);
-        opened.RemoveAll(one => one.IsClosed);
-        opened.Add(document);
+        if (IsTrue(arguments, "Visible", otherwise: true))
+        {
+            Activate(document);
+        }
         return document;
     }
 
-    /// <summary>Un remplacement n'est encore dans aucun DOCX.</summary>
-    internal bool IsModified => opened.Any(document => document.IsModified && !document.IsClosed);
+    internal void Activate(WordDocument document)
+    {
+        byActivation.RemoveAll(one => one == document || one.IsClosed);
+        byActivation.Insert(0, document);
+    }
 
     /// <summary>Renvoie le document ouvert depuis ce fichier, ou enregistré dedans. Null s'il n'y en a pas.</summary>
     internal WordDocument Find(string path)
     {
-        return opened.Find(
-            document => !document.IsClosed && document.FilePath.Equals(path, StringComparison.OrdinalIgnoreCase));
+        return Opened.FirstOrDefault(document => SameName(document.FullName, path));
     }
 
     /// <summary>Dit si un document ouvert vient de ce fichier, même sous un autre nom.</summary>
     internal bool Hold(string path)
     {
-        return Find(path) != null
-            || opened.Exists(document => !document.IsClosed && Files.AreSame(document.FilePath, path));
+        return Find(path) != null || Opened.Any(document => Files.AreSame(document.FullName, path));
     }
 
-    static bool IsTrue(Dictionary<string, object> arguments, string name)
+    static bool IsTrue(Dictionary<string, object> arguments, string name, bool otherwise = false)
     {
-        return arguments.TryGetValue(name, out object value) && Convert.ToBoolean(value);
+        return arguments.TryGetValue(name, out object value) ? Convert.ToBoolean(value) : otherwise;
     }
 
     /// <summary>Dit si probe_objects.py a relevé dans Word l'effet de cette valeur sur le document.</summary>
