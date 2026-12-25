@@ -96,7 +96,7 @@ Avec `ExportAsFixedFormat`, en PDF :
 
 La réponse est le contenu du fichier. Le document reste ouvert, et modifiable. `FileName` et `OutputFileName` sont refusés : l'appelant écrit lui-même le fichier. Certains documents ne sont rendus qu'en DOCX, comme ceux qui affichent la date du jour ([liste](compatibility-matrix.md#pdf)).
 
-Tous les autres arguments peuvent être omis. S'ils sont donnés, une seule valeur est acceptée, celle de Word par défaut :
+Tous les autres arguments peuvent être omis, ou donnés à la valeur par défaut de Word :
 
 | Autres arguments de `SaveAs2` | Valeur |
 |---|---|
@@ -112,13 +112,19 @@ Tous les autres arguments peuvent être omis. S'ils sont donnés, une seule vale
 | `OptimizeFor`, `Range`, `Item`, `CreateBookmarks` | `0` |
 | `From`, `To` | `1` |
 
+Trois d'entre eux acceptent d'autres valeurs, et toute autre est refusée :
+
+- `AddToRecentFiles` : `false` et `-1`, qui ne changent rien.
+- `IncludeDocProps` : `true`. Le PDF reçoit alors les propriétés du document (titre, sujet, auteur, mots-clés), comme avec `SaveAs2`.
+- `CompatibilityMode`, pour un DOCX : le [mode que le modèle a déjà](compatibility-matrix.md#save-et-arguments-courants).
+
 ### Fermer un document
 
 ```json
 {"SaveChanges": 0}
 ```
 
-Réponse : `{}`. Le document est effacé. `0` est la seule valeur acceptée.
+Réponse : `{}`. Le document est effacé. `0` est la seule valeur acceptée. `OriginalFormat` (`0`, `1` ou `2`) et `RouteDocument` (`true` ou `false`) peuvent s'y ajouter, sans effet.
 
 ### Quitter
 
@@ -185,6 +191,7 @@ Comme Word, l'adaptateur COM rend `0x80010108` et `0x800706BA` directement, comm
 | `Find.Execute`, depuis `Document.Content`, `Document.Range()` ou `Application.Selection` | remplacer, puis rendre `found` ; le proxy reçoit la même demande des trois |
 | `Document.SaveAs2`, `Document.ExportAsFixedFormat` | enregistrer, puis écrire le fichier |
 | `Document.SaveAs` | de même ; le proxy reçoit la même demande que pour `SaveAs2` |
+| `Document.Save` | rien si `Saved` vaut `True` ; sinon, comme `SaveAs2` dans le fichier ouvert |
 | `Document.Close` | fermer le document |
 | `Application.Quit` | quitter |
 
@@ -193,7 +200,7 @@ Il envoie au proxy chaque argument donné par l'application cliente, sous son [n
 Un argument omis n'arrive pas, ou arrive comme une erreur `DISP_E_PARAMNOTFOUND` (`0x80020004`). L'adaptateur COM complète alors la demande :
 
 - `Find.Execute` : avec la [propriété](compatibility-matrix.md#arguments-omis) du même objet `Find` ;
-- `Document.SaveAs2` et `Document.SaveAs` : avec `FileFormat=12` ;
+- `Document.SaveAs2`, `Document.SaveAs` et `Document.Save` : avec `FileFormat=12` ;
 - `Document.Close` et `Application.Quit` : avec `SaveChanges=0`, si [rien ne serait perdu](compatibility-matrix.md#fermeture-sans-savechanges).
 
 Il n'envoie pas les autres arguments omis. Il n'envoie jamais `null` : pour le proxy, c'est un argument omis, alors que Word distingue les deux ([détail](compatibility-matrix.md#valeurs-inattendues)).

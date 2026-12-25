@@ -50,6 +50,7 @@ from unsupported_docx import (
     with_body,
     with_bullet,
     with_chart,
+    with_compatibility_mode,
     with_every_prefix,
     with_footer,
     with_note,
@@ -73,6 +74,7 @@ TEMPLATE = (FIXTURES / "template.docx").read_bytes()
 HARD_CASES = (FIXTURES / "template-limites.docx").read_bytes()
 PLACES = (FIXTURES / "template-emplacements.docx").read_bytes()
 LOOKALIKES = Path(__file__).with_name("word_lookalikes.json")
+APPLICATION_ANSWERS = Path(__file__).with_name("application_answers.jsonl")
 LINKS = "word/_rels/document.xml.rels"
 GROUPED = with_body(TEMPLATE, TEXT_BOXES["groupe"] % f"<w:p>{text_in('Arial')}</w:p>")
 # Police d'un texte de graphique ou de SmartArt, puis puce, à compléter.
@@ -767,14 +769,11 @@ class ApiTest(ServiceTest):
         self.assertEqual(contents[1:], contents[:1] * 2)
 
     def test_accepts_null_for_an_argument_whose_values_are_all_refused(self):
-        session = Session()
-        document = session.open()
+        document = self.session().open()
         options = dict.fromkeys(("MatchKashida", "MatchDiacritics", "MatchAlefHamza", "MatchControl"))
         self.assertEqual(document.replace("{{nom}}", "Dupont", **options)["count"], 3)
         document.save(FileName=None)
         document.export(OutputFileName=None, FixedFormatExtClassPtr=None)
-        for end in (document.close, session.quit):
-            end(OriginalFormat=None, RouteDocument=None)
 
     def test_refuses_a_placeholder_with_an_invisible_character(self):
         """Word remplace certains de ces repères, mais pas tous."""
@@ -1063,20 +1062,20 @@ class ApiTest(ServiceTest):
         document = self.session().open(printable_template(TEMPLATE))
         self.assertEqual(count_pages(document.export()), 1)
 
-    def test_only_saveas2_copies_the_properties_of_the_document_into_a_pdf(self):
-        """Comme Word, dont l'export n'écrit ni titre ni auteur sauf demande contraire."""
+    def test_copies_the_properties_of_the_document_into_a_pdf_when_word_does(self):
+        """Word le fait toujours avec SaveAs2, et seulement à la demande de l'application cliente avec un export."""
         properties = "Titre du dossier", "Sujet du dossier", "Autrice du dossier", "Mots du dossier"
         document = self.session().open(with_properties(TEMPLATE, *properties))
         with zipfile.ZipFile(io.BytesIO(document.save())) as docx:
             core = docx.read("docProps/core.xml")
-        exports = [document.export(IncludeDocProps=value) for value in (False, *OMITTED)]
-        saved = document.save(FileFormat=17)
+        bare = [document.export(IncludeDocProps=value) for value in (False, *OMITTED)]
+        complete = document.save(FileFormat=17), document.export(IncludeDocProps=True)
         for text in properties:
             # Un PDF écrit ses propriétés deux fois, dans deux codages.
             twice = text.encode(), text.encode("utf-16-be").replace(b"\0", b"\\000")
             with self.subTest(text):
-                self.assertEqual([form in pdf for pdf in exports for form in twice], [False] * 6)
-                self.assertEqual([form in saved for form in twice], [True, True])
+                self.assertEqual([form in pdf for pdf in bare for form in twice], [False] * 6)
+                self.assertEqual([form in pdf for pdf in complete for form in twice], [True] * 4)
                 self.assertIn(text.encode(), core)
 
     def test_refuses_the_pdf_of_a_symbol_that_the_engine_cannot_draw(self):
@@ -1559,8 +1558,12 @@ class ApiTest(ServiceTest):
             ("From", True, document.export),
             ("To", True, document.export),
             ("method", "SaveAs", document.save),
-            ("SaveChanges", -1, document.close),
-            ("SaveChanges", -1, session.quit),
+            *(
+                (argument, value, leave)
+                for argument, value in (("SaveChanges", -1), ("OriginalFormat", 12), ("OriginalFormat", True))
+                for leave in (document.close, session.quit)
+            ),
+            ("RouteDocument", "non", document.close),
         ):
             with self.subTest(argument, value=value), self.assertRefused("not-compared", argument):
                 operation(**{argument: value})
@@ -1589,8 +1592,9 @@ class ApiTest(ServiceTest):
         self.assertEqual(texts(io.BytesIO(document.save(**SAVE_AS_DEFAULTS))), texts(io.BytesIO(TEMPLATE)))
         self.assertEqual(count_pages(document.save(FileFormat=17, **SAVE_AS_DEFAULTS)), 1)
         others = {name: not value if isinstance(value, bool) else 65535 for name, value in SAVE_AS_DEFAULTS.items()}
+        others["AddToRecentFiles"] = 2
         exports = {"OptimizeFor": 1, "Range": 3, "From": 2, "To": 2, "Item": 7, "CreateBookmarks": 1}
-        flags = {"OpenAfterExport": True, "IncludeDocProps": True, "KeepIRM": False, "DocStructureTags": False}
+        flags = {"OpenAfterExport": True, "IncludeDocProps": 2, "KeepIRM": False, "DocStructureTags": False}
         flags |= {"BitmapMissingFonts": False, "UseISO19005_1": True}
         for save, values in ((document.save, others), (document.export, exports | flags)):
             for argument, value in values.items():
@@ -1601,6 +1605,56 @@ class ApiTest(ServiceTest):
                 with self.subTest(argument, omitted=omitted):
                     self.assertEqual(count_pages(document.export(**{argument: omitted})), 1)
             self.assertEqual(count_pages(document.export(**dict.fromkeys(exports | flags, omitted))), 1)
+
+    def test_accepts_the_arguments_that_change_nothing_when_a_document_is_saved_or_closed(self):
+        """Pour Word non plus, comme le montre tests/application_answers.py."""
+        document = self.session().open()
+        for value in (True, False, -1, 0, 1):
+            with self.subTest("AddToRecentFiles", value=value):
+                self.assertEqual(texts(io.BytesIO(document.save(AddToRecentFiles=value))), texts(io.BytesIO(TEMPLATE)))
+                self.assertEqual(count_pages(document.save(FileFormat=17, AddToRecentFiles=value)), 1)
+        for original_format, route_document in ((0, None), (1, False), (2, True), (None, False), (None, None)):
+            arguments = {"OriginalFormat": original_format, "RouteDocument": route_document}
+            with self.subTest(**arguments):
+                session = Session()
+                self.assertEqual(session.open().close(**arguments), {})
+                self.assertEqual(session.quit(**arguments), {})
+
+    def test_accepts_the_compatibility_mode_that_the_template_already_has(self):
+        """Tout autre mode donne un autre document dans Word."""
+        answers = map(json.loads, APPLICATION_ANSWERS.read_text(encoding="utf-8").splitlines())
+        same_document = {answer["case"]: answer.get("result") for answer in answers}
+        demands = [(file_format, asked) for file_format in (12, 16) for asked in (0, 11, 12, 14, 15, 65535)]
+        for mode in (None, 11, 12, 14, 15):
+            document = self.session().open(with_compatibility_mode(TEMPLATE, mode) if mode else TEMPLATE)
+            for file_format, asked in demands:
+                arguments = {"FileFormat": file_format, "CompatibilityMode": asked}
+                case = f"modèle de mode {mode or 'aucun'}, format {file_format}, CompatibilityMode : {asked}"
+                with self.subTest(case):
+                    if same_document[case]:
+                        with zipfile.ZipFile(io.BytesIO(document.save(**arguments))) as docx:
+                            kept = re.findall(rb'"compatibilityMode".*?w:val="(\d+)"', docx.read("word/settings.xml"))
+                        self.assertEqual(kept, [b"%d" % (mode or 12)])
+                    else:
+                        with self.assertRefused("not-compared", "CompatibilityMode"):
+                            document.save(**arguments)
+            with self.subTest("pdf", mode=mode), self.assertRefused("not-compared", "CompatibilityMode"):
+                document.save(FileFormat=17, CompatibilityMode=mode or 12)
+
+    def test_refuses_a_compatibility_mode_when_that_of_the_template_is_unclear(self):
+        setting = '<w:compatSetting w:name="compatibilityMode" w:val="%d"/>'
+        for case, template in {
+            "deux modes": with_settings(TEMPLATE, f"<w:compat>{setting % 12}{setting % 15}</w:compat>"),
+            "réglages dont le nom n'a pas les majuscules du lien": damaged(
+                with_compatibility_mode(TEMPLATE, 15),
+                "word/_rels/document.xml.rels",
+                lambda part: part.replace(b"settings.xml", b"Settings.xml"),
+            ),
+        }.items():
+            document = self.session().open(template)
+            for asked in (12, 15):
+                with self.subTest(case, asked=asked), self.assertRefused("not-compared", "CompatibilityMode"):
+                    document.save(CompatibilityMode=asked)
 
     def test_refuses_a_malformed_request(self):
         session = self.session()

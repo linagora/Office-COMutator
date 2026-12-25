@@ -75,10 +75,10 @@ DOCX_FORMATS = [12, 16]
 SAVE_AS = {
     "method": ["SaveAs2"],
     "FileFormat": [*DOCX_FORMATS, 17],
-    # Omis (None) ou donnés à leur valeur par défaut, ces arguments ne changent pas le document de Word.
+    # Omis (None) ou donnés ainsi, ces arguments ne changent pas le document de Word.
     "LockComments": [None, False],
     "Password": [None, ""],
-    "AddToRecentFiles": [None, True],
+    "AddToRecentFiles": [None, True, False, -1],
     "WritePassword": [None, ""],
     "ReadOnlyRecommended": [None, False],
     "EmbedTrueTypeFonts": [None, False],
@@ -90,7 +90,8 @@ SAVE_AS = {
     "AllowSubstitutions": [None, False],
     "LineEnding": [None, 0],
     "AddBiDiMarks": [None, False],
-    "CompatibilityMode": [None, 0],
+    # 0 garde le mode du modèle. Les autres ne changent rien si c'est déjà le sien : voir `check_compatibility_mode`.
+    "CompatibilityMode": [None, 0, 11, 12, 14, 15, 65535],
 }
 EXPORT = {
     "method": ["ExportAsFixedFormat"],
@@ -102,14 +103,16 @@ EXPORT = {
     "From": [None, 1],
     "To": [None, 1],
     "Item": [None, 0],
-    "IncludeDocProps": [None, False],
+    # Avec True, le PDF a les propriétés du document, comme avec SaveAs2.
+    "IncludeDocProps": [None, False, True],
     "KeepIRM": [None, True],
     "CreateBookmarks": [None, 0],
     "DocStructureTags": [None, True],
     "BitmapMissingFonts": [None, True],
     "UseISO19005_1": [None, False],
 }
-CLOSE = {"SaveChanges": [0]}
+# Rien n'est enregistré : les deux derniers arguments sont sans effet.
+CLOSE = {"SaveChanges": [0], "OriginalFormat": [None, 0, 1, 2], "RouteDocument": [None, False, True]}
 
 # Code « ^ » d'une valeur, avec le caractère qui le précise. Seul en fin de valeur, il n'en a pas.
 CODE = re.compile(r"\^.?")
@@ -279,7 +282,12 @@ def read_format(arguments):
         case {"method": "ExportAsFixedFormat", "ExportFormat": int(number)} if number not in (17, 18):
             raise Refusal("unknown-export-format")
     check(arguments, EXPORT if arguments.get("method") == "ExportAsFixedFormat" else SAVE_AS)
-    return "docx" if arguments.get("FileFormat") in DOCX_FORMATS else "pdf"
+    if arguments.get("FileFormat") in DOCX_FORMATS:
+        return "docx"
+    if arguments.get("CompatibilityMode"):
+        # Comparé à Word pour un DOCX seulement.
+        raise Refusal("not-compared", "CompatibilityMode")
+    return "pdf"
 
 
 class SavedFile(typing.NamedTuple):
@@ -366,6 +374,12 @@ class Session:
         Renvoie le nombre d'occurrences.
         """
         return json.loads(self.order(document, "replace", json.dumps(translate(arguments))))
+
+    def check_compatibility_mode(self, document, mode):
+        """Refuse un mode de compatibilité autre que celui du modèle : Word y ferait passer le document."""
+        # 65535 demande le mode de Word 2013 et des suivants.
+        if json.loads(self.order(document, "compatibility-mode")) != str(15 if mode == 65535 else mode):
+            raise Refusal("not-compared", "CompatibilityMode")
 
     def save(self, document, extension, with_properties):
         """Enregistre le document, qui reste ouvert et modifiable."""
@@ -579,8 +593,11 @@ class Handler(BaseHTTPRequestHandler):
             case "save":
                 arguments = read_arguments(content)
                 extension = read_format(arguments)
+                if mode := arguments.get("CompatibilityMode"):
+                    session.check_compatibility_mode(document, mode)
                 # SaveAs2 copie dans un PDF les propriétés du document. ExportAsFixedFormat ne le fait que sur demande.
-                file = session.save(document, extension, with_properties=arguments["method"] == "SaveAs2")
+                with_properties = arguments["method"] == "SaveAs2" or bool(arguments.get("IncludeDocProps"))
+                file = session.save(document, extension, with_properties)
                 self.entry.update(bytes=len(file.content), missing_fonts=file.missing_fonts)
                 return file
             case "close":

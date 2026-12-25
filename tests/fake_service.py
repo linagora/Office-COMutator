@@ -5,10 +5,13 @@ les suivantes sont le journal du proxy. Un document rendu contient, en JSON, les
 """
 
 import hashlib
+import io
 import json
 import logging
+import re
 import sys
 import threading
+import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "proxy"))
@@ -16,7 +19,7 @@ import proxy  # noqa: E402
 
 # Termine chaque document rendu : tous les octets possibles doivent arriver tels quels dans le fichier.
 EVERY_BYTE = bytes(range(256))
-documents = {}
+documents, templates = {}, {}
 
 
 def call_engine(method, path, deadline, content=b""):
@@ -32,13 +35,18 @@ def call_engine(method, path, deadline, content=b""):
         case "open":
             if not content.startswith(b"PK"):
                 raise proxy.Refusal("corrupted-template")
-            documents[document] = [["open", hashlib.sha256(content).hexdigest()]]
+            documents[document], templates[document] = [["open", hashlib.sha256(content).hexdigest()]], content
             return b""
         case "close":
-            del documents[document]
+            del documents[document], templates[document]
             return b""
         case "check-printing":
             return b"[]"
+        case "compatibility-mode":
+            with zipfile.ZipFile(io.BytesIO(templates[document])) as template:
+                parts = b"".join(map(template.read, template.namelist()))
+            mode = re.search(rb'"compatibilityMode".*?w:val="(\d+)"', parts)
+            return json.dumps(mode[1].decode() if mode else "12").encode()
     order = json.loads(content)
     if action == "save":
         # Enregistrer deux fois donne deux fois le même document, comme avec un vrai moteur.

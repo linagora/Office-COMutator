@@ -81,6 +81,9 @@ public interface _Document
     [DispId(2000)]
     Range Range([In, Optional] ref object Start, [In, Optional] ref object End);
 
+    [DispId(108)]
+    void Save();
+
     [DispId(376)]
     void SaveAs([In, Optional] ref object FileName, [In, Optional] ref object FileFormat,
         [In, Optional] ref object LockComments, [In, Optional] ref object Password,

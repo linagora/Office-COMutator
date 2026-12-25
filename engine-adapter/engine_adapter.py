@@ -1,8 +1,9 @@
 """Adaptateur moteur : garde un docbuilder allumé pour chaque document ouvert.
 
-Il reçoit du proxy des ordres littéraux : ouvrir, remplacer dans le corps, contrôler avant d'imprimer, enregistrer,
-fermer. Les règles de Word restent dans le proxy. Seul à lire les documents, l'adaptateur moteur refuse ceux que le
-moteur ne rendrait pas comme Word. Son conteneur n'a pas de réseau : il écoute en HTTP sur un socket Unix.
+Il reçoit du proxy des ordres littéraux : ouvrir, remplacer dans le corps, dire le mode de compatibilité, contrôler
+avant d'imprimer, enregistrer, fermer. Les règles de Word restent dans le proxy. Seul à lire les documents,
+l'adaptateur moteur refuse ceux que le moteur ne rendrait pas comme Word. Son conteneur n'a pas de réseau : il écoute en
+HTTP sur un socket Unix.
 """
 
 import contextlib
@@ -29,6 +30,7 @@ from fonts import SYMBOL_FONTS, check_characters, read_index
 from groups import grouped_text
 from parts import with_parts
 from printing import check_template
+from settings import read_compatibility_mode
 from xml_data import put_back, set_aside
 
 
@@ -299,6 +301,9 @@ class Handler(BaseHTTPRequestHandler):
                 open_document(name, content)
             case "replace":
                 return json.dumps(document.replace(**json.loads(content))).encode()
+            case "compatibility-mode":
+                # Aucun remplacement ne le change.
+                return json.dumps(read_compatibility_mode(document.template)).encode()
             case "check-printing":
                 return json.dumps(document.check_printing()).encode()
             case "save":
