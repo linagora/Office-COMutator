@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 
@@ -13,6 +14,9 @@ public sealed class WordDocuments : ComObject
     // Comme dans Word, le dernier ouvert vient en premier. De même pour le dernier activé. Un document fermé y reste
     // jusqu'à l'ajout suivant.
     readonly List<WordDocument> byOpening = new List<WordDocument>(), byActivation = new List<WordDocument>();
+
+    // Le numéro du dernier nouveau document : « Document2 » est le deuxième.
+    int lastNumber;
 
     internal WordDocuments(Session session) : base(typeof(Documents))
     {
@@ -39,8 +43,10 @@ public sealed class WordDocuments : ComObject
         if (index is string or long and > int.MaxValue)
         {
             string name = index.ToString();
-            return Opened.FirstOrDefault(one => SameName(one.Name, name) || SameName(one.FullName, name))
-                ?? throw new WordError(0x800A1040, "Aucun document ouvert ne porte ce nom.");
+            // Word ne trouve pas un document qui a perdu son nom : voir WordDocument.WritePdf.
+            WordDocument named = name == "" ? null
+                : Opened.FirstOrDefault(one => SameName(one.Name, name) || SameName(one.FullName, name));
+            return named ?? throw new WordError(0x800A1040, "Aucun document ouvert ne porte ce nom.");
         }
         var place = (int)ConvertLikeWord(index, typeof(int), isTyped: false);
         return Opened.ElementAtOrDefault(place - 1)
@@ -51,24 +57,73 @@ public sealed class WordDocuments : ComObject
     public WordDocument Open(Dictionary<string, object> arguments)
     {
         string name = Files.TakeName(arguments, "FileName");
-        string unknown = arguments.Keys.FirstOrDefault(argument => !WasCompared(argument, arguments[argument]));
-        if (unknown != null)
-        {
-            throw new WordError(WordError.Refused, unknown + " a une valeur jamais comparée à Word.");
-        }
+        CheckCompared(arguments);
         if (name == "")
         {
             // Word non plus n'ouvre rien et ne rend pas d'erreur.
             return null;
         }
         string path = Files.Resolve(name, WordError.Refused);
+        if (IsTemplate(path))
+        {
+            throw new WordError(WordError.Refused, "Un document ouvert a ce fichier pour modèle : le fermer d'abord.");
+        }
         WordDocument document = Find(path);
         if (document == null || IsTrue(arguments, "Revert"))
         {
             byte[] template = Files.Read(path);
             document?.CloseWithoutSaving();
             bool isReadOnly = IsTrue(arguments, "ReadOnly") || !Files.CanWrite(path);
-            document = new WordDocument(this, session, path, isReadOnly, template);
+            string identifier = session.Open("Open", path, template);
+            document = new WordDocument(this, session, identifier, path) { ReadOnly = isReadOnly };
+        }
+        return Show(document, arguments);
+    }
+
+    /// <summary>Crée un document d'après un modèle. Il n'a pas de fichier tant qu'il n'est pas enregistré.</summary>
+    public WordDocument Add(Dictionary<string, object> arguments)
+    {
+        string name = Files.TakeName(arguments, "Template");
+        CheckCompared(arguments);
+        if (string.IsNullOrEmpty(name))
+        {
+            throw new WordError(WordError.Refused, "Documents.Add n'est accepté qu'avec un modèle.");
+        }
+        string path = Files.Resolve(name, WordError.Refused);
+        if (!Path.IsPathRooted(name) || !Path.HasExtension(path))
+        {
+            // Word cherche ailleurs un nom sans dossier, et cherche un DOTX si le nom n'a pas d'extension.
+            throw new WordError(WordError.Refused, "Donner le chemin complet du modèle, avec son extension.");
+        }
+        if (Hold(path))
+        {
+            // Word en copierait aussi les changements qui ne sont pas enregistrés.
+            throw new WordError(WordError.Refused, "Ce modèle est ouvert comme document : le fermer d'abord.");
+        }
+        string identifier = session.Open("Add", path, ReadTemplate(path));
+        lastNumber++;
+        var document = new WordDocument(this, session, identifier, "Document" + lastNumber) { Template = path };
+        return Show(document, arguments);
+    }
+
+    /// <summary>Lit le modèle d'un nouveau document. Presque toute erreur devient alors « fichier absent ».</summary>
+    static byte[] ReadTemplate(string path)
+    {
+        try
+        {
+            return Files.Read(path);
+        }
+        catch (WordError failure) when (failure.Code is not (0x800A17AA or 0x800A1551))
+        {
+            throw new WordError(0x800A1436, failure.Message);
+        }
+    }
+
+    /// <summary>Garde un document parmi ceux qui sont ouverts, et le rend actif sauf si Visible est faux.</summary>
+    WordDocument Show(WordDocument document, Dictionary<string, object> arguments)
+    {
+        if (!byOpening.Contains(document))
+        {
             byOpening.RemoveAll(one => one.IsClosed);
             byOpening.Insert(0, document);
         }
@@ -94,7 +149,13 @@ public sealed class WordDocuments : ComObject
     /// <summary>Dit si un document ouvert vient de ce fichier, même sous un autre nom.</summary>
     internal bool Hold(string path)
     {
-        return Find(path) != null || Opened.Any(document => Files.AreSame(document.FullName, path));
+        return Opened.Any(document => document.HasFile && Files.AreSame(document.FullName, path));
+    }
+
+    /// <summary>Dit si un document ouvert a été créé d'après ce fichier. Word protège alors un DOTX.</summary>
+    internal bool IsTemplate(string path)
+    {
+        return Opened.Any(document => document.Template != null && Files.AreSame(document.Template, path));
     }
 
     static bool IsTrue(Dictionary<string, object> arguments, string name, bool otherwise = false)
@@ -102,7 +163,16 @@ public sealed class WordDocuments : ComObject
         return arguments.TryGetValue(name, out object value) ? Convert.ToBoolean(value) : otherwise;
     }
 
-    /// <summary>Dit si probe_objects.py a relevé dans Word l'effet de cette valeur sur le document.</summary>
+    /// <summary>Refuse une valeur dont l'effet sur le document n'a pas été relevé dans Word.</summary>
+    static void CheckCompared(Dictionary<string, object> arguments)
+    {
+        string unknown = arguments.Keys.FirstOrDefault(argument => !WasCompared(argument, arguments[argument]));
+        if (unknown != null)
+        {
+            throw new WordError(WordError.Refused, unknown + " a une valeur jamais comparée à Word.");
+        }
+    }
+
     static bool WasCompared(string argument, object value)
     {
         object[] compared = argument switch
@@ -110,8 +180,8 @@ public sealed class WordDocuments : ComObject
             "ReadOnly" or "AddToRecentFiles" or "Visible" or "NoEncodingDialog" =>
                 new object[] { true, false, -1, 0, 1 },
             "Revert" => new object[] { true, false, 0, 1 },
-            "ConfirmConversions" or "OpenAndRepair" => new object[] { false, 0 },
-            "Format" or "Encoding" or "DocumentDirection" => new object[] { 0 },
+            "ConfirmConversions" or "OpenAndRepair" or "NewTemplate" => new object[] { false, 0 },
+            "Format" or "Encoding" or "DocumentDirection" or "DocumentType" => new object[] { 0 },
             _ => new object[] { "" },
         };
         // VBScript donne ses nombres sur seize bits.

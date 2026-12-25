@@ -54,7 +54,7 @@ Le script en tire cinq fichiers suivis par Git. Les tests comparent le service a
 - `tests/word_lookalikes.json` ;
 - `tests/word_calls.jsonl`, les appels de l'application cliente ;
 - `tests/word_answers.jsonl`, les réponses de Word aux questions de `tests/word_answers.py` ;
-- `tests/application_answers.jsonl`, celles aux questions de `tests/application_answers.py`, dont l'adaptateur COM n'a pas encore tous les membres.
+- `tests/application_answers.jsonl`, celles aux questions de `tests/application_answers.py`, sur ce qu'appellent d'autres applications.
 
 S'ils changent, la réponse de Word a changé : relire la différence avant de la verser. Le compte Windows doit être en français, avec ses formats d'origine (`Set-Culture fr-FR`) : Word en tire le texte des dates et des nombres. `tests/word_answers.jsonl` commence par ces réglages.
 

@@ -43,6 +43,10 @@ public interface Documents
     [DispId(0)]
     _Document Item([In] ref object Index);
 
+    [DispId(14)]
+    _Document Add([In, Optional] ref object Template, [In, Optional] ref object NewTemplate,
+        [In, Optional] ref object DocumentType, [In, Optional] ref object Visible);
+
     [DispId(19)]
     _Document Open([In] ref object FileName, [In, Optional] ref object ConfirmConversions,
         [In, Optional] ref object ReadOnly, [In, Optional] ref object AddToRecentFiles,

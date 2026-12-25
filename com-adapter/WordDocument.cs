@@ -18,23 +18,33 @@ public sealed class WordDocument : ComObject
     readonly Session session;
     readonly string identifier;
 
-    internal WordDocument(WordDocuments documents, Session session, string path, bool isReadOnly, byte[] template)
+    // Un DOTX ouvert, et pas encore enregistré en DOCX. Word l'enregistre en DOTX si aucun format n'est demandé.
+    bool isDotx;
+
+    /// <summary>`name` est le chemin de son fichier, ou le nom que Word donne à un nouveau document.</summary>
+    internal WordDocument(WordDocuments documents, Session session, string identifier, string name)
         : base(typeof(_Document))
     {
         this.documents = documents;
         this.session = session;
-        FullName = path;
-        ReadOnly = isReadOnly;
-        identifier = session.Open(template);
+        this.identifier = identifier;
+        FullName = name;
+        isDotx = SameName(System.IO.Path.GetExtension(name), ".dotx");
     }
 
     public string Name => System.IO.Path.GetFileName(FullName);
 
-    public string Path => System.IO.Path.GetDirectoryName(FullName);
+    public string Path => FullName == "" ? "" : System.IO.Path.GetDirectoryName(FullName);
 
     public string FullName { get; private set; }
 
-    public bool ReadOnly { get; private set; }
+    public bool ReadOnly { get; internal set; }
+
+    /// <summary>Un nouveau document n'en a pas avant d'être enregistré.</summary>
+    internal bool HasFile => Path != "";
+
+    /// <summary>Le fichier d'après lequel ce document a été créé, ou null.</summary>
+    internal string Template { get; set; }
 
     /// <summary>Le fermer ne perdrait aucun changement. L'application cliente peut aussi le décider.</summary>
     public bool Saved { get; set; } = true;
@@ -63,7 +73,7 @@ public sealed class WordDocument : ComObject
         {
             throw NeedsAnotherName();
         }
-        if (!Saved)
+        if (!Saved || !HasFile)
         {
             SaveAs2(arguments);
         }
@@ -78,9 +88,14 @@ public sealed class WordDocument : ComObject
     public void SaveAs2(Dictionary<string, object> arguments)
     {
         string name = Files.TakeName(arguments, "FileName");
+        if (name == null && !HasFile)
+        {
+            throw new WordError(WordError.Refused, "Ce nouveau document n'a pas de fichier : donner un nom à SaveAs2.");
+        }
         if (!arguments.ContainsKey("FileFormat"))
         {
-            arguments["FileFormat"] = DocxFormat;
+            arguments["FileFormat"] = !isDotx ? DocxFormat
+                : throw new WordError(WordError.Refused, "Word en ferait un DOTX : donner FileFormat=12.");
         }
         byte[] content = Ask(() => session.Save(identifier, "SaveAs2", arguments));
         if (Convert.ToInt32(arguments["FileFormat"]) == PdfFormat)
@@ -152,9 +167,9 @@ public sealed class WordDocument : ComObject
     void WriteDocx(string path, byte[] content)
     {
         WordDocument owner = documents.Find(path);
-        if (owner != null && owner != this)
+        if ((owner != null && owner != this) || documents.IsTemplate(path))
         {
-            throw new WordError(0x800A1421, "Ce fichier est celui d'un autre document ouvert.");
+            throw new WordError(0x800A1421, "Ce fichier est celui d'un autre document ouvert, ou son modèle.");
         }
         if (owner == this && ReadOnly)
         {
@@ -168,6 +183,7 @@ public sealed class WordDocument : ComObject
         FullName = path;
         ReadOnly = false;
         Saved = true;
+        isDotx = false;
     }
 
     static WordError NeedsAnotherName()
@@ -178,9 +194,9 @@ public sealed class WordDocument : ComObject
     void WritePdf(string name, byte[] content, uint error)
     {
         string path = Files.Resolve(name, error, ".pdf");
-        if (documents.Hold(path))
+        if (documents.Hold(path) || documents.IsTemplate(path))
         {
-            throw new WordError(error, "Ce fichier est celui d'un document ouvert.");
+            throw new WordError(error, "Ce fichier est celui d'un document ouvert, ou son modèle.");
         }
         try
         {
@@ -189,6 +205,11 @@ public sealed class WordDocument : ComObject
         catch (WordError failure)
         {
             throw new WordError(error, failure.Message);
+        }
+        if (!HasFile)
+        {
+            // Dans Word, un document sans fichier perd alors son nom.
+            FullName = "";
         }
     }
 

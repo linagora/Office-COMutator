@@ -22,7 +22,7 @@ flowchart LR
 
 ## Rôles
 
-- **Adaptateur COM** : répond à l'application cliente comme Word, traduit les appels COM en demandes, lit et écrit les fichiers du poste. Les noms de fichiers ne quittent pas le poste.
+- **Adaptateur COM** : répond à l'application cliente comme Word, traduit les appels COM en demandes, lit et écrit les fichiers du poste. Les noms de fichiers ne quittent pas le poste, sauf l'extension du modèle.
 - **Proxy** : vérifie le jeton, tient les sessions, applique les règles de Word aux arguments, limite la durée des opérations et écrit le journal. Il ne lit jamais un document.
 - **Adaptateur moteur** : lance un moteur par document et lui donne des ordres littéraux. Seul du service à lire les documents, il refuse ceux que le moteur ne rendrait pas comme Word. Il ne connaît ni session, ni jeton.
 - **Moteur** : `docbuilder`, tel que le livrent ONLYOFFICE et Euro-Office. Il lance `x2t` pour ouvrir et enregistrer.
@@ -31,7 +31,7 @@ flowchart LR
 |---|---|
 | `com-adapter/Interfaces.cs` | Objets de Word tels que l'application cliente les voit : noms, numéros, arguments |
 | `com-adapter/ComObject.cs`, `ComDate.cs`, `WordError.cs` | Réception des appels COM, conversion des arguments, erreurs rendues comme Word |
-| `com-adapter/WordApplication.cs`, `WordDocuments.cs`, `DocumentWalk.cs` | Objets `Application` et `Documents` ; arguments de l'ouverture ; parcours des documents ouverts |
+| `com-adapter/WordApplication.cs`, `WordDocuments.cs`, `DocumentWalk.cs` | Objets `Application` et `Documents` ; ouverture et création des documents, et leurs arguments ; parcours des documents ouverts |
 | `com-adapter/WordDocument.cs`, `WordRange.cs` | Objets `Document`, `Range`, `Selection`, `Find` et `Replacement` |
 | `com-adapter/Files.cs` | Noms, lecture et écriture des fichiers |
 | `com-adapter/Session.cs` | Opérations demandées au proxy, signe de vie |

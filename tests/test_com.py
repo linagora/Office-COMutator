@@ -34,7 +34,7 @@ import win32con
 import win32file
 import win32gui
 import win32process
-from damaged_docx import with_zeros
+from damaged_docx import as_kind, with_zeros
 from installed_adapter import (
     COMPILED_ADAPTER,
     FOLDER,
@@ -106,6 +106,7 @@ Set word = CreateObject("PocWord.Application")
 Set documents = word.Documents
 documents.Open WScript.Arguments(0), False, True
 documents.Open WScript.Arguments(1), False, True
+documents.Add WScript.Arguments(2)
 found = word.ActiveDocument.Name & " " & word.Documents(1).Name & " " & word.Documents("A.docx").Name
 WScript.Echo word.Version, documents.Count, found
 For Each document In documents
@@ -116,11 +117,12 @@ WScript.Echo documents.Count
 word.Quit 0
 """,
     "ps1": """
-param($first, $second)
+param($first, $second, $template)
 $word = New-Object -ComObject PocWord.Application
 $documents = $word.Documents
 [void]$documents.Open($first, $false, $true)
 [void]$documents.Open($second, $false, $true)
+[void]$documents.Add($template)
 $found = $word.ActiveDocument.Name, $documents.Item(1).Name, $documents.Item("A.docx").Name
 "$($word.Version) $($documents.Count) $found"
 foreach ($document in $documents) {
@@ -584,11 +586,12 @@ class ClientProgramTest(ComTest):
         with tempfile.TemporaryDirectory() as folder:
             templates = [shutil.copy(TEMPLATE, Path(folder, name)) for name in ("a.docx", "b.docx")]
             answers = in_each_program(
-                lambda system, extension: run_script(system, extension, FIND_DOCUMENTS[extension], *templates)
+                lambda system, extension: run_script(system, extension, FIND_DOCUMENTS[extension], *templates, TEMPLATE)
             )
+        found = "16.0 3 Document1 Document1 a.docx"
         for (system, extension), answer in answers.items():
             with self.subTest(system=system, extension=extension):
-                self.assertEqual(answer, ["16.0 2 b.docx b.docx a.docx", "b.docx", "a.docx", "0"])
+                self.assertEqual(answer, [found, "Document1", "b.docx", "a.docx", "0"])
 
     def test_vbscript_replaces_in_the_selection(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -1044,6 +1047,51 @@ class OpenTest(FolderTest):
         for arguments, code in (((), 0x8002000F), ((12,), 0x80020005), ((None,), 0x80020005)):
             with self.subTest(arguments), self.assertFails(code):
                 documents.Open(*arguments)
+
+
+class AddTest(FolderTest):
+    """Des documents créés par Documents.Add, au-delà des questions d'AnswersTest."""
+
+    def setUp(self):
+        super().setUp()
+        self.template = self.folder / "modèle.dotx"
+        self.template.write_bytes(as_kind(TEMPLATE.read_bytes(), "dotx"))
+        self.word = self.start()
+        self.documents = self.word.Documents
+
+    def test_two_documents_of_a_template_do_not_mix(self):
+        first, second = self.documents.Add(str(self.template)), self.documents.Add(str(self.template))
+        self.assertEqual([first.Name, second.Name], ["Document1", "Document2"])
+        documents = {"Dupont": first, "Martin": second}
+        for value, document in documents.items():
+            replace(document, "{{nom}}", value)
+        for value, document in documents.items():
+            output = self.folder / f"{value}.docx"
+            document.SaveAs2(str(output), WD_FORMAT_XML_DOCUMENT)
+            self.assertEqual(read_replacements(output), [(list("{{nom}}"), value)])
+
+    def test_never_chooses_where_to_save(self):
+        """Word n'a pas été interrogé : il pourrait écrire dans le dossier de son utilisateur."""
+        document = self.documents.Add(str(self.template))
+        with SERVICE.operations() as operations:
+            for save in (
+                document.Save,
+                document.SaveAs2,
+                lambda: document.SaveAs2(OMITTED, WD_FORMAT_XML_DOCUMENT),
+                lambda: document.SaveAs2(OMITTED, WD_FORMAT_PDF),
+            ):
+                with self.subTest(save), self.assertFails(0x80020009, 0x80004001):
+                    save()
+            self.word.Quit(0)
+        self.assertEqual([one["operation"] for one in operations], ["quit"])
+        self.assertEqual(list(self.folder.iterdir()), [self.template])
+
+    def test_opens_a_template_once_its_documents_are_closed(self):
+        document = self.documents.Add(str(self.template))
+        with self.assertFails(0x80020009, 0x80004001):
+            self.documents.Open(str(self.template), False, True)
+        document.Close(0)
+        self.assertEqual(self.documents.Open(str(self.template), False, True).Name, self.template.name)
 
 
 class SaveTest(FolderTest):
@@ -1567,13 +1615,18 @@ class AnswersTest(FolderTest):
     REFUSED = {"hresult": "0x80020009", "scode": "0x80004001"}
     # Les sujets d'application_answers.py dont l'adaptateur COM connaît tous les membres.
     SUBJECTS = (
-        *("sans-document", "actif", "documents", "proprietes", "range", "selection"),
+        *("sans-document", "actif", "documents", "proprietes", "range", "selection", "add", "nouveau", "sortes"),
         *("save", "fermer", "arguments", "compatibilite", "apres-close", "apres-quit"),
     )
     # Outre ses refus, les réponses de l'adaptateur COM qui ne sont pas celles de Word, pour application_answers.py puis
     # pour word_answers.py. docs/compatibility-matrix.md dit chacune.
     DIFFERENT_FOR_APPLICATIONS = {
         "Documents(omis)": {"hresult": "0x8002000F", "scode": None},
+        "Documents.Add, nouveau document dans le DOCX donné comme modèle": {
+            "hresult": "0x80020009",
+            "scode": "0x800A1421",
+        },
+        "Documents.Add, DOTX abîmé": {"hresult": "0x80020009", "scode": "0x800A1401"},
         "numéros de Documents._NewEnum": {"hresult": "0x8002802B", "scode": None},
         "propriétés, nom court": {
             "result": {"Name": "suivi.docx", "FullName": "…\\suivi.docx", "Path": "…", "ReadOnly": True, "Saved": True}
@@ -1636,8 +1689,9 @@ class AnswersTest(FolderTest):
         ours, word = self.ask("application_answers.py", *self.SUBJECTS)
         # Refusés : un autre mode de compatibilité que celui du modèle (38), `Close` avec d'autres valeurs (11), un
         # départ qui perdrait un changement (6), `Range` avec un argument (4), `Wrap=2` (2), `Saved` avec une date ou
-        # une liste (2), et des réglages que le service refuse (1).
-        self.assertUnlike(ours, word, self.DIFFERENT_FOR_APPLICATIONS, 64)
+        # une liste (2), et des réglages que le service refuse (1). `Documents.Add` sans chemin complet ou avec d'autres
+        # valeurs (28), un DOCM ou un DOTM (8), un DOTX ouvert sans son extension ou enregistré sans format (3).
+        self.assertUnlike(ours, word, self.DIFFERENT_FOR_APPLICATIONS, 103)
 
 
 class JournalTest(ComTest):

@@ -120,6 +120,10 @@ static class Files
     /// <summary>Dit si deux noms mènent au même fichier, comme un nom sur le disque et un nom sur un partage.</summary>
     public static bool AreSame(string first, string second)
     {
+        if (first.Equals(second, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
         var identity = Identify(first);
         return identity != null && identity == Identify(second);
     }

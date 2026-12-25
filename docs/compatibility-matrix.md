@@ -2,7 +2,14 @@
 
 Ce que l'application cliente demande à Word, ce que Word répond, et ce que font à sa place l'adaptateur COM et le proxy. Relevé du 22 au 25 décembre 2026 avec Word 16.0.20625 et pywin32 312.
 
-« Comme Word » veut dire que l'application cliente reçoit la même réponse, ou la même erreur. « Refusé » veut dire qu'elle reçoit l'erreur `0x80004001`, sans effet sur le document. C'est le sort de toute demande dont le résultat n'est pas garanti identique à celui de Word, à cinq exceptions près : les apostrophes et guillemets droits d'une valeur [restent droits](#selon-la-valeur), [une partie de la mise en forme](#mise-en-forme-perdue-par-les-moteurs) se perd, [deux réglages du fichier](#ouverture) peuvent différer, le texte d'une [date](#dates) n'a été comparé qu'avec un Windows en français, et le [PDF](#pdf) est jugé sur son texte, pas sur sa mise en page.
+« Comme Word » veut dire que l'application cliente reçoit la même réponse, ou la même erreur. « Refusé » veut dire qu'elle reçoit l'erreur `0x80004001`, sans effet sur le document. C'est le sort de toute demande dont le résultat n'est pas garanti identique à celui de Word, à six exceptions près :
+
+- les apostrophes et guillemets droits d'une valeur [restent droits](#selon-la-valeur) ;
+- [une partie de la mise en forme](#mise-en-forme-perdue-par-les-moteurs) se perd ;
+- [deux réglages du fichier](#ouverture) peuvent différer ;
+- un [nouveau document](#nouveau-document) n'a ni l'auteur ni les traces de son modèle que Word y met ;
+- le texte d'une [date](#dates) n'a été comparé qu'avec un Windows en français ;
+- le [PDF](#pdf) est jugé sur son texte, pas sur sa mise en page.
 
 ## Appels de l'application cliente
 
@@ -53,6 +60,7 @@ Les interfaces de l'adaptateur COM ont d'[autres identifiants](adr/0004-nom-prop
 Dans l'ordre de Word, qui sert aux appels par position :
 
 - `Documents.Open` : `FileName`, `ConfirmConversions`, `ReadOnly`, `AddToRecentFiles`, `PasswordDocument`, `PasswordTemplate`, `Revert`, `WritePasswordDocument`, `WritePasswordTemplate`, `Format`, `Encoding`, `Visible`, `OpenAndRepair`, `DocumentDirection`, `NoEncodingDialog`, `XMLTransform`.
+- `Documents.Add` : `Template`, `NewTemplate`, `DocumentType`, `Visible`.
 - `Find.Execute` : `FindText`, `MatchCase`, `MatchWholeWord`, `MatchWildcards`, `MatchSoundsLike`, `MatchAllWordForms`, `Forward`, `Wrap`, `Format`, `ReplaceWith`, `Replace`, `MatchKashida`, `MatchDiacritics`, `MatchAlefHamza`, `MatchControl`.
 - `Document.SaveAs2` : `FileName`, `FileFormat`, `LockComments`, `Password`, `AddToRecentFiles`, `WritePassword`, `ReadOnlyRecommended`, `EmbedTrueTypeFonts`, `SaveNativePictureFormat`, `SaveFormsData`, `SaveAsAOCELetter`, `Encoding`, `InsertLineBreaks`, `AllowSubstitutions`, `LineEnding`, `AddBiDiMarks`, `CompatibilityMode`.
 - `Document.SaveAs` : les mêmes, sauf `CompatibilityMode`, qui n'existe pas.
@@ -141,7 +149,7 @@ Word se fie à [`Saved`](#documents-ouverts), que l'application cliente peut éc
 
 ## Appels d'autres applications
 
-Un script AutoIt et une macro enregistrée dans Word appellent d'autres membres que ceux du début de cette page, ou leur donnent d'autres arguments. Voici les réponses de Word à [ces questions](../tests/application_answers.py) ([relevé](../tests/application_answers.jsonl)). L'adaptateur COM a tous ces membres, sauf [`Documents.Add`](#nouveau-document) : il répond alors `0x80020006`, comme à tout nom inconnu.
+Un script AutoIt et une macro enregistrée dans Word appellent d'autres membres que ceux du début de cette page, ou leur donnent d'autres arguments. Voici les réponses de Word à [ces questions](../tests/application_answers.py) ([relevé](../tests/application_answers.jsonl)). L'adaptateur COM a tous ces membres.
 
 Sauf mention contraire, un code d'erreur est ici celui de Word (`scode`), dans une exception `0x80020009`.
 
@@ -159,13 +167,13 @@ Sauf mention contraire, un code d'erreur est ici celui de Word (`scode`), dans u
 | `Document.ReadOnly` | 44 | `True` pour un document ouvert en lecture seule, ou dont le fichier est protégé en écriture |
 | `Document.Saved` | 40 | `False` si un changement n'est pas enregistré |
 
-- **Ordre** : le dernier document ouvert vient en premier. Ni `Activate`, ni une réouverture, ni `SaveAs2` n'y changent rien. `Revert=True` remet le document en tête.
-- **Document actif** : le dernier ouvert, rouvert ou activé. S'il est fermé, c'est celui qui l'était avant lui. Un document ouvert avec `Visible=False` ne le devient pas. Quand il n'y en a aucun, l'erreur est `0x800A1098`.
+- **Ordre** : le dernier document ouvert, ou [créé](#nouveau-document), vient en premier. Ni `Activate`, ni une réouverture, ni `SaveAs2` n'y changent rien. `Revert=True` remet le document en tête.
+- **Document actif** : le dernier ouvert, créé, rouvert ou activé. S'il est fermé, c'est celui qui l'était avant lui. Un document ouvert ou créé avec `Visible=False` ne le devient pas. Quand il n'y en a aucun, l'erreur est `0x800A1098`.
 - **Par sa place** : de `1` à `Count`, sinon `0x800A1735`, ou `0x800A1040` avec `1099511627776`. `1.5` et `2.5` valent `2`. Un index nul ou omis donne l'erreur `0x80020005`.
 - **Par son nom** : le nom du fichier avec son extension, ou son chemin complet, sans `..` ni barre oblique ; sinon `0x800A1040`. La casse ne compte pas. Si deux documents ont le même nom, Word rend le dernier ouvert.
 - **Parcours** : la liste est fixée quand `For Each` commence. Un document ouvert ensuite n'y entre pas, et un document fermé entre-temps est sauté.
 - **Nom** : celui donné à l'ouverture, avec sa casse, même si c'est un nom court comme `SUIVI~1.DOC`. À la racine d'un lecteur, `Path` finit par une barre, comme `N:\`.
-- **Après `SaveAs2`** : avec un DOCX, `Name`, `Path` et `FullName` sont ceux du nouveau fichier, et `ReadOnly` vaut `False`. Un PDF n'y change rien. L'application cliente ne peut pas écrire ces quatre propriétés.
+- **Après `SaveAs2`** : avec un DOCX, `Name`, `Path` et `FullName` sont ceux du nouveau fichier, et `ReadOnly` vaut `False`. Un PDF n'y change rien, sauf pour un [nouveau document](#nouveau-document). L'application cliente ne peut pas écrire ces quatre propriétés.
 - **`Saved`** : un remplacement le met à `False`, un DOCX ou `Save` à `True`. Un repère absent ou un PDF n'y changent rien. L'application cliente peut l'écrire, et la [fermeture sans `SaveChanges`](#fermeture-sans-savechanges) en dépend. Word convertit en booléen un nombre, une date, `"True"` ou `"0"`. Avec `"vrai"`, un texte vide, une valeur nulle ou une liste, le HRESULT est `0x80020005`.
 
 L'adaptateur COM répond de même, à quatre détails près :
@@ -183,10 +191,10 @@ Pour connaître `ReadOnly` quand l'application cliente ne demande pas la lecture
 |---|---|---|
 | `Document.Range` | 2000 | sans argument, tout le corps, comme `Content` |
 | `Find.Found` | 12 | le résultat de la dernière recherche de ce `Find`, et `False` avant la première ; une erreur n'y change rien |
-| `Application.Selection` | 5 | la sélection du document actif, au début du corps après une ouverture ; `Nothing` sans document actif |
+| `Application.Selection` | 5 | la sélection du document actif, au début du corps d'un document ouvert ou nouveau ; `Nothing` sans document actif |
 | `Selection.Find` | 262 | une recherche à partir de la sélection |
 
-- **Même résultat** : avec `Replace=2`, `Range().Find` et `Selection.Find` trouvent les mêmes repères que `Content.Find`, et Word enregistre le même document. Essayé avec deux modèles et aux 48 emplacements d'un troisième, avec `Wrap=0` et `Wrap=1`. De même quand `Selection.Find` est réglé avant l'appel, comme dans une macro enregistrée. La sélection ne bouge pas.
+- **Même résultat** : avec `Replace=2`, `Range().Find` et `Selection.Find` trouvent les mêmes repères que `Content.Find`, et Word enregistre le même document. Essayé avec deux modèles et aux 48 emplacements d'un troisième, avec `Wrap=0` et `Wrap=1`, dans un document ouvert et dans un [nouveau](#nouveau-document). De même quand `Selection.Find` est réglé avant l'appel, comme dans une macro enregistrée. La sélection ne bouge pas.
 - **Arguments de `Range`** : Word accepte `0`, `0` puis `5`, ou une valeur vide. Une valeur nulle donne l'erreur `0x800A107A`. Lu comme une propriété, et non appelé comme une méthode, `Range` donne `0x800A16E6`.
 - **Réglages** : `Selection.Find` les garde d'un appel à l'autre, d'un document à l'autre, et même quand tout est fermé. `Content.Find` n'en tient pas compte. Après un `Execute` qui réussit, Word remet pourtant `Wrap` à `0`, et `MatchWholeWord` et `Format` à `False`.
 - **Objet gardé** : une `Selection` ou son `Find` agit sur le document où l'application cliente l'a lu, même si un autre est devenu actif. Une fois ce document fermé, l'erreur est `0x800A16C1`.
@@ -216,21 +224,39 @@ L'adaptateur COM répond de même, mais sans ouvrir de fenêtre : en lecture seu
 
 ### Nouveau document
 
-| Appel | Document obtenu |
-|---|---|
-| `Documents.Add` (14), sans modèle, ou d'après un DOTX ou un DOCX | « Document1 », puis « Document2 », etc. |
-| Le même, avec `NewTemplate=True` | « Template1 » |
-| `Documents.Open` d'un DOTX | le DOTX lui-même, sous son nom |
+`Documents.Add` (14) crée un document d'après un DOTX ou un DOCX. `Documents.Open` d'un DOTX, lui, ouvre le DOTX lui-même, sous son nom.
 
-Un nouveau document a un `Path` vide, `ReadOnly` à `False` et `Saved` à `True`. Il devient le document actif, sauf avec `Visible=False`. Un modèle absent donne l'erreur `0x800A1436`.
+- **Nom** : « Document1 », puis « Document2 », etc., dans `Name` comme dans `FullName`. Une erreur ne prend pas de numéro.
+- **Fichier** : aucun. `Path` est vide, `ReadOnly` vaut `False` et `Saved` vaut `True`.
+- **Après `SaveAs2` en DOCX** : c'est un document comme un autre, avec son fichier. Word en fait un document, et non un modèle, même sans `FileFormat`.
+- **Après un PDF** : un document encore sans fichier perd son nom. `Name` et `FullName` sont vides, et `Documents("")` donne l'erreur `0x800A1040`.
+- **Modèle protégé** : tant que le document est ouvert, même enregistré ailleurs, ni lui ni un autre ne peut écrire un DOCX ou un PDF dans son DOTX. L'erreur est celle du fichier d'un [autre document ouvert](#erreurs).
 
-Rempli puis enregistré en DOCX, un tel document n'est pas tout à fait celui que donne `Documents.Open` du même DOCX :
+L'adaptateur COM répond de même, sauf dans ces cas :
 
-- **DOTX ouvert** : le DOCX note le nom du DOTX, et un réglage de coupure des mots change ;
-- **DOCX donné à `Documents.Add`** : Word note son utilisateur comme auteur (les modèles essayés n'en ont pas), et les révisions repartent de 1. Il écrit aussi les zones de texte dans son ancien format, avec le même texte ;
-- **DOTX donné à `Documents.Add`** : tout cela, plus le chemin du DOTX. **Word met aussi à jour des champs** : un repère placé dans le résultat d'un champ `AUTHOR` devient le nom de l'utilisateur.
+| Appel | Word | Adaptateur COM |
+|---|---|---|
+| `Documents.Add` sans modèle, ou avec un nom vide (`""`) | crée un document vide | refusé |
+| Avec `NewTemplate=True` | crée un modèle, « Template1 » | refusé |
+| Avec `DocumentType=2` | rend un objet qui n'est pas un document | refusé |
+| Avec `DocumentType` à `1`, à `-1` ou nul | crée le document, comme avec `0` | refusé |
+| Avec un modèle nommé sans son dossier | erreur `0x800A1436` | refusé |
+| Avec un nom de modèle entre guillemets ou sans extension | crée le document | refusé |
+| D'après un modèle ouvert comme document | en copie aussi les changements qui ne sont pas enregistrés | refusé |
+| D'après un DOCM ou un DOTM | crée le document | [refusé](#modèles-refusés-à-louverture) |
+| D'après un DOTX qui contient un champ comme `AUTHOR` ou `REF` | met le champ à jour | [refusé](#modèles-refusés-à-louverture) |
+| `Save`, ou `SaveAs2` sans nom, sur un document sans fichier | non demandé : Word aurait pu écrire dans le dossier « Documents » | refusé |
+| `Close()` ou `Quit()`, avec un tel document modifié | de même | refusé |
+| Enregistrer dans le DOCX d'où vient le document | accepté | erreur `0x800A1421`, comme pour un DOTX |
+| `Documents.Open` de ce DOTX ou de ce DOCX, tant que le document est ouvert | non demandé | refusé |
+| Sur un DOTX ouvert, `SaveAs2` sans `FileFormat`, ou `Save` après un changement | enregistre un DOTX | refusé ; DOCX avec `FileFormat=12` ou `16`, comme Word, même dans ce DOTX |
 
-`Save`, `Close()` et `Quit()` n'ont pas été demandés sur un nouveau document modifié : Word aurait pu l'enregistrer dans le dossier « Documents ».
+Rempli puis enregistré en DOCX, un nouveau document a le même texte que son modèle rempli avec `Documents.Open`. Il en va de même pour un DOTX ouvert et le DOCX de même contenu. Seuls changent :
+
+- **Révision et date de création, avec `Documents.Add`** : la première révision, et le moment présent.
+- **Auteur, avec `Documents.Add`** : celui du modèle disparaît, du PDF aussi. Word met son utilisateur à la place, l'adaptateur moteur ne met rien. Titre, sujet et mots-clés restent.
+- **Traces du DOTX, dans Word seulement** : son nom, un réglage de coupure des mots et, avec `Documents.Add`, son chemin.
+- **Zones de texte, dans Word seulement** : avec `Documents.Add`, elles sont écrites dans l'ancien format, avec le même texte.
 
 ## Erreurs
 
@@ -240,9 +266,11 @@ Rempli puis enregistré en DOCX, un tel document n'est pas tout à fait celui qu
 | Modèle verrouillé par un autre programme | `0x80020009` | `0x800A1551` | comme Word |
 | Modèle que ce compte n'a pas le droit de lire | `0x80020009` | `0x800A17AA` | comme Word |
 | `Documents.Open` d'un dossier | `0x80020009` | `0x800A154F` | comme Word |
-| Modèle qui n'est pas un DOCX, ou dont le corps est tronqué ou contient une DTD | `0x80020009` | `0x800A1401` | comme Word |
+| `Documents.Add` d'un dossier | `0x80020009` | `0x800A1436` | refusé, comme tout modèle sans extension |
+| Modèle qui n'est ni un DOCX ni un DOTX, ou dont le corps est tronqué ou contient une DTD | `0x80020009` | `0x800A1401` | comme Word |
 | Classeur, archive tronquée, ou DOCX dont une partie est absente, illisible ou en double, ou dont les styles contiennent une DTD | `0x80020009` | `0x800A16A0` | `0x800A1401` |
-| Contenu d'un modèle DOTX ou d'un document DOCM dans un fichier `.docx` | `0x80020009` | `0x800A141F` | `0x800A1401` |
+| `Documents.Add` d'un modèle abîmé | `0x80020009` | `0x800A13E9` | `0x800A1401` |
+| Modèle dont l'extension annonce un autre contenu : `.docx`, `.dotx`, `.docm` ou `.dotm` | `0x80020009` | `0x800A141F` | comme Word |
 | Remplacement dans un document protégé contre les modifications | `0x80020009` | `0x800A11FD` | modèle refusé dès l'ouverture |
 | DOCX vers un dossier absent, ou sous un nom vide (`""`) ou avec `<`, `>`, `:`, `\|`, `?` ou `*` | `0x80020009` | `0x800A1420` | comme Word |
 | DOCX sous un nom réduit à une extension, comme `.docx`, ou avec un guillemet ou une tabulation | `0x80020009` | `0x800A1066` | `0x800A1420` |
@@ -250,7 +278,7 @@ Rempli puis enregistré en DOCX, un tel document n'est pas tout à fait celui qu
 | DOCX dans un dossier interdit en écriture | `0x80020009` | `0x800A1424` | comme Word |
 | DOCX vers un lecteur absent | `0x80020009` | `0x800A1424` | `0x800A1420` |
 | DOCX sur un fichier verrouillé | `0x80020009` | `0x800A14E9` | comme Word |
-| DOCX sur le fichier d'un autre document ouvert | `0x80020009` | `0x800A1421` | comme Word |
+| DOCX sur le fichier d'un autre document ouvert, ou sur le DOTX d'un [nouveau document](#nouveau-document) | `0x80020009` | `0x800A1421` | comme Word |
 | DOCX sur un fichier en lecture seule | `0x80020009` | `0x800A1423` | comme Word |
 | DOCX sans nom, ou sur le fichier ouvert, d'un document en lecture seule | `0x80020009` | `0x800A1423` | comme Word |
 | PDF, avec `SaveAs2` : toutes les erreurs de fichier ci-dessus, ou nom omis | `0x80020009` | `0x800A1066`, mais `0x800A2391` au-delà de 255 caractères | toujours `0x800A1066` |
@@ -302,6 +330,8 @@ Pour un fichier d'un partage réseau, nommé `\\serveur\partage\…` ou par la l
 | DOCX sur un fichier en lecture seule | `0x800A1423` | `0x800A1771` |
 | DOCX sur un fichier verrouillé | `0x800A14E9` | `0x800A1551` |
 
+`Documents.Add` y donne toujours `0x800A1436` pour un modèle qu'il ne peut pas lire.
+
 Un DOCX enregistré, par son nom de partage, sur un fichier ouvert sous son nom du poste reçoit aussi `0x800A1551`. L'inverse n'a pas été comparé : l'adaptateur COM donne l'erreur d'un fichier verrouillé.
 
 Ne sont pas des erreurs : un fichier de sortie existant est écrasé, et un repère absent donne `False`. Un modèle vide, de 0 octet, s'ouvre dans Word comme un document vide ; le proxy le refuse, avec `0x800A1401`.
@@ -325,11 +355,11 @@ Relevé en donnant à chaque argument des valeurs vides ou d'un autre type. Word
 | `SaveChanges`, document sans modification | vide, `-1`, `True` ou `"0"` | fermé | refusé |
 | | nulle, ou impossible à convertir | erreur `0x800A107A` | refusé |
 | | autre nombre | erreur `0x800A1018` | refusé |
-| `FileName` | vide, nulle ou d'un autre type | erreur `0x80020005`, directement | comme Word |
+| `FileName`, et `Template` de `Documents.Add` | vide, nulle ou d'un autre type | erreur `0x80020005`, directement | comme Word |
 | `OutputFileName` | nulle | erreur `0x80020005`, directement | comme Word |
 | | vide | erreur `0x80004005`, comme pour un nom vide (`""`) | comme Word |
 | | nombre | convertie : `12` écrit `12.pdf` | comme Word |
-| Autres arguments de `Documents.Open` et de `SaveAs2` | vide, nulle ou d'un autre type | acceptée ou non, selon l'argument | refusé |
+| Autres arguments de `Documents.Open`, de `Documents.Add` et de `SaveAs2` | vide, nulle ou d'un autre type | acceptée ou non, selon l'argument | refusé |
 | `ReplaceWith`, `Replacement.Text` | date | [convertie en texte](#dates) | comme Word |
 | Tous les autres | date | parfois convertie | refusé |
 | Tous | montant, liste, objet, erreur d'une cellule Excel | parfois convertie | refusé |
@@ -476,11 +506,11 @@ Le proxy traite chaque demande comme venant d'un objet neuf. L'adaptateur COM re
 - il ajoute `.docx` ou `.pdf`, selon le format, à un nom qui ne contient aucun point : `nom` devient `nom.pdf`, mais `nom.prenom` et `nom.docx` restent tels quels, même pour un PDF, et `nom.` devient `nom` ;
 - il fait partir un nom relatif du dossier « Documents », comme [à l'ouverture](#ouverture) ;
 - sans nom, `SaveAs2` enregistre un DOCX dans le fichier ouvert, sauf si le document est en lecture seule ;
-- après un DOCX, c'est ce nouveau fichier qui est ouvert, et non plus le modèle : il n'est plus en lecture seule, et rouvrir le modèle donne un autre document. Après un PDF, rien ne change.
+- après un DOCX, c'est ce nouveau fichier qui est ouvert, et non plus le modèle : il n'est plus en lecture seule, et rouvrir le modèle donne un autre document. Après un PDF, rien ne change, sauf pour un [nouveau document](#nouveau-document).
 
 Un nom peut avoir des barres obliques, comme `C:/sorties/a.pdf`. L'adaptateur COM l'accepte toujours. Word a refusé un tel nom pour un PDF dans sept relevés sur neuf, avec l'erreur d'un fichier impossible à écrire. Il l'a accepté dans les deux autres, et dans des essais plus courts. La cause n'est pas connue.
 
-Word accepte les formats -1 à 26 dans `SaveAs2`, 17 (PDF) et 18 (XPS) dans `ExportAsFixedFormat`. Sans `FileFormat`, ou avec `16`, son format par défaut, il enregistre le même DOCX qu'avec `12`. Le proxy refuse les formats qu'il ne produit pas.
+Word accepte les formats -1 à 26 dans `SaveAs2`, 17 (PDF) et 18 (XPS) dans `ExportAsFixedFormat`. Sans `FileFormat`, ou avec `16`, son format par défaut, il enregistre le même DOCX qu'avec `12`, sauf un [DOTX ouvert](#nouveau-document) sans `FileFormat`. Le proxy refuse les formats qu'il ne produit pas.
 
 Les 15 autres arguments de `SaveAs2` et les 12 suivants d'`ExportAsFixedFormat` sont acceptés s'ils sont omis ou à leur valeur par défaut, car Word rend alors le même document. `AddToRecentFiles`, `CompatibilityMode` et `IncludeDocProps` acceptent aussi [d'autres valeurs](#save-et-arguments-courants).
 
@@ -540,7 +570,7 @@ Ces contrôles ne voient pas tout : des lettres accentuées qui n'ont pas la mê
 
 ## Modèles refusés à l'ouverture
 
-Les moteurs perdent ou changent le contenu de ces modèles, ou n'y remplacent pas le texte et n'y mettent pas les champs à jour comme Word. Le message nomme le contenu en cause. Word, lui, les ouvre tous. Certains ne lui ont pas été soumis :
+Sauf pour les deux premiers, les moteurs en perdent ou changent le contenu, ou n'y remplacent pas le texte et n'y mettent pas les champs à jour comme Word. Le message nomme ce qui est en cause. Word, lui, les ouvre tous. Certains ne lui ont pas été soumis :
 
 - le document importé, le sous-document et le contrôle de texte enrichi lié à des données ;
 - l'excès d'éléments XML imbriqués, et le préfixe inhabituel dans un SmartArt ;
@@ -549,6 +579,9 @@ Les moteurs perdent ou changent le contenu de ces modèles, ou n'y remplacent pa
 
 La liste des modèles refusés :
 
+- **Macros** : DOCM et DOTM, qui peuvent en contenir. Rien n'y a été comparé à Word.
+- **DOTX sans l'extension `.dotx`**, comme `modele.tmp`, avec `Documents.Open` : Word l'enregistre en DOTX si l'application cliente ne donne pas de format. `Documents.Add` l'accepte.
+- **DOTX donné à [`Documents.Add`](#nouveau-document)** : tout champ que Word met alors à jour, comme `AUTHOR`, `CREATEDATE`, `IF`, `MERGEFIELD` ou `REF`. Sont acceptés ceux dont Word garde le résultat, comme `HYPERLINK`, `PAGE`, `TOC`, un calcul ou un champ de formulaire ([liste](../engine-adapter/fields.py)). `NUMPAGES` ne l'est que dans un en-tête ou un pied de page. `DATE` et `TIME` suivent la même règle que dans un DOCX.
 - **Suivi des modifications** : suivi activé, déplacement, cellule de tableau insérée ou supprimée, contrôle de contenu inséré ou supprimé.
 - **Contrôles de contenu** : groupe verrouillé, contrôle autour d'une ligne ou d'une cellule de tableau, contrôle lié à une propriété du document ou à des données XML. Word remplace aussi le repère dans la propriété ou dans les données ; les moteurs l'y laissent, et Word l'afficherait de nouveau à l'ouverture du document rendu.
 - **Champs** : `SAVEDATE`, champ marqué comme périmé (`w:dirty`), réglage qui met à jour tous les champs (`w:updateFields`). Word les recalcule à l'ouverture, les moteurs gardent l'ancien résultat. `DOCVARIABLE` est refusé aussi : les moteurs perdent les variables du document, et Word y mettrait une erreur à la prochaine mise à jour des champs.
