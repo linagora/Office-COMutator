@@ -93,9 +93,13 @@ def answer_to(call):
 
 
 class Program:
-    """Word ou l'adaptateur COM, avec les documents qu'il a ouverts."""
+    """Word ou l'adaptateur COM, avec les documents qu'il a ouverts.
 
-    def __init__(self, name):
+    `titles` est la liste où `cancel_windows` note le titre de chaque fenêtre qu'il ferme.
+    """
+
+    def __init__(self, name, titles=None):
+        self.name, self.titles = name, titles
         self.is_word = name == WORD
         self.application = win32com.client.DispatchEx(name)
         self.application.DisplayAlerts = 0
@@ -148,9 +152,10 @@ def locked(path):
 
 
 @contextlib.contextmanager
-def network_drive(path):
-    """Fait du disque d'un fichier de ce poste un lecteur réseau, le temps des essais."""
-    share = rf"\\localhost\{path.drive[0]}$"
+def network_drive(folder):
+    """Fait d'un dossier de ce poste un lecteur réseau, le temps des essais."""
+    # Pour la racine d'un disque, `through_network` donne un nom que `net use` refuserait : `C$\.`.
+    share = through_network(folder).removesuffix(r"\.")
     subprocess.run(["net", "use", NETWORK_DRIVE, share, "/persistent:no"], check=True, capture_output=True)
     try:
         yield
@@ -192,8 +197,24 @@ def set_date_and_read(replacement, days, language=0):
     return replacement.Text
 
 
+def read_find(find):
+    return {name: getattr(find, name) for name in FIND_PROPERTIES} | {"Replacement.Text": find.Replacement.Text}
+
+
+def ask_for_numbers(program, name, thing, members):
+    """Demande le numéro de chaque membre d'un objet, puis ceux de ses arguments."""
+    by_number = thing._oleobj_
+
+    def number(member):
+        names = by_number.GetTypeInfo().GetNames(by_number.GetIDsOfNames(0, member))
+        numbers = by_number.GetIDsOfNames(0, *names)
+        return dict(zip(names, numbers if len(names) > 1 else [numbers], strict=True))
+
+    for member in members:
+        program.ask(f"numéros de {name}.{member}", functools.partial(number, member))
+
+
 def ask_about_members(program, template):
-    """Demande le numéro de chaque membre, puis ceux de ses arguments."""
     application, document = program.application, program.open(str(template), False, True)
     area = document.Content
     find = area.Find
@@ -205,15 +226,7 @@ def ask_about_members(program, template):
         ("Find", find, (*FIND_PROPERTIES, "Replacement", "ClearFormatting", "Execute")),
         ("Replacement", find.Replacement, ("Text", "ClearFormatting")),
     ):
-        by_number = thing._oleobj_
-
-        def number(member):
-            names = by_number.GetTypeInfo().GetNames(by_number.GetIDsOfNames(0, member))
-            numbers = by_number.GetIDsOfNames(0, *names)
-            return dict(zip(names, numbers if len(names) > 1 else [numbers], strict=True))
-
-        for member in members:
-            program.ask(f"numéros de {name}.{member}", lambda: number(member))
+        ask_for_numbers(program, name, thing, members)
     program.close_all()
 
 
@@ -312,16 +325,12 @@ def ask_about_properties(program, template):
     if program.is_word:
         # Certaines options n'existent que pour l'anglais.
         document.Content.LanguageID = ENGLISH
-
-    def read(find):
-        return {name: getattr(find, name) for name in FIND_PROPERTIES} | {"Replacement.Text": find.Replacement.Text}
-
-    new = read(document.Content.Find)
+    new = read_find(document.Content.Find)
     program.ask("Find neuf", lambda: new)
 
     def changed(find):
         """Renvoie les propriétés qui ne sont plus celles d'un `Find` neuf."""
-        return {name: value for name, value in read(find).items() if value != new[name]}
+        return {name: value for name, value in read_find(find).items() if value != new[name]}
 
     def after(change):
         find = document.Content.Find
@@ -639,7 +648,29 @@ def ask_to_share(name, template, titles):
         first.quit()
 
 
-def ask_to_leave(name, folder, template, titles):
+# Pour chaque départ : si le modèle est ouvert en lecture seule, puis ce qui est fait du document.
+DEPARTURES = (
+    (True, "ouvert"),
+    (True, "repère absent"),
+    (True, "remplacé"),
+    (True, "remplacé", "PDF"),
+    (True, "remplacé", "DOCX"),
+    (True, "remplacé", "DOCX", "PDF", "repère absent"),
+    (True, "remplacé", "DOCX", "remplacé de nouveau"),
+    (True, "remplacé", "fermé"),
+    (False, "ouvert"),
+    (False, "repère absent"),
+    (False, "remplacé"),
+    (False, "remplacé", "PDF"),
+    (True, "remplacé", "PDF par SaveAs"),
+    (True, "remplacé", "DOCX par SaveAs"),
+    (True, "remplacé", "DOCX par SaveAs", "PDF par SaveAs", "repère absent"),
+    (True, "remplacé", "DOCX par SaveAs", "remplacé de nouveau"),
+    (False, "remplacé", "PDF par SaveAs"),
+)
+
+
+def ask_to_leave(name, folder, template, titles, departures=DEPARTURES):
     """Ferme ou quitte sans argument, selon ce qui a été fait depuis l'ouverture."""
     numbers = itertools.count()
 
@@ -657,28 +688,11 @@ def ask_to_leave(name, folder, template, titles):
         "PDF": lambda document: save(document, "pdf", PDF),
         "DOCX par SaveAs": lambda document: save(document, "docx", DOCX, "SaveAs"),
         "PDF par SaveAs": lambda document: save(document, "pdf", PDF, "SaveAs"),
+        "Saved = True": lambda document: setattr(document, "Saved", True),
+        "Saved = False": lambda document: setattr(document, "Saved", False),
         "fermé": lambda document: document.Close(0),
     }
-    cases = (
-        (True, "ouvert"),
-        (True, "repère absent"),
-        (True, "remplacé"),
-        (True, "remplacé", "PDF"),
-        (True, "remplacé", "DOCX"),
-        (True, "remplacé", "DOCX", "PDF", "repère absent"),
-        (True, "remplacé", "DOCX", "remplacé de nouveau"),
-        (True, "remplacé", "fermé"),
-        (False, "ouvert"),
-        (False, "repère absent"),
-        (False, "remplacé"),
-        (False, "remplacé", "PDF"),
-        (True, "remplacé", "PDF par SaveAs"),
-        (True, "remplacé", "DOCX par SaveAs"),
-        (True, "remplacé", "DOCX par SaveAs", "PDF par SaveAs", "repère absent"),
-        (True, "remplacé", "DOCX par SaveAs", "remplacé de nouveau"),
-        (False, "remplacé", "PDF par SaveAs"),
-    )
-    for read_only, *case in cases:
+    for read_only, *case in departures:
         program = Program(name)
         for method in ("Close", "Quit"):
             path = folder / f"a-fermer-{next(numbers)}.docx"
@@ -717,7 +731,7 @@ def main(name, fixtures):
         ask_wrong_calls(program, template)
         ask_about_find(program, template)
         ask_about_properties(program, template)
-        with network_drive(folder):
+        with network_drive(Path(folder.anchor)):
             ask_to_open(program, folder, template)
             ask_to_save(program, folder, template)
         ask_to_save_without_name(program, folder, template)

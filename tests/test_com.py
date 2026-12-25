@@ -906,7 +906,7 @@ class OpenTest(FolderTest):
         locked = shutil.copy(TEMPLATE, self.folder / "verrouillé.docx")
         lock = win32file.CreateFile(str(locked), win32con.GENERIC_READ, 0, None, win32con.OPEN_EXISTING, 0, None)
         self.addCleanup(lock.Close)
-        self.enterContext(network_drive(self.folder))
+        self.enterContext(network_drive(Path(self.folder.anchor)))
         for file, code, shared_code in (
             (self.folder / "absent.docx", 0x800A1436, 0x800A1066),
             (self.folder / "absent" / "a.docx", 0x800A1436, 0x800A1066),
