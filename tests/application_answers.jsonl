@@ -244,18 +244,36 @@
 {"case": "Range().Find dans template.docx, Wrap=1 : autres réponses", "result": [], "seen": true}
 {"case": "Selection.Find dans template.docx, Wrap=1 : autres réponses", "result": [], "seen": true}
 {"case": "Macro dans template.docx, Wrap=1 : autres réponses", "result": [], "seen": true}
+{"case": "Range().Find dans template.docx, nouveau document, Wrap=0 : autres réponses", "result": [], "seen": true}
+{"case": "Selection.Find dans template.docx, nouveau document, Wrap=0 : autres réponses", "result": [], "seen": true}
+{"case": "Macro dans template.docx, nouveau document, Wrap=0 : autres réponses", "result": [], "seen": true}
+{"case": "Range().Find dans template.docx, nouveau document, Wrap=1 : autres réponses", "result": [], "seen": true}
+{"case": "Selection.Find dans template.docx, nouveau document, Wrap=1 : autres réponses", "result": [], "seen": true}
+{"case": "Macro dans template.docx, nouveau document, Wrap=1 : autres réponses", "result": [], "seen": true}
 {"case": "Range().Find dans template-limites.docx, Wrap=0 : autres réponses", "result": [], "seen": true}
 {"case": "Selection.Find dans template-limites.docx, Wrap=0 : autres réponses", "result": [], "seen": true}
 {"case": "Macro dans template-limites.docx, Wrap=0 : autres réponses", "result": [], "seen": true}
 {"case": "Range().Find dans template-limites.docx, Wrap=1 : autres réponses", "result": [], "seen": true}
 {"case": "Selection.Find dans template-limites.docx, Wrap=1 : autres réponses", "result": [], "seen": true}
 {"case": "Macro dans template-limites.docx, Wrap=1 : autres réponses", "result": [], "seen": true}
+{"case": "Range().Find dans template-limites.docx, nouveau document, Wrap=0 : autres réponses", "result": [], "seen": true}
+{"case": "Selection.Find dans template-limites.docx, nouveau document, Wrap=0 : autres réponses", "result": [], "seen": true}
+{"case": "Macro dans template-limites.docx, nouveau document, Wrap=0 : autres réponses", "result": [], "seen": true}
+{"case": "Range().Find dans template-limites.docx, nouveau document, Wrap=1 : autres réponses", "result": [], "seen": true}
+{"case": "Selection.Find dans template-limites.docx, nouveau document, Wrap=1 : autres réponses", "result": [], "seen": true}
+{"case": "Macro dans template-limites.docx, nouveau document, Wrap=1 : autres réponses", "result": [], "seen": true}
 {"case": "Range().Find dans template-emplacements.docx, Wrap=0 : autres réponses", "result": [], "seen": true}
 {"case": "Selection.Find dans template-emplacements.docx, Wrap=0 : autres réponses", "result": [], "seen": true}
 {"case": "Macro dans template-emplacements.docx, Wrap=0 : autres réponses", "result": [], "seen": true}
 {"case": "Range().Find dans template-emplacements.docx, Wrap=1 : autres réponses", "result": [], "seen": true}
 {"case": "Selection.Find dans template-emplacements.docx, Wrap=1 : autres réponses", "result": [], "seen": true}
 {"case": "Macro dans template-emplacements.docx, Wrap=1 : autres réponses", "result": [], "seen": true}
+{"case": "Range().Find dans template-emplacements.docx, nouveau document, Wrap=0 : autres réponses", "result": [], "seen": true}
+{"case": "Selection.Find dans template-emplacements.docx, nouveau document, Wrap=0 : autres réponses", "result": [], "seen": true}
+{"case": "Macro dans template-emplacements.docx, nouveau document, Wrap=0 : autres réponses", "result": [], "seen": true}
+{"case": "Range().Find dans template-emplacements.docx, nouveau document, Wrap=1 : autres réponses", "result": [], "seen": true}
+{"case": "Selection.Find dans template-emplacements.docx, nouveau document, Wrap=1 : autres réponses", "result": [], "seen": true}
+{"case": "Macro dans template-emplacements.docx, nouveau document, Wrap=1 : autres réponses", "result": [], "seen": true}
 {"case": "numéros de Document.Save", "result": {"Save": 108}}
 {"case": "Save, sans changement", "result": {"récrit": false, "Name": "save.docx", "FullName": "…\\save.docx", "Path": "…", "ReadOnly": false, "Saved": true}, "seen": []}
 {"case": "Save, après un remplacement", "result": {"récrit": true, "Name": "save.docx", "FullName": "…\\save.docx", "Path": "…", "ReadOnly": false, "Saved": true}, "seen": []}
@@ -397,25 +415,169 @@
 {"case": "modèle de mode 15, format 16, CompatibilityMode : 15", "result": true}
 {"case": "modèle de mode 15, format 16, CompatibilityMode : 65535", "result": true}
 {"case": "numéros de Documents.Add", "result": {"Add": 14, "Template": 0, "NewTemplate": 1, "DocumentType": 2, "Visible": 3}}
-{"case": "Documents.Add, sans argument", "result": {"Name": "Document1", "FullName": "Document1", "Path": "", "ReadOnly": false, "Saved": true}}
-{"case": "Documents.Add, DOTX", "result": {"Name": "Document2", "FullName": "Document2", "Path": "", "ReadOnly": false, "Saved": true}}
-{"case": "Documents.Add, DOTX de nouveau", "result": {"Name": "Document3", "FullName": "Document3", "Path": "", "ReadOnly": false, "Saved": true}}
-{"case": "Documents.Add, DOTX, NewTemplate=False, DocumentType=0", "result": {"Name": "Document4", "FullName": "Document4", "Path": "", "ReadOnly": false, "Saved": true}}
-{"case": "Documents.Add, DOTX, NewTemplate=True", "result": {"Name": "Template1", "FullName": "Template1", "Path": "", "ReadOnly": false, "Saved": true}}
-{"case": "Documents.Add, DOCX", "result": {"Name": "Document5", "FullName": "Document5", "Path": "", "ReadOnly": false, "Saved": true}}
-{"case": "Documents.Add, nom vide", "result": {"Name": "Document6", "FullName": "Document6", "Path": "", "ReadOnly": false, "Saved": true}}
+{"case": "Documents.Add, DOTX", "result": {"Name": "Document1", "FullName": "Document1", "Path": "", "ReadOnly": false, "Saved": true}}
+{"case": "Documents.Add, DOCX", "result": {"Name": "Document2", "FullName": "Document2", "Path": "", "ReadOnly": false, "Saved": true}}
 {"case": "Documents.Add, fichier absent", "hresult": "0x80020009", "scode": "0x800A1436"}
-{"case": "Documents.Add, puis ActiveDocument", "result": true}
-{"case": "Documents.Add, puis Documents(nom)", "result": true}
+{"case": "Documents.Add, dossier", "hresult": "0x80020009", "scode": "0x800A1436"}
+{"case": "Documents.Add, dossier absent", "hresult": "0x80020009", "scode": "0x800A1436"}
+{"case": "Documents.Add, DOTX, sur un partage", "result": {"Name": "Document3", "FullName": "Document3", "Path": "", "ReadOnly": false, "Saved": true}}
+{"case": "Documents.Add, DOCX, sur un partage", "result": {"Name": "Document4", "FullName": "Document4", "Path": "", "ReadOnly": false, "Saved": true}}
+{"case": "Documents.Add, fichier absent, sur un partage", "hresult": "0x80020009", "scode": "0x800A1436"}
+{"case": "Documents.Add, dossier, sur un partage", "hresult": "0x80020009", "scode": "0x800A1436"}
+{"case": "Documents.Add, dossier absent, sur un partage", "hresult": "0x80020009", "scode": "0x800A1436"}
+{"case": "Documents.Add, DOTX, sur un lecteur réseau", "result": {"Name": "Document5", "FullName": "Document5", "Path": "", "ReadOnly": false, "Saved": true}}
+{"case": "Documents.Add, DOCX, sur un lecteur réseau", "result": {"Name": "Document6", "FullName": "Document6", "Path": "", "ReadOnly": false, "Saved": true}}
+{"case": "Documents.Add, fichier absent, sur un lecteur réseau", "hresult": "0x80020009", "scode": "0x800A1436"}
+{"case": "Documents.Add, dossier, sur un lecteur réseau", "hresult": "0x80020009", "scode": "0x800A1436"}
+{"case": "Documents.Add, dossier absent, sur un lecteur réseau", "hresult": "0x80020009", "scode": "0x800A1436"}
+{"case": "Documents.Add, DOTX, barres obliques", "result": {"Name": "Document7", "FullName": "Document7", "Path": "", "ReadOnly": false, "Saved": true}}
+{"case": "Documents.Add, DOTX, chemin avec ..", "result": {"Name": "Document8", "FullName": "Document8", "Path": "", "ReadOnly": false, "Saved": true}}
+{"case": "Documents.Add, DOTX, suivi d'une espace", "result": {"Name": "Document9", "FullName": "Document9", "Path": "", "ReadOnly": false, "Saved": true}}
+{"case": "Documents.Add, lecteur absent", "hresult": "0x80020009", "scode": "0x800A1436"}
+{"case": "Documents.Add, partage absent", "hresult": "0x80020009", "scode": "0x800A1436"}
+{"case": "Documents.Add, nom : vide", "hresult": "0x80020005", "scode": null}
+{"case": "Documents.Add, nom : nul", "hresult": "0x80020005", "scode": null}
+{"case": "Documents.Add, nom : 12", "hresult": "0x80020005", "scode": null}
+{"case": "Documents.Add, lecture interdite", "hresult": "0x80020009", "scode": "0x800A17AA"}
+{"case": "Documents.Add, lecture interdite, sur un partage", "hresult": "0x80020009", "scode": "0x800A1436"}
+{"case": "Documents.Add, lecture interdite, sur un lecteur réseau", "hresult": "0x80020009", "scode": "0x800A1436"}
+{"case": "Documents.Add, fichier verrouillé", "hresult": "0x80020009", "scode": "0x800A1551"}
+{"case": "Documents.Add, fichier verrouillé, sur un partage", "hresult": "0x80020009", "scode": "0x800A1436"}
+{"case": "Documents.Add, fichier verrouillé, sur un lecteur réseau", "hresult": "0x80020009", "scode": "0x800A1436"}
+{"case": "Documents.Add, NewTemplate : omis", "result": ["Document", true]}
+{"case": "Documents.Add, NewTemplate : vide", "hresult": "0x80020009", "scode": "0x800A239E"}
+{"case": "Documents.Add, NewTemplate : nul", "hresult": "0x80020009", "scode": "0x800A239E"}
+{"case": "Documents.Add, NewTemplate : 0", "result": ["Document", true]}
+{"case": "Documents.Add, NewTemplate : 1", "result": ["Template", true]}
+{"case": "Documents.Add, NewTemplate : 2", "hresult": "0x80020009", "scode": "0x800A239E"}
+{"case": "Documents.Add, NewTemplate : -1", "hresult": "0x80020009", "scode": "0x800A239E"}
+{"case": "Documents.Add, NewTemplate : True", "result": ["Template", true]}
+{"case": "Documents.Add, NewTemplate : False", "result": ["Document", true]}
+{"case": "Documents.Add, NewTemplate : 'abc'", "hresult": "0x80020005", "scode": null}
+{"case": "Documents.Add, DocumentType : omis", "result": ["Document", true]}
+{"case": "Documents.Add, DocumentType : vide", "result": ["Document", true]}
+{"case": "Documents.Add, DocumentType : nul", "result": ["Document", true]}
+{"case": "Documents.Add, DocumentType : 0", "result": ["Document", true]}
+{"case": "Documents.Add, DocumentType : 1", "result": ["Document", true]}
+{"case": "Documents.Add, DocumentType : -1", "result": ["Document", true]}
+{"case": "Documents.Add, DocumentType : True", "result": ["Document", true]}
+{"case": "Documents.Add, DocumentType : False", "result": ["Document", true]}
+{"case": "Documents.Add, DocumentType : 'abc'", "hresult": "0x80020005", "scode": null}
+{"case": "Documents.Add, Visible : omis", "result": ["Document", true]}
+{"case": "Documents.Add, Visible : vide", "result": ["Document", true]}
+{"case": "Documents.Add, Visible : nul", "result": ["Document", true]}
+{"case": "Documents.Add, Visible : 0", "result": ["Document", false]}
+{"case": "Documents.Add, Visible : 1", "result": ["Document", true]}
+{"case": "Documents.Add, Visible : 2", "hresult": "0x80020009", "scode": "0x800A239E"}
+{"case": "Documents.Add, Visible : -1", "result": ["Document", true]}
+{"case": "Documents.Add, Visible : True", "result": ["Document", true]}
+{"case": "Documents.Add, Visible : False", "result": ["Document", false]}
+{"case": "Documents.Add, Visible : 'abc'", "hresult": "0x80020005", "scode": null}
+{"case": "Documents.Add, sans argument", "result": "Document"}
+{"case": "Documents.Add, nom vide", "result": "Document"}
+{"case": "Documents.Add, nom omis", "result": "Document"}
+{"case": "Documents.Add, nom entre guillemets", "result": "Document"}
+{"case": "Documents.Add, nom sans extension", "result": "Document"}
+{"case": "Documents.Add, nom sans dossier", "hresult": "0x80020009", "scode": "0x800A1436"}
+{"case": "Documents.Add, DOTX déjà ouvert", "result": "Document"}
+{"case": "Documents.Add, puis ActiveDocument", "result": "Document1"}
+{"case": "Documents.Add, puis Documents(nom)", "result": "Document1"}
 {"case": "Documents.Add, puis Close()", "result": null}
-{"case": "Documents.Add avec Visible=False, puis ActiveDocument", "hresult": "0x80020009", "scode": "0x800A1098"}
-{"case": "Documents.Open, DOTX", "result": {"Name": "a.dotx", "FullName": "…\\a.dotx", "Path": "…", "ReadOnly": true, "Saved": true}}
+{"case": "Documents.Add, avec Visible=False, puis ActiveDocument", "hresult": "0x80020009", "scode": "0x800A1098"}
+{"case": "Documents.Add, puis un remplacement", "result": {"Name": "Document3", "FullName": "Document3", "Path": "", "ReadOnly": false, "Saved": false}}
+{"case": "Documents.Add, puis SaveAs2", "result": {"Name": "nouveau.docx", "FullName": "…\\nouveau.docx", "Path": "…", "ReadOnly": false, "Saved": true}}
+{"case": "Documents.Add, puis SaveAs2, un remplacement et Save", "result": null}
+{"case": "Documents.Add, puis SaveAs2 en PDF", "result": {"Name": "", "FullName": "", "Path": "", "ReadOnly": false, "Saved": false}}
+{"case": "Documents.Add, puis SaveAs2 en PDF, Documents('')", "hresult": "0x80020009", "scode": "0x800A1040"}
+{"case": "Documents.Add, puis SaveAs2 en PDF, puis un DOCX", "result": {"Name": "nouveau.docx", "FullName": "…\\nouveau.docx", "Path": "…", "ReadOnly": false, "Saved": true}}
+{"case": "Documents.Add, puis SaveAs2 en PDF, un remplacement et Save", "result": null}
+{"case": "Documents.Add, puis ExportAsFixedFormat", "result": {"Name": "", "FullName": "", "Path": "", "ReadOnly": false, "Saved": false}}
+{"case": "Documents.Add, puis ExportAsFixedFormat, Documents('')", "hresult": "0x80020009", "scode": "0x800A1040"}
+{"case": "Documents.Add, puis ExportAsFixedFormat, puis un DOCX", "result": {"Name": "nouveau.docx", "FullName": "…\\nouveau.docx", "Path": "…", "ReadOnly": false, "Saved": true}}
+{"case": "Documents.Add, puis ExportAsFixedFormat, un remplacement et Save", "result": null}
+{"case": "Documents.Add, puis SaveAs2 sans format", "result": null, "seen": "document"}
+{"case": "Documents.Add, puis SaveAs2 au format 16", "result": null, "seen": "document"}
+{"case": "Documents.Add, avec un autre document, parcours", "result": ["Document9", "b.docx"]}
+{"case": "Documents.Add, nouveau document dans le DOTX, SaveAs2", "hresult": "0x80020009", "scode": "0x800A1421"}
+{"case": "Documents.Add, nouveau document dans le DOTX, SaveAs2 en PDF", "hresult": "0x80020009", "scode": "0x800A1066"}
+{"case": "Documents.Add, nouveau document dans le DOTX, ExportAsFixedFormat", "hresult": "0x80020009", "scode": "0x80004005"}
+{"case": "Documents.Add, autre document dans le DOTX, SaveAs2", "hresult": "0x80020009", "scode": "0x800A1421"}
+{"case": "Documents.Add, autre document dans le DOTX, SaveAs2 en PDF", "hresult": "0x80020009", "scode": "0x800A1066"}
+{"case": "Documents.Add, autre document dans le DOTX, ExportAsFixedFormat", "hresult": "0x80020009", "scode": "0x80004005"}
+{"case": "Documents.Add, nouveau document déjà enregistré ailleurs dans le DOTX, SaveAs2", "hresult": "0x80020009", "scode": "0x800A1421"}
+{"case": "Documents.Add, nouveau document déjà enregistré ailleurs dans le DOTX, SaveAs2 en PDF", "hresult": "0x80020009", "scode": "0x800A1066"}
+{"case": "Documents.Add, nouveau document déjà enregistré ailleurs dans le DOTX, ExportAsFixedFormat", "hresult": "0x80020009", "scode": "0x80004005"}
+{"case": "Documents.Add, DOTX inchangé", "result": true}
+{"case": "Documents.Add, autre document dans le DOTX, une fois le nouveau fermé", "result": null}
+{"case": "Documents.Add, nouveau document dans le DOCX donné comme modèle", "result": null}
+{"case": "Documents.Open, DOCX nommé en .docx", "result": "docx.docx"}
+{"case": "Documents.Add, DOCX nommé en .docx", "result": "Document"}
+{"case": "Documents.Open, DOCX nommé en .dotx", "hresult": "0x80020009", "scode": "0x800A141F"}
+{"case": "Documents.Add, DOCX nommé en .dotx", "hresult": "0x80020009", "scode": "0x800A141F"}
+{"case": "Documents.Open, DOCX nommé en .docm", "hresult": "0x80020009", "scode": "0x800A141F"}
+{"case": "Documents.Add, DOCX nommé en .docm", "hresult": "0x80020009", "scode": "0x800A141F"}
+{"case": "Documents.Open, DOCX nommé en .dotm", "hresult": "0x80020009", "scode": "0x800A141F"}
+{"case": "Documents.Add, DOCX nommé en .dotm", "hresult": "0x80020009", "scode": "0x800A141F"}
+{"case": "Documents.Open, DOCX nommé en .tmp", "result": "docx.tmp"}
+{"case": "Documents.Add, DOCX nommé en .tmp", "result": "Document"}
+{"case": "Documents.Open, DOTX nommé en .docx", "hresult": "0x80020009", "scode": "0x800A141F"}
+{"case": "Documents.Add, DOTX nommé en .docx", "hresult": "0x80020009", "scode": "0x800A141F"}
+{"case": "Documents.Open, DOTX nommé en .dotx", "result": "dotx.dotx"}
+{"case": "Documents.Add, DOTX nommé en .dotx", "result": "Document"}
+{"case": "Documents.Open, DOTX nommé en .docm", "hresult": "0x80020009", "scode": "0x800A141F"}
+{"case": "Documents.Add, DOTX nommé en .docm", "hresult": "0x80020009", "scode": "0x800A141F"}
+{"case": "Documents.Open, DOTX nommé en .dotm", "hresult": "0x80020009", "scode": "0x800A141F"}
+{"case": "Documents.Add, DOTX nommé en .dotm", "hresult": "0x80020009", "scode": "0x800A141F"}
+{"case": "Documents.Open, DOTX nommé en .tmp", "result": "dotx.tmp"}
+{"case": "Documents.Add, DOTX nommé en .tmp", "result": "Document"}
+{"case": "Documents.Open, DOCM nommé en .docx", "hresult": "0x80020009", "scode": "0x800A141F"}
+{"case": "Documents.Add, DOCM nommé en .docx", "hresult": "0x80020009", "scode": "0x800A141F"}
+{"case": "Documents.Open, DOCM nommé en .dotx", "hresult": "0x80020009", "scode": "0x800A141F"}
+{"case": "Documents.Add, DOCM nommé en .dotx", "hresult": "0x80020009", "scode": "0x800A141F"}
+{"case": "Documents.Open, DOCM nommé en .docm", "result": "docm.docm"}
+{"case": "Documents.Add, DOCM nommé en .docm", "result": "Document"}
+{"case": "Documents.Open, DOCM nommé en .dotm", "hresult": "0x80020009", "scode": "0x800A141F"}
+{"case": "Documents.Add, DOCM nommé en .dotm", "hresult": "0x80020009", "scode": "0x800A141F"}
+{"case": "Documents.Open, DOCM nommé en .tmp", "result": "docm.tmp"}
+{"case": "Documents.Add, DOCM nommé en .tmp", "result": "Document"}
+{"case": "Documents.Open, DOTM nommé en .docx", "hresult": "0x80020009", "scode": "0x800A141F"}
+{"case": "Documents.Add, DOTM nommé en .docx", "hresult": "0x80020009", "scode": "0x800A141F"}
+{"case": "Documents.Open, DOTM nommé en .dotx", "hresult": "0x80020009", "scode": "0x800A141F"}
+{"case": "Documents.Add, DOTM nommé en .dotx", "hresult": "0x80020009", "scode": "0x800A141F"}
+{"case": "Documents.Open, DOTM nommé en .docm", "hresult": "0x80020009", "scode": "0x800A141F"}
+{"case": "Documents.Add, DOTM nommé en .docm", "hresult": "0x80020009", "scode": "0x800A141F"}
+{"case": "Documents.Open, DOTM nommé en .dotm", "result": "dotm.dotm"}
+{"case": "Documents.Add, DOTM nommé en .dotm", "result": "Document"}
+{"case": "Documents.Open, DOTM nommé en .tmp", "result": "dotm.tmp"}
+{"case": "Documents.Add, DOTM nommé en .tmp", "result": "Document"}
+{"case": "Documents.Open, DOTX abîmé", "hresult": "0x80020009", "scode": "0x800A1401"}
+{"case": "Documents.Add, DOTX abîmé", "hresult": "0x80020009", "scode": "0x800A13E9"}
+{"case": "DOTX ouvert, SaveAs2, format 16", "result": null, "seen": "document"}
+{"case": "DOTX ouvert, SaveAs2 dans son fichier, format 12", "result": null, "seen": "document"}
+{"case": "DOTX ouvert", "result": {"Name": "a.dotx", "FullName": "…\\a.dotx", "Path": "…", "ReadOnly": false, "Saved": true}}
+{"case": "DOTX ouvert, Save", "result": null, "seen": "template"}
+{"case": "DOTX ouvert, SaveAs2 sans format", "result": null, "seen": "template"}
+{"case": "DOTX ouvert, SaveAs2, format 12", "result": null, "seen": "document"}
+{"case": "DOTX ouvert, SaveAs2 sans format, ensuite", "result": null, "seen": "document"}
+{"case": "DOTX ouvert, Save, ensuite", "result": null, "seen": "document"}
 {"case": "a.dotx par Add, rempli : parties autres que celles du DOCX ouvert", "result": ["docProps/app.xml", "docProps/core.xml", "word/_rels/settings.xml.rels", "word/settings.xml"]}
 {"case": "a.dotx par Open, rempli : parties autres que celles du DOCX ouvert", "result": ["docProps/app.xml", "word/settings.xml"]}
 {"case": "a.docx par Add, rempli : parties autres que celles du DOCX ouvert", "result": ["docProps/core.xml"]}
 {"case": "template-emplacements.dotx par Add, rempli : parties autres que celles du DOCX ouvert", "result": ["docProps/app.xml", "docProps/core.xml", "word/_rels/settings.xml.rels", "word/document.xml", "word/settings.xml"]}
 {"case": "template-emplacements.dotx par Open, rempli : parties autres que celles du DOCX ouvert", "result": ["docProps/app.xml", "word/settings.xml"]}
 {"case": "template-emplacements.docx par Add, rempli : parties autres que celles du DOCX ouvert", "result": ["docProps/core.xml", "word/document.xml"]}
+{"case": "champs.dotx par Add : champs mis à jour", "result": {"corps": ["ADDRESSBLOCK", "AUTHOR", "AUTOTEXT", "AUTOTEXTLIST", "COMMENTS", "COMPARE", "CREATEDATE", "DOCPROPERTY", "DOCVARIABLE", "EDITTIME", "FILENAME", "GREETINGLINE", "IF", "INFO", "KEYWORDS", "LASTSAVEDBY", "MERGEFIELD", "NOTEREF", "NUMCHARS", "NUMPAGES", "NUMWORDS", "QUOTE", "REF", "REVNUM", "SEQ", "STYLEREF", "SUBJECT", "TEMPLATE", "TITLE", "USERADDRESS", "USERINITIALS", "USERNAME"], "zone de texte": ["ADDRESSBLOCK", "AUTHOR", "AUTOTEXT", "AUTOTEXTLIST", "COMMENTS", "COMPARE", "CREATEDATE", "DOCPROPERTY", "DOCVARIABLE", "EDITTIME", "FILENAME", "GREETINGLINE", "IF", "INFO", "KEYWORDS", "LASTSAVEDBY", "MERGEFIELD", "NOTEREF", "NUMCHARS", "NUMPAGES", "NUMWORDS", "QUOTE", "REF", "REVNUM", "SEQ", "STYLEREF", "SUBJECT", "TEMPLATE", "TITLE", "USERADDRESS", "USERINITIALS", "USERNAME"], "note": ["ADDRESSBLOCK", "AUTHOR", "AUTOTEXT", "AUTOTEXTLIST", "COMMENTS", "COMPARE", "CREATEDATE", "DOCPROPERTY", "DOCVARIABLE", "EDITTIME", "FILENAME", "GREETINGLINE", "IF", "INFO", "KEYWORDS", "LASTSAVEDBY", "MERGEFIELD", "NOTEREF", "NUMCHARS", "NUMPAGES", "NUMWORDS", "QUOTE", "REF", "REVNUM", "SEQ", "STYLEREF", "SUBJECT", "TEMPLATE", "TITLE", "USERADDRESS", "USERINITIALS", "USERNAME"], "en-tête": ["ADDRESSBLOCK", "AUTHOR", "AUTOTEXT", "AUTOTEXTLIST", "COMMENTS", "COMPARE", "CREATEDATE", "DOCPROPERTY", "DOCVARIABLE", "EDITTIME", "FILENAME", "GREETINGLINE", "IF", "INFO", "KEYWORDS", "LASTSAVEDBY", "MERGEFIELD", "NOTEREF", "NUMCHARS", "NUMWORDS", "QUOTE", "REF", "REVNUM", "SEQ", "STYLEREF", "SUBJECT", "TEMPLATE", "TITLE", "USERADDRESS", "USERINITIALS", "USERNAME"], "pied de page": ["ADDRESSBLOCK", "AUTHOR", "AUTOTEXT", "AUTOTEXTLIST", "COMMENTS", "COMPARE", "CREATEDATE", "DOCPROPERTY", "DOCVARIABLE", "EDITTIME", "FILENAME", "GREETINGLINE", "IF", "INFO", "KEYWORDS", "LASTSAVEDBY", "MERGEFIELD", "NOTEREF", "NUMCHARS", "NUMWORDS", "QUOTE", "REF", "REVNUM", "SEQ", "STYLEREF", "SUBJECT", "TEMPLATE", "TITLE", "USERADDRESS", "USERINITIALS", "USERNAME"]}}
+{"case": "champs.dotx par Open : champs mis à jour", "result": {"corps": [], "zone de texte": [], "note": [], "en-tête": [], "pied de page": []}}
+{"case": "champs.docx par Add : champs mis à jour", "result": {"corps": [], "zone de texte": [], "note": [], "en-tête": [], "pied de page": []}}
+{"case": "champs.docx par Open : champs mis à jour", "result": {"corps": [], "zone de texte": [], "note": [], "en-tête": [], "pied de page": []}}
+{"case": "dates.dotx par Add : champs mis à jour", "result": {"corps": ["DATE", "PRINTDATE", "SAVEDATE", "TIME"], "zone de texte": ["DATE", "PRINTDATE", "SAVEDATE", "TIME"], "note": ["DATE", "PRINTDATE", "SAVEDATE", "TIME"], "en-tête": ["DATE", "PRINTDATE", "SAVEDATE", "TIME"], "pied de page": ["DATE", "PRINTDATE", "SAVEDATE", "TIME"]}}
+{"case": "dates.dotx par Open : champs mis à jour", "result": {"corps": ["DATE", "SAVEDATE", "TIME"], "zone de texte": ["DATE", "SAVEDATE", "TIME"], "note": ["DATE", "SAVEDATE", "TIME"], "en-tête": ["DATE", "SAVEDATE", "TIME"], "pied de page": ["DATE", "SAVEDATE", "TIME"]}}
+{"case": "dates.docx par Add : champs mis à jour", "result": {"corps": ["DATE", "SAVEDATE", "TIME"], "zone de texte": ["DATE", "SAVEDATE", "TIME"], "note": ["DATE", "SAVEDATE", "TIME"], "en-tête": ["DATE", "SAVEDATE", "TIME"], "pied de page": ["DATE", "SAVEDATE", "TIME"]}}
+{"case": "dates.docx par Open : champs mis à jour", "result": {"corps": ["DATE", "SAVEDATE", "TIME"], "zone de texte": ["DATE", "SAVEDATE", "TIME"], "note": ["DATE", "SAVEDATE", "TIME"], "en-tête": ["DATE", "SAVEDATE", "TIME"], "pied de page": ["DATE", "SAVEDATE", "TIME"]}}
+{"case": "titre.dotx par Add : propriétés gardées", "result": {"DOCX": ["Titre du dossier", "Sujet du dossier", "Mots du dossier"], "PDF": ["Titre du dossier", "Sujet du dossier", "Mots du dossier"]}}
+{"case": "titre.dotx par Open : propriétés gardées", "result": {"DOCX": ["Titre du dossier", "Sujet du dossier", "Autrice du dossier", "Mots du dossier"], "PDF": ["Titre du dossier", "Sujet du dossier", "Autrice du dossier", "Mots du dossier"]}}
+{"case": "titre.docx par Add : propriétés gardées", "result": {"DOCX": ["Titre du dossier", "Sujet du dossier", "Mots du dossier"], "PDF": ["Titre du dossier", "Sujet du dossier", "Mots du dossier"]}}
+{"case": "titre.docx par Open : propriétés gardées", "result": {"DOCX": ["Titre du dossier", "Sujet du dossier", "Autrice du dossier", "Mots du dossier"], "PDF": ["Titre du dossier", "Sujet du dossier", "Autrice du dossier", "Mots du dossier"]}}
 {"case": "après Close, Document.Name", "hresult": "0x80010108", "scode": null}
 {"case": "après Close, Document.FullName", "hresult": "0x80010108", "scode": null}
 {"case": "après Close, Document.Path", "hresult": "0x80010108", "scode": null}

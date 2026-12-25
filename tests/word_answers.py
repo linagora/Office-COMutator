@@ -111,6 +111,10 @@ class Program:
             self.opened.append(document)
         return document
 
+    def add(self, *arguments):
+        self.opened.append(self.application.Documents.Add(*arguments))
+        return self.opened[-1]
+
     def close_all(self):
         while self.opened:
             with contextlib.suppress(pythoncom.com_error):

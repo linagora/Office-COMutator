@@ -7,6 +7,7 @@ de Word.
 
 import contextlib
 import functools
+import itertools
 import re
 import shutil
 import stat
@@ -19,7 +20,8 @@ import pythoncom
 import win32api
 import win32com.client
 from check_same import content
-from damaged_docx import as_dotx
+from damaged_docx import as_kind
+from docx_text import texts as read_texts
 from probe_objects import cancel_windows
 from probe_word import (
     DEFAULT_FORMAT,
@@ -33,7 +35,16 @@ from probe_word import (
     execute,
     replace,
 )
-from unsupported_docx import with_compatibility_mode, with_properties
+from unsupported_docx import (
+    CORE_PROPERTIES,
+    DATES,
+    FIELD_PLACES,
+    FIELDS,
+    field,
+    with_body,
+    with_compatibility_mode,
+    with_properties,
+)
 from word_answers import (
     EMPTY,
     NETWORK_DRIVE,
@@ -42,6 +53,8 @@ from word_answers import (
     ask_for_numbers,
     ask_to_leave,
     denied,
+    locked,
+    name_each_way,
     network_drive,
     read_find,
     set_and_read,
@@ -476,10 +489,10 @@ def ask_where_others_replace(program, folder):
         replace_with(find)
         return find.Found
 
-    def save(template, texts, wrap, name, replace_in):
+    def save(start, template, texts, wrap, name, replace_in):
         path = folder / f"{name}.docx"
         path.unlink(missing_ok=True)
-        document = program.open(str(folder / template), False, True)
+        document = start(str(folder / template))
         found = [replace_in(document, text, wrap) for text in texts]
         document.SaveAs2(str(path), DOCX)
         program.close_all()
@@ -494,20 +507,24 @@ def ask_where_others_replace(program, folder):
         "Macro": replace_like_a_macro,
     }
     places = [f"{{{{{place}}}}}" for place in describe(folder / "template-emplacements.docx")]
-    for template, texts in {
+    templates = {
         "template.docx": ["{{nom}}"],
         "template-limites.docx": ["{{nom}}"],
         "template-emplacements.docx": places,
-    }.items():
-        for wrap in (FIND_STOP, FIND_CONTINUE):
-            usual = save(template, texts, wrap, "par-contenu", replace_from(lambda document: document.Content))
-            for name, replace_in in others.items():
+    }
+    starts = {"": lambda path: program.open(path, False, True), ", nouveau document": program.add}
+    for (template, texts), (kind, start), wrap in itertools.product(
+        templates.items(), starts.items(), (FIND_STOP, FIND_CONTINUE)
+    ):
+        fill = functools.partial(save, start, template, texts, wrap)
+        usual = fill("par-contenu", replace_from(lambda document: document.Content))
+        for name, replace_in in others.items():
 
-                def compare():
-                    found = save(template, texts, wrap, "autrement", replace_in)
-                    return [text for text, one, other in zip(texts, usual, found, strict=True) if one != other]
+            def compare():
+                found = fill("autrement", replace_in)
+                return [text for text, one, other in zip(texts, usual, found, strict=True) if one != other]
 
-                program.ask(f"{name} dans {template}, Wrap={wrap} : autres réponses", compare, is_same)
+            program.ask(f"{name} dans {template}{kind}, Wrap={wrap} : autres réponses", compare, is_same)
 
 
 def ask_about_save(program, folder):
@@ -623,15 +640,16 @@ def ask_about_arguments(program, folder):
                 call = functools.partial(fill, False, "", VALUES[label], method=method)
                 program.ask(f"{method}, {extension}, AddToRecentFiles : {label}", lambda: call() == usual)
 
-    texts = "Titre du dossier", "Sujet du dossier", "Autrice du dossier", "Mots du dossier"
     titled, pdf = folder / "titre.docx", folder / "titre.pdf"
-    titled.write_bytes(with_properties(template.read_bytes(), *texts))
+    titled.write_bytes(with_properties(template.read_bytes(), *CORE_PROPERTIES))
     document = program.open(str(titled), False, True)
 
     def ask_for_pdf(case, export):
         """Fait un PDF, et dit quelles propriétés du document il garde."""
         pdf.unlink(missing_ok=True)
-        program.ask(f"PDF par {case}", export, lambda: [text for text in texts if text.encode() in pdf.read_bytes()])
+        program.ask(
+            f"PDF par {case}", export, lambda: [text for text in CORE_PROPERTIES if text.encode() in pdf.read_bytes()]
+        )
 
     ask_for_pdf("SaveAs2", lambda: document.SaveAs2(str(pdf), PDF))
     for value in (True, False):
@@ -662,52 +680,238 @@ def ask_about_compatibility(program, folder):
                 program.ask(case, lambda: call() == usual)
 
 
+def make_dotx(docx):
+    """Écrit à côté d'un DOCX le DOTX de même contenu."""
+    dotx = docx.with_suffix(".dotx")
+    dotx.write_bytes(as_kind(docx.read_bytes(), "dotx"))
+    return dotx
+
+
+def without_number(document):
+    """Donne le nom d'un document, ou « Document » pour « Document1 » : le numéro dépend des questions d'avant."""
+    return document.Name.rstrip("0123456789")
+
+
+def read_main_type(path):
+    """Dit si un fichier est un document ou un modèle."""
+    with zipfile.ZipFile(path) as package:
+        return re.search(rb"(\w+)\.main\+xml", package.read("[Content_Types].xml"))[1].decode()
+
+
 def ask_to_add(program, folder):
-    """Crée un document d'après un modèle."""
-    application, template = program.application, folder / "a.dotx"
-    template.write_bytes(as_dotx((folder / "a.docx").read_bytes()))
+    """Crée un document d'après un modèle, avec chaque nom et chaque valeur des autres arguments."""
+    application, docx = program.application, folder / "a.docx"
+    dotx = make_dotx(docx)
     ask_for_numbers(program, "Documents", application.Documents, ("Add",))
 
-    def add(*arguments):
-        document = application.Documents.Add(*arguments)
-        program.opened.append(document)
-        return read_properties(document, folder)
+    def ask(label, name):
+        program.ask(f"Documents.Add, {label}", lambda: read_properties(program.add(name), folder))
+        program.close_all()
 
-    for case, arguments in {
+    files = {"DOTX": dotx, "DOCX": docx, "fichier absent": folder / "absent.dotx", "dossier": folder}
+    with network_drive(Path(folder.anchor)):
+        for label, name in {
+            **name_each_way(files | {"dossier absent": folder / "absent" / "a.dotx"}),
+            "DOTX, barres obliques": dotx.as_posix(),
+            "DOTX, chemin avec ..": rf"{folder}\autre\..\a.dotx",
+            "DOTX, suivi d'une espace": f"{dotx} ",
+            "lecteur absent": "Q:\\a.dotx",
+            "partage absent": r"\\localhost\absent\a.dotx",
+            **{f"nom : {label}": VALUES[label] for label in ("vide", "nul", "12")},
+        }.items():
+            ask(label, name)
+        with denied(dotx, "(RD)"):
+            for label, name in name_each_way({"lecture interdite": dotx}).items():
+                ask(label, name)
+        with locked(dotx):
+            for label, name in name_each_way({"fichier verrouillé": dotx}).items():
+                ask(label, name)
+
+    def create(*arguments):
+        """Dit si le nouveau document devient le document actif, à la place d'un autre."""
+        program.open(str(folder / "b.docx"), False, True)
+        new = program.add(str(dotx), *arguments)
+        return [without_number(new), application.ActiveDocument.Name == new.Name]
+
+    for position, name in enumerate(("NewTemplate", "DocumentType", "Visible")):
+        for label in ("omis", "vide", "nul", "0", "1", "2", "-1", "True", "False", "'abc'"):
+            # Avec ce type, Word donne un objet qui n'est pas un document.
+            if (name, label) != ("DocumentType", "2"):
+                arguments = *[OMITTED] * position, VALUES[label]
+                program.ask(f"Documents.Add, {name} : {label}", lambda: create(*arguments))
+                program.close_all()
+
+    for label, arguments in {
         "sans argument": (),
-        "DOTX": (str(template),),
-        "DOTX de nouveau": (str(template),),
-        "DOTX, NewTemplate=False, DocumentType=0": (str(template), False, 0),
-        "DOTX, NewTemplate=True": (str(template), True),
-        "DOCX": (str(folder / "a.docx"),),
         "nom vide": ("",),
-        "fichier absent": (str(folder / "absent.dotx"),),
+        "nom omis": (OMITTED,),
+        "nom entre guillemets": (f'"{dotx}"',),
+        "nom sans extension": (str(folder / "a"),),
+        "nom sans dossier": ("a.dotx",),
     }.items():
-        program.ask(f"Documents.Add, {case}", lambda: add(*arguments))
+        program.ask(f"Documents.Add, {label}", lambda: without_number(program.add(*arguments)))
+        program.close_all()
+    program.open(str(dotx), False, True)
+    program.ask("Documents.Add, DOTX déjà ouvert", lambda: without_number(program.add(str(dotx))))
+
+
+def ask_about_new_documents(program, folder):
+    """Suit un document créé par `Documents.Add` d'un enregistrement à l'autre, puis l'enregistre dans son modèle."""
+    application, docx, target = program.application, folder / "a.docx", folder / "nouveau"
+    documents, dotx = application.Documents, make_dotx(docx)
+
+    def ask(case, call, look=None):
+        program.ask(f"Documents.Add, {case}", call, look)
+
+    new = program.add(str(dotx))
+    ask("puis ActiveDocument", lambda: application.ActiveDocument.Name)
+    ask("puis Documents(nom)", lambda: documents(new.Name).Name)
+    ask("puis Close()", lambda: new.Close())
+    program.add(str(dotx), False, 0, False)
+    ask("avec Visible=False, puis ActiveDocument", lambda: application.ActiveDocument.Name)
     program.close_all()
-    new = application.Documents.Add(str(template))
-    program.ask("Documents.Add, puis ActiveDocument", lambda: application.ActiveDocument.Name == new.Name)
-    program.ask("Documents.Add, puis Documents(nom)", lambda: application.Documents(new.Name).Name == new.Name)
-    program.ask("Documents.Add, puis Close()", lambda: new.Close())
-    program.opened.append(application.Documents.Add(str(template), False, 0, False))
-    program.ask("Documents.Add avec Visible=False, puis ActiveDocument", lambda: application.ActiveDocument.Name)
+    new = program.add(str(dotx))
+    replace(new, "{{nom}}", "Dupont")
+    ask("puis un remplacement", lambda: read_properties(new, folder))
     program.close_all()
-    program.ask("Documents.Open, DOTX", lambda: read_properties(program.open(str(template), False, True), folder))
+
+    saves = {"SaveAs2": (DOCX,), "SaveAs2 en PDF": (PDF,), "ExportAsFixedFormat": (PDF, *EXPORT.values())}
+    for save, arguments in saves.items():
+        new = program.add(str(dotx))
+        replace(new, "{{nom}}", "Dupont")
+        getattr(new, save.split()[0])(str(target), *arguments)
+        ask(f"puis {save}", lambda: read_properties(new, folder))
+        if save != "SaveAs2":
+            ask(f"puis {save}, Documents('')", lambda: documents("").Name)
+            new.SaveAs2(str(target), DOCX)
+            ask(f"puis {save}, puis un DOCX", lambda: read_properties(new, folder))
+        replace(new, "{{prenom}}", "Zoé")
+        ask(f"puis {save}, un remplacement et Save", lambda: new.Save())
+        program.close_all()
+    for case, arguments in {"sans format": (), "au format 16": (DEFAULT_FORMAT,)}.items():
+        new, path = program.add(str(dotx)), folder / f"{case}.docx"
+        ask(f"puis SaveAs2 {case}", lambda: new.SaveAs2(str(path), *arguments), lambda: read_main_type(path))
+        program.close_all()
+
+    kept, other = dotx.read_bytes(), program.open(str(folder / "b.docx"), False, True)
+    new = program.add(str(dotx))
+    ask("avec un autre document, parcours", lambda: [document.Name for document in documents])
+    for case, document in {
+        "nouveau document": new,
+        "autre document": other,
+        "nouveau document déjà enregistré ailleurs": new,
+    }.items():
+        if "ailleurs" in case:
+            new.SaveAs2(str(target), DOCX)
+        for save, arguments in saves.items():
+            write = functools.partial(getattr(document, save.split()[0]), str(dotx), *arguments)
+            ask(f"{case} dans le DOTX, {save}", write)
+    ask("DOTX inchangé", lambda: dotx.read_bytes() == kept)
+    new.Close(0)
+    ask("autre document dans le DOTX, une fois le nouveau fermé", lambda: other.SaveAs2(str(dotx), DOCX))
     program.close_all()
+    new = program.add(str(docx))
+    ask("nouveau document dans le DOCX donné comme modèle", lambda: new.SaveAs2(str(docx), DOCX))
+
+
+def ask_about_kinds(program, folder):
+    """Donne un DOCX, un DOTX, un DOCM et un DOTM sous chaque extension, puis enregistre un DOTX ouvert."""
+    docx, broken = folder / "a.docx", folder / "abîmé.dotx"
+    ways, dotx = {"Open": program.open, "Add": program.add}, make_dotx(docx)
+    kinds = {"docx": docx.read_bytes()} | {kind: as_kind(docx.read_bytes(), kind) for kind in ("dotx", "docm", "dotm")}
+    for kind, template in kinds.items():
+        for extension in (*kinds, "tmp"):
+            path = folder / f"{kind}.{extension}"
+            path.write_bytes(template)
+            for method, start in ways.items():
+                case = f"Documents.{method}, {kind.upper()} nommé en .{extension}"
+                program.ask(case, lambda: without_number(start(str(path))))
+                program.close_all()
+    broken.write_bytes(b"pas un zip")
+    for method, start in ways.items():
+        program.ask(f"Documents.{method}, DOTX abîmé", lambda: start(str(broken)).Name)
+
+    document, saved = program.open(str(dotx), False, True), folder / "nouveau.docx"
+    save = functools.partial(document.SaveAs2, str(saved), DEFAULT_FORMAT)
+    program.ask("DOTX ouvert, SaveAs2, format 16", save, lambda: read_main_type(saved))
+    program.close_all()
+    document = program.open(str(dotx), False, False)
+    save = functools.partial(document.SaveAs2, str(dotx), DOCX)
+    program.ask("DOTX ouvert, SaveAs2 dans son fichier, format 12", save, lambda: read_main_type(dotx))
+    program.close_all()
+    make_dotx(docx)
+    document = program.open(str(dotx), False, False)
+    program.ask("DOTX ouvert", lambda: read_properties(document, folder))
+    for case, path, save in (
+        ("Save", dotx, lambda: document.Save()),
+        ("SaveAs2 sans format", folder / "sans-format.dotx", lambda: document.SaveAs2(str(folder / "sans-format"))),
+        ("SaveAs2, format 12", saved, lambda: document.SaveAs2(str(saved), DOCX)),
+        ("SaveAs2 sans format, ensuite", saved, lambda: document.SaveAs2(str(saved))),
+        ("Save, ensuite", saved, lambda: document.Save()),
+    ):
+        # Sinon, `Save` n'écrirait rien.
+        document.Saved = False
+        program.ask(f"DOTX ouvert, {case}", save, lambda: read_main_type(path))
+
+
+def ask_what_changes(program, folder):
+    """Dit ce que Word change dans un document créé ou ouvert d'après un modèle : parties, champs et propriétés."""
+    documents, saved = program.application.Documents, folder / "rempli.docx"
+    ways = tuple(itertools.product((".dotx", ".docx"), ("Add", "Open")))
 
     def fill(method, source):
-        return fill_and_save(getattr(application.Documents, method)(str(source)), folder / "rempli.docx")
+        return fill_and_save(getattr(documents, method)(str(source)), saved)
 
     for docx in (folder / "a.docx", folder / "template-emplacements.docx"):
-        usual, dotx = fill("Open", docx), docx.with_suffix(".dotx")
-        dotx.write_bytes(as_dotx(docx.read_bytes()))
-        for method, source in (("Add", dotx), ("Open", dotx), ("Add", docx)):
+        make_dotx(docx)
+        usual = fill("Open", docx)
+        for extension, method in ways[:-1]:
+            source = docx.with_suffix(extension)
 
             def compare():
                 filled = fill(method, source)
                 return sorted(part for part in usual.keys() | filled.keys() if usual.get(part) != filled.get(part))
 
             program.ask(f"{source.name} par {method}, rempli : parties autres que celles du DOCX ouvert", compare)
+
+    template = (folder / "a.docx").read_bytes()
+    here = '<w:p><w:bookmarkStart w:id="9" w:name="ici"/><w:r><w:t>Ici</w:t></w:r><w:bookmarkEnd w:id="9"/></w:p>'
+    for group, codes in {"champs": FIELDS, "dates": DATES}.items():
+        source, with_fields = folder / f"{group}.docx", with_body(template, here)
+        names = {code: code.split()[0] for code in codes}
+        for place, add in FIELD_PLACES.items():
+            results = {code: f"<w:r><w:t>[{place}, {name}]</w:t></w:r>" for code, name in names.items()}
+            fields = (f"<w:p>{field(f' {code} ', result=result)}</w:p>" for code, result in results.items())
+            with_fields = add(with_fields, "".join(fields))
+        source.write_bytes(with_fields)
+        make_dotx(source)
+        for extension, method in ways:
+
+            def find_changes():
+                fill(method, source.with_suffix(extension))
+                shown = {*itertools.chain(*read_texts(saved).values())}
+                return {
+                    place: [name for name in names.values() if f"[{place}, {name}]" not in shown]
+                    for place in FIELD_PLACES
+                }
+
+            program.ask(f"{group}{extension} par {method} : champs mis à jour", find_changes)
+
+    source, pdf = folder / "titre.docx", folder / "titre.pdf"
+    source.write_bytes(with_properties(template, *CORE_PROPERTIES))
+    make_dotx(source)
+    for extension, method in ways:
+
+        def read_kept():
+            document = getattr(documents, method)(str(source.with_suffix(extension)))
+            document.SaveAs2(str(pdf), PDF)
+            document.SaveAs2(str(saved), DOCX)
+            document.Close(0)
+            with zipfile.ZipFile(saved) as package:
+                files = {"DOCX": package.read("docProps/core.xml"), "PDF": pdf.read_bytes()}
+            return {name: [text for text in CORE_PROPERTIES if text.encode() in read] for name, read in files.items()}
+
+        program.ask(f"titre{extension} par {method} : propriétés gardées", read_kept)
 
 
 def ask_after_close(program, folder):
@@ -757,6 +961,9 @@ SUBJECTS = {
     "arguments": ask_about_arguments,
     "compatibilite": ask_about_compatibility,
     "add": ask_to_add,
+    "nouveau": ask_about_new_documents,
+    "sortes": ask_about_kinds,
+    "changements": ask_what_changes,
     "apres-close": ask_after_close,
     "apres-quit": ask_after_quit,
 }

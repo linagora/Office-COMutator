@@ -81,9 +81,15 @@ def workbook():
     return output.getvalue()
 
 
-def as_dotx(docx):
-    """Fait d'un DOCX un modèle DOTX, qui n'en diffère que par le type du corps."""
-    return damaged(docx, "[Content_Types].xml", lambda part: part.replace(b".document.main+xml", b".template.main+xml"))
+def as_kind(docx, kind):
+    """Fait d'un DOCX un « dotx », un « docm » ou un « dotm », qui n'en diffère que par le type du corps."""
+    usual = b"vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"
+    other = {
+        "dotx": usual.replace(b"document.main", b"template.main"),
+        "docm": b"vnd.ms-word.document.macroEnabled.main+xml",
+        "dotm": b"vnd.ms-word.template.macroEnabledTemplate.main+xml",
+    }[kind]
+    return damaged(docx, "[Content_Types].xml", lambda part: part.replace(usual, other))
 
 
 def damaged_templates(template, hard_cases):
@@ -98,7 +104,7 @@ def damaged_templates(template, hard_cases):
         "fichier tronqué": half(template),
         "types absents": damaged(template, "[Content_Types].xml"),
         "classeur": workbook(),
-        "contenu d'un modèle DOTX": as_dotx(template),
+        "contenu d'un modèle DOTX": as_kind(template, "dotx"),
         "corps absent": damaged(template, "word/document.xml"),
         "corps tronqué": damaged(template, "word/document.xml", half),
         "styles tronqués": damaged(template, "word/styles.xml", half),

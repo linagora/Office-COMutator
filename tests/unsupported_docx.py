@@ -362,6 +362,10 @@ def with_recent_chart(template):
     )
 
 
+# Titre, sujet, auteur et mots-clés d'un modèle, à lui donner par `with_properties`.
+CORE_PROPERTIES = "Titre du dossier", "Sujet du dossier", "Autrice du dossier", "Mots du dossier"
+
+
 def with_properties(template, title, subject, creator, keywords):
     """Ajoute des propriétés à un DOCX qui n'en a pas."""
     package = "http://schemas.openxmlformats.org/package/2006"
@@ -415,18 +419,56 @@ def with_compatibility_mode(template, mode):
     return with_settings(template, f"<w:compat><w:compatSetting {setting}/></w:compat>")
 
 
+def with_header(template, content):
+    """Ajoute un en-tête à un DOCX qui n'en a pas."""
+    return with_margin(template, "header", "hdr", content)
+
+
 def with_footer(template, content):
     """Ajoute un pied de page à un DOCX qui n'en a pas."""
+    return with_margin(template, "footer", "ftr", content)
+
+
+def with_margin(template, kind, root, content):
     relations = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
-    section = f'<w:sectPr><w:footerReference xmlns:r="{relations}" w:type="default" r:id="footer"/>'.encode()
+    section = f'<w:sectPr><w:{kind}Reference xmlns:r="{relations}" w:type="default" r:id="{kind}"/>'.encode()
     template = damaged(template, "word/document.xml", lambda part: part.replace(b"<w:sectPr>", section))
-    return with_part(template, "footer", "ftr", content)
+    return with_part(template, kind, root, content)
 
 
 def with_note(template, content):
     """Ajoute une note de bas de page à un DOCX qui n'en a pas."""
     template = with_body(template, '<w:p><w:r><w:footnoteReference w:id="1"/></w:r></w:p>')
     return with_part(template, "footnotes", "footnotes", f'<w:footnote w:id="1">{content}</w:footnote>')
+
+
+def with_text_box(template, content):
+    return with_body(template, f"<w:p><w:r>{text_box(content)}</w:r></w:p>")
+
+
+# Endroits où un champ peut se trouver.
+FIELD_PLACES = {
+    "corps": with_body,
+    "zone de texte": with_text_box,
+    "note": with_note,
+    "en-tête": with_header,
+    "pied de page": with_footer,
+}
+# Un champ de chaque sorte. FILLIN n'y est pas, car Word ouvrirait une fenêtre. « ici » est un signet.
+FIELDS = (
+    *("= 1 + 1", "ADDRESSBLOCK", "ADVANCE \\d 0", "ASK question x", "AUTHOR", "AUTOTEXT absent", "AUTOTEXTLIST a"),
+    *("BIBLIOGRAPHY", "CITATION x", "COMMENTS", "COMPARE a = a", "CREATEDATE", "DATABASE \\d C:\\\\absent.mdb"),
+    *("DOCPROPERTY Title", "DOCVARIABLE a", "EDITTIME", "EQ \\f(1,2)", "FILENAME", "FILESIZE", "FORMCHECKBOX"),
+    *("FORMDROPDOWN", "FORMTEXT", "GOTOBUTTON a b", "GREETINGLINE", "HYPERLINK http://localhost/", "IF 1 = 1 a b"),
+    *("INCLUDEPICTURE C:\\\\absent.png", "INCLUDETEXT C:\\\\absent.docx", "INDEX", "INFO Title", "KEYWORDS"),
+    *("LASTSAVEDBY", "LINK Excel.Sheet.12 C:\\\\absent.xlsx a", "LISTNUM", "MACROBUTTON a b", "MERGEFIELD Nom"),
+    *("MERGEREC", "MERGESEQ", "NEXT", "NOTEREF ici", "NUMCHARS", "NUMPAGES", "NUMWORDS", "PAGE", "PAGEREF ici"),
+    *("QUOTE a", "REF ici", "REVNUM", "SECTION", "SECTIONPAGES", "SEQ Figure", "SET signet a", "STYLEREF 1"),
+    *("SUBJECT", "SYMBOL 65", "TEMPLATE", "TITLE", "TOA \\c 1", "TOC \\o 1-3", "USERADDRESS", "USERINITIALS"),
+    "USERNAME",
+)
+# À part des autres : dans un document qui en a une, Word recalcule aussi IF, même en l'ouvrant.
+DATES = ("DATE", "PRINTDATE", "SAVEDATE", "TIME")
 
 
 def with_style(template, kind, name, content):
