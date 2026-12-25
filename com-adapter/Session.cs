@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 
@@ -28,10 +29,16 @@ sealed class Session
         transport.Send("POST", "/alive", new byte[0]);
     }
 
-    /// <summary>Ouvre un document avec le contenu d'un modèle, et renvoie son identifiant.</summary>
-    public string Open(byte[] template)
+    /// <summary>
+    /// Ouvre un document avec le contenu d'un modèle, par cette méthode de Documents, et renvoie son identifiant. Du
+    /// nom du modèle, le proxy ne reçoit que l'extension, et seulement si elle annonce une sorte de document Word.
+    /// </summary>
+    public string Open(string method, string path, byte[] template)
     {
-        return Json.Read<Dictionary<string, string>>(Perform("documents", template))["document"];
+        string extension = Path.GetExtension(path).TrimStart('.').ToLowerInvariant();
+        string announced = extension is "docx" or "dotx" or "docm" or "dotm" ? "&extension=" + extension : "";
+        byte[] answer = Perform("documents?method=" + method + announced, template);
+        return Json.Read<Dictionary<string, string>>(answer)["document"];
     }
 
     /// <summary>Remplace dans le corps d'un document, et dit si le texte cherché a été trouvé.</summary>

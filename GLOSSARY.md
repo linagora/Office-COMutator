@@ -37,8 +37,11 @@ _Éviter_ : adaptateur (seul)
 ### Documents
 
 **Modèle** :
-Le document que l'application cliente ouvre pour le remplir.
+Le document que l'application cliente ouvre pour le remplir, ou d'après lequel elle en crée un : un DOCX ou un DOTX.
 _Éviter_ : template, gabarit
+
+**Nouveau document** :
+Un document créé d'après un modèle (`Documents.Add`), et non ouvert. Il n'a pas de fichier tant qu'il n'est pas enregistré.
 
 **Repère** :
 Un texte à remplacer dans un modèle, comme `{{nom}}`.
