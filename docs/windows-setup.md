@@ -191,4 +191,4 @@ Les objets `Application` demandés en même temps sont créés l'un après l'aut
 
 - **Limité à ce projet** : `winget uninstall --id Python.Python.3.13`, puis supprimer `%LOCALAPPDATA%\Office-COMutator`.
 
-Ni le retour à un snapshot, ni la désinstallation de Python n'ont encore été essayés.
+Le retour à un snapshot [a été essayé](findings.md#résultat-de-la-porte-g4). La désinstallation de Python ne l'a pas été.
