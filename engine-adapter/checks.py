@@ -79,6 +79,15 @@ PREFIXES = {
 # Seuls contenus que les moteurs lisent dans un bloc qui en donne plusieurs versions, ou dont ils ne perdent que la
 # mise en forme.
 SAFE_ALTERNATES = {"drawing", "pict", "numFmt", "rFonts"}
+# Premiers octets des images que les deux moteurs gardent : PNG, JPEG, GIF, WMF, EMF, et BMP sans compression dont
+# l'en-tête a la taille la plus courante, 40 octets.
+KEPT_PICTURES = re.compile(
+    rb"\x89PNG|\xff\xd8\xff|GIF8|\xd7\xcd\xc6\x9a|\x01\0\x09\0|\x01\0\0\0.{36} EMF"
+    rb"|BM.{12}\x28\0\0\0.{12}[\0\3]\0\0\0",
+    re.DOTALL,
+)
+# Premiers octets d'un XML, comme un SVG : une marque d'encodage peut-être, puis « < ».
+XML_START = re.compile(rb"(\xef\xbb\xbf|\xff\xfe|\xfe\xff)?[\0\s]*<")
 # Au-delà, les moteurs perdent sans le dire l'élément, et tout ce qui le suit dans la partie.
 MAX_NESTED_ELEMENTS = 256
 OFF = {"0", "false", "off"}
@@ -119,7 +128,7 @@ def is_sound_docx(docx, max_size=math.inf):
             # Un modèle de Word (DOTX) ou un document à macros (DOCM) a le même contenu, mais un autre type.
             if not types.get(f"/{body}", types.get("xml", "")).endswith(".document.main+xml"):
                 return False
-            check_charts(archive, parts)
+            check_relations(archive, parts)
         (root, _), *references = parts[body]
         linked = targets(parts, body)
         return root == "document" and all(linked[NOTES.get(name, link["id"])] in parts for name, link in references)
@@ -192,8 +201,8 @@ def elements(part):
     Un champ, simple ou composé, est donné à sa fin sous le nom « field ». Ses attributs disent aussi son code, `instr`,
     avec celui d'un champ imbriqué entre accolades, le texte de son résultat, `result`, et s'il est dans une zone de
     texte, `boxed`.
-    Lève `Unsupported` si un nom ne porte pas le préfixe que les moteurs attendent ou si trop d'éléments sont imbriqués,
-    et `ValueError` devant une DTD.
+    Lève `Unsupported` devant un nom sans le préfixe que les moteurs attendent, une image seulement liée à un fichier ou
+    trop d'éléments imbriqués. Lève `ValueError` devant une DTD.
     """
     found, parents, fields = [], [""], []
 
@@ -210,6 +219,8 @@ def elements(part):
         attributes = {split_name(key)[1]: value for key, value in attributes.items()}
         if "ProcessContent" in attributes:
             raise Unsupported("le modèle contient du texte dans un balisage étranger à Word")
+        if name in ("blip", "imagedata") and is_only_linked(attributes):
+            raise Unsupported("le modèle contient une image seulement liée à un fichier, que le moteur perdrait")
         if space in NAMESPACES:
             found.append((name, parents[-1], attributes))
             match name, attributes.get("fldCharType"):
@@ -248,6 +259,12 @@ def elements(part):
         parser.Parse(content, not content)
         yield from found
         found.clear()
+
+
+def is_only_linked(attributes):
+    """Dit si une image, d'un dessin récent ou ancien, donne l'adresse d'un fichier sans en avoir de copie."""
+    linked, copied = (map(attributes.get, names) for names in (("link", "href", "src"), ("embed", "id", "pict")))
+    return any(linked) and not any(copied)
 
 
 def split_name(name):
@@ -307,21 +324,43 @@ def check_support(name, parent, attributes):
         raise Unsupported(f"le modèle contient {UNSUPPORTED[name]}")
 
 
-def check_charts(archive, parts):
-    # Un modèle hostile peut mener des milliers de fois au même graphique : ne le lire qu'une fois.
+def check_relations(archive, parts):
+    """Refuse un graphique ou une image que le moteur changerait ou perdrait."""
+    # Un modèle hostile peut mener des milliers de fois au même fichier : ne le lire qu'une fois.
     for kind, target in sorted({(kind, target) for name in parts for _, kind, target in relations(parts, name)}):
-        if kind == "chartEx":
-            raise Unsupported("le modèle contient un graphique d'un genre récent, comme une cascade")
-        if kind != "chart":
-            continue
-        # Les bulles deviendraient un nuage de points, par exemple.
-        if contains(archive, target, rb"<(\w+:)?(area3D|bubble|ofPie|surface3D)Chart\b"):
-            raise Unsupported("le modèle contient un graphique que le moteur change en un autre, comme des bulles")
-        if contains(archive, target, rb"<(\w+:)?datalabelsRange\b"):
-            raise Unsupported("le modèle contient un graphique aux étiquettes prises dans des cellules")
-        # Euro-Office peut ajouter au graphique un classeur vide, et Word n'ouvre alors plus le DOCX rendu.
-        if not contains(archive, target, rb"<(\w+:)?externalData\b"):
-            raise Unsupported("le modèle contient un graphique sans classeur")
+        match kind:
+            case "chartEx":
+                raise Unsupported("le modèle contient un graphique d'un genre récent, comme une cascade")
+            case "chart":
+                check_chart(archive, target)
+            case "image":
+                check_picture(archive, target)
+
+
+def check_chart(archive, name):
+    # Les bulles deviendraient un nuage de points, par exemple.
+    if contains(archive, name, rb"<(\w+:)?(area3D|bubble|ofPie|surface3D)Chart\b"):
+        raise Unsupported("le modèle contient un graphique que le moteur change en un autre, comme des bulles")
+    if contains(archive, name, rb"<(\w+:)?datalabelsRange\b"):
+        raise Unsupported("le modèle contient un graphique aux étiquettes prises dans des cellules")
+    # Euro-Office peut ajouter au graphique un classeur vide, et Word n'ouvre alors plus le DOCX rendu.
+    if not contains(archive, name, rb"<(\w+:)?externalData\b"):
+        raise Unsupported("le modèle contient un graphique sans classeur")
+
+
+def check_picture(archive, name):
+    try:
+        with archive.open(name) as picture:
+            start = picture.read(64)
+    except KeyError:
+        # Les moteurs distinguent les majuscules dans ce nom, ce que Word ne fait pas.
+        reason = "une image introuvable sous le nom que donne son lien, majuscules comprises"
+        raise Unsupported(f"le modèle contient {reason}") from None
+    # Un TIFF peut contenir un SVG dans ses commentaires.
+    is_svg = XML_START.match(start) and contains(archive, name, rb"<(\w+:)?svg\b")
+    if not KEPT_PICTURES.match(start) and not is_svg:
+        kept = "ni PNG, JPEG, GIF, SVG, WMF ou EMF, ni BMP ordinaire"
+        raise Unsupported(f"le modèle contient une image que le moteur peut perdre : {kept}")
 
 
 def contains(archive, name, pattern):
@@ -330,13 +369,16 @@ def contains(archive, name, pattern):
 
 
 def relations(parts, name):
-    """Donne (identifiant, type, cible) pour chaque relation d'une partie.
+    """Donne (identifiant, type, cible) pour chaque relation d'une partie à une autre.
 
     Le type est réduit à sa fin, comme « header » : son début change dans un DOCX « strict ».
     """
     folder, file = os.path.split(name)
     for _, relation in parts.get(os.path.join(folder, "_rels", file + ".rels"), [])[1:]:
-        yield relation["Id"], relation["Type"].rpartition("/")[2], full_name(folder, relation["Target"])
+        kind = relation["Type"].rpartition("/")[2]
+        # Une image liée à un fichier n'est pas dans l'archive. `elements` a vu si le document en a une copie.
+        if kind != "image" or relation.get("TargetMode") != "External":
+            yield relation["Id"], kind, full_name(folder, relation["Target"])
 
 
 def targets(parts, name):

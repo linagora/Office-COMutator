@@ -443,7 +443,8 @@ Les moteurs perdent ou changent le contenu de ces modèles, ou n'y remplacent pa
 
 - le document importé, le sous-document et le contrôle de texte enrichi lié à des données ;
 - l'excès d'éléments XML imbriqués, et le préfixe inhabituel dans un SmartArt ;
-- le graphique d'un genre récent, en secteurs de secteur, en aires ou en surface 3D, ou aux étiquettes prises dans des cellules.
+- le graphique d'un genre récent, en secteurs de secteur, en aires ou en surface 3D, ou aux étiquettes prises dans des cellules ;
+- l'image WebP, le BMP peu courant, et l'image dont le lien n'a pas les mêmes majuscules que son fichier.
 
 La liste des modèles refusés :
 
@@ -455,9 +456,10 @@ La liste des modèles refusés :
 - **Texte** : guide phonétique, sens d'écriture imposé, trait d'union conditionnel, tabulation d'alignement, numéro de page ou date d'un ancien format.
 - **Graphiques** ([détail](findings.md#limites-constatées)) : en bulles, en secteurs de secteur, en aires ou en surface 3D, que les moteurs changent en un autre genre ; aux étiquettes prises dans des cellules, qu'Euro-Office perd ; sans classeur, car Word pourrait ne plus ouvrir le document rendu ; d'un genre récent, comme la cascade, l'entonnoir ou l'histogramme, jamais comparé à Word.
 - **Symboles** : dans un graphique, un SmartArt ou une formule, un symbole dont les moteurs effacent la police ou le signe ([détail](findings.md#limites-constatées)).
+- **Images** ([détail](findings.md#limites-constatées)) : tout format que l'un des moteurs peut perdre, ou imprimer en noir. Ils gardent PNG, JPEG, GIF, SVG, WMF, EMF et le BMP ordinaire : sans compression ni transparence, avec un en-tête de 40 octets. TIFF, WebP, AVIF et EMZ sont donc refusés. Sont refusées aussi une image seulement liée à un fichier, sans copie dans le document, et une image introuvable sous le nom exact que donne son lien, majuscules comprises. Une fois convertie en PNG et copiée dans le document, l'image est acceptée.
 - **Autres** : balisage XML personnalisé, ligne de tableau masquée, document importé, sous-document, protection contre les modifications. Une protection inactive est acceptée, sauf celle qui impose le suivi des modifications : les moteurs activent alors ce suivi.
 
-La liste vient d'essais : un contenu qui n'y figure pas et que le moteur perdrait n'est pas détecté.
+La liste vient d'essais. Sauf pour les images, un contenu qui n'y figure pas et que le moteur perdrait n'est donc pas détecté.
 
 Les autres modèles qui affichent la date du jour sont acceptés, mais ne sont rendus [qu'en DOCX](#pdf). Word y met la date du jour à chaque ouverture, comme dans le modèle. Un logiciel qui ne met pas les champs à jour, comme les deux moteurs, montre la date enregistrée dans le modèle.
 
@@ -475,7 +477,7 @@ Relevé en ouvrant puis en enregistrant une propriété à la fois, avec chacune
 - **Pages** : alignement vertical, bac de l'imprimante, sens d'écriture vertical ou de droite à gauche, report des notes de fin à la section suivante.
 - **Document** : variables, affichage du fond de page, polices incorporées, lien entre deux zones de texte.
 - **Réglages** : impression en livret ou à deux pages par feuille, réglages fins de la ponctuation et des bordures de page, plupart des réglages de compatibilité avec d'anciennes versions de Word.
-- **Images** : BMP et TIFF deviennent des JPEG, un peu moins nets, et la copie en PNG d'une image SVG est refaite. Euro-Office change aussi EMF et WMF en SVG, avec une copie en PNG. PNG, JPEG et GIF restent identiques.
+- **Images** : un BMP devient un JPEG, un peu moins net, et la copie en PNG d'une image SVG est refaite. Euro-Office change aussi EMF et WMF en SVG, avec une copie en PNG. PNG, JPEG et GIF restent identiques. D'une image liée à un fichier, seule la copie est gardée, sans le lien.
 - **Écrits autrement** : un caractère spécial devient une lettre dans sa police, et un dessin VML, comme un filigrane, une forme plus récente.
 
 ## Piège de pywin32

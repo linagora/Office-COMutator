@@ -154,6 +154,24 @@ def drawing(namespace, content):
     )
 
 
+def picture(link):
+    """Un paragraphe avec une image. L'attribut `link` désigne son fichier."""
+    namespace, relations = f"{DRAWINGML}/picture", "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    return drawing(
+        namespace,
+        f'<pic:pic xmlns:pic="{namespace}" xmlns:r="{relations}"><pic:nvPicPr><pic:cNvPr id="8" name="8"/>'
+        f"<pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip {link}/><a:stretch><a:fillRect/></a:stretch>"
+        f'</pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext {SQUARE}/></a:xfrm><a:prstGeom prst="rect"/>'
+        "</pic:spPr></pic:pic>",
+    )
+
+
+def old_picture(link):
+    """La même image dans un ancien format."""
+    relations = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    return old_drawing(f'<v:rect {OLD_SIZE}><v:imagedata xmlns:r="{relations}" {link}/></v:rect>')
+
+
 def group(name, content):
     """Un groupe de dessins récents : « wgp », ou « grpSp » s'il est dans un autre."""
     frame = f'<a:off x="0" y="0"/><a:ext {SQUARE}/><a:chOff x="0" y="0"/><a:chExt {SQUARE}/>'
@@ -316,6 +334,18 @@ def with_chart(template, workbook='<c:externalData r:id="workbook"/>', kind="pie
         f'<c:ser><c:idx val="0"/><c:order val="0"/><c:cat>{values.format("str")}</c:cat>'
         f"<c:val>{values.format('num')}</c:val>{labels}</c:ser></c:{kind}></c:plotArea></c:chart>"
         f"{workbook}</c:chartSpace>",
+    )
+
+
+def with_picture(template, content, link='r:embed="image"'):
+    """Ajoute une image. Son nom ne dit pas son format : Word et les moteurs le lisent dans le fichier."""
+    return add_part(
+        with_body(template, picture(link)),
+        "word/media/image",
+        "image/png",
+        "word/_rels/document.xml.rels",
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image",
+        content,
     )
 
 
