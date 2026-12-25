@@ -2,7 +2,7 @@
 
 Faire tourner **sans Word** une application Windows qui pilote Word par COM : un adaptateur COM local transmet les appels à un proxy, qui produit les documents avec un moteur libre. L'application ne change que le nom qu'elle demande, `PocWord.Application` au lieu de `Word.Application` ([pourquoi](docs/adr/0004-nom-propre-a-l-adaptateur-com.md)).
 
-**État : phase 3 terminée.** Le proxy remplit un modèle et rend le DOCX et le PDF par son [API](docs/api.md), avec les deux moteurs. L'adaptateur COM fait de même pour l'application cliente de démonstration : dans une VM Windows, ses documents sont conformes à ceux de Word, qui ne démarre pas. Une seule application écrite pour Word [a été essayée](docs/findings.md#une-application-écrite-pour-word), docx2pdf. Bilan, constats et licences : [docs/findings.md](docs/findings.md). Architecture : [docs/architecture.md](docs/architecture.md).
+**État : phase 3 terminée.** Le proxy remplit un modèle et rend le DOCX et le PDF par son [API](docs/api.md), avec les deux moteurs. L'adaptateur COM fait de même pour l'application cliente de démonstration : dans une VM Windows, ses documents sont conformes à ceux de Word, qui ne démarre pas. Trois programmes écrits pour Word ont été essayés : [docx2pdf](docs/findings.md#une-application-écrite-pour-word), un [script AutoIt](docs/findings.md#un-script-autoit) et une [macro enregistrée](docs/findings.md#une-macro-enregistrée). Cette macro a été récrite en VBScript, et trois de ses instructions changent aussi. Bilan, constats et licences : [docs/findings.md](docs/findings.md). Architecture : [docs/architecture.md](docs/architecture.md).
 
 ## Principes
 

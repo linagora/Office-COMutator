@@ -1,6 +1,6 @@
 # Constats
 
-Relevés du 22 au 24 décembre 2026. Tout ce qui n'a pas été testé est signalé comme tel.
+Relevés du 22 au 25 décembre 2026. Tout ce qui n'a pas été testé est signalé comme tel.
 
 ## Résultat de la porte G3
 
@@ -43,7 +43,7 @@ documents produits en 10.0 s
 
 **Recommandation : Go pour la phase 4.** Risques qui restent :
 
-- Une seule application a été essayée avec les vrais moteurs, celle de démonstration, écrite avec pywin32. Depuis, [docx2pdf](#une-application-écrite-pour-word) l'a été aussi, avec la même bibliothèque. Une application compilée avec la bibliothèque de types de Word, en VB6 ou en .NET, peut l'appeler autrement. VBScript et PowerShell n'ont été essayés qu'avec un faux moteur.
+- Une seule application a été essayée avec les vrais moteurs, celle de démonstration, écrite avec pywin32. Depuis, [docx2pdf](#une-application-écrite-pour-word), un [script AutoIt](#un-script-autoit) et une [macro enregistrée](#une-macro-enregistrée), jouée en VBScript, l'ont été aussi. Une application compilée avec la bibliothèque de types de Word, en VB6 ou en .NET, peut l'appeler autrement. PowerShell n'a été essayé qu'avec un faux moteur.
 - L'application doit pouvoir changer le nom qu'elle demande. Le PRD veut « zéro changement au client » à la phase 4. Avec un [nom propre à l'adaptateur COM](adr/0004-nom-propre-a-l-adaptateur-com.md), une ligne change : cet écart est accepté.
 - Aucun vrai modèle n'a été essayé, seulement des [modèles publics](#modèles-publics).
 - La VM est en ARM64. Sur un Windows x64, l'adaptateur COM n'a été essayé qu'avec un faux moteur.
@@ -98,7 +98,7 @@ La suite de tests dure environ 3 minutes avec ONLYOFFICE et 4 min 30 avec Euro-O
 - Une application compilée avec cette bibliothèque, en VB6 ou en .NET, peut appeler Word par un autre chemin que pywin32. Rien n'a été essayé.
 - La VM est en ARM64, alors que les postes réels sont sans doute en x64. Risque levé depuis : l'adaptateur COM [démarre sur les deux](#adaptateur-com), depuis des applications de 32 et de 64 bits.
 - La connexion de la VM au service n'est pas testée. Risque levé depuis, par la [porte G3](#résultat-de-la-porte-g3).
-- Le modèle d'essai est simple. Sur quarante [modèles publics](#modèles-publics), sept sont refusés et sept ne sont rendus qu'en DOCX. Il reste à passer de vrais modèles, vidés de toute donnée. [Une commande](../README.md#essayer-ses-modèles) le fait, sans attendre l'adaptateur COM.
+- Le modèle d'essai est simple. Sur quarante [modèles publics](#modèles-publics), six sont refusés et sept ne sont rendus qu'en DOCX. Il reste à passer de vrais modèles, vidés de toute donnée. [Une commande](../README.md#essayer-ses-modèles) le fait, sans attendre l'adaptateur COM.
 
 ## Résultat de la porte G1
 
@@ -341,6 +341,66 @@ Essai du 24 décembre 2026 dans la VM : dix documents de ce projet en un seul la
   Il manque le plus souvent Calibri Light et Verdana. Un site qui tient à la mise en page doit donc [ajouter ses polices](../README.md#ajouter-des-polices).
 - Aucun DOCX d'origine n'a changé, et aucune fenêtre ne s'est ouverte.
 - **`SaveAs` est l'ancien nom de `SaveAs2`, et Word fait la même chose avec les deux.** Il donne les mêmes réponses aux mêmes 194 questions. Il a enregistré avec chacun les 44 documents de l'essai et trois modèles de test : les 47 PDF et les 47 DOCX sont identiques, aux dates et aux identifiants tirés au hasard près.
+
+## Un script AutoIt
+
+**Un script AutoIt, écrit avec la bibliothèque Word de ce langage, marche avec chacun des deux moteurs quand une seule de ses lignes change.** Il remplace 22 textes dans trois modèles, et en tire sept DOCX et sept PDF. Les DOCX ont le texte et la structure de ceux de Word. Les PDF en ont les mots, et chacun commence à sa place. Word ne démarre pas.
+
+Essai du 25 décembre 2026 dans la VM, avec AutoIt 3.3.18.0. Il est gratuit, mais sa [licence](https://www.autoitscript.com/autoit3/docs/license.htm) n'est pas libre : il a servi depuis un dossier temporaire, et rien n'en est dans ce dépôt. Les modèles sont celui de démonstration et deux [modèles publics](#modèles-publics), une [lettre du NHS England](https://www.england.nhs.uk/wp-content/uploads/2023/02/B2012iv-patient-letter-template-appointment-reminder.docx) et une [lettre des archives nationales américaines](https://www.archives.gov/files/federal-register/write/handbook/ibr-request-letter.docx). La ligne qui change :
+
+```autoit
+; Avec Word
+$oWord = _Word_Create(False)
+; Avec l'adaptateur COM
+$oWord = ObjCreate("PocWord.Application")
+```
+
+`_Word_Create` ne sait demander que `Word.Application`. Sans elle, `_Word_Quit` n'envoie pas `Quit` : l'adaptateur COM s'arrête quand le script lâche son objet.
+
+| | Word | ONLYOFFICE Docs Community | Euro-Office |
+|---|---|---|---|
+| Fichiers conformes, en 64 puis en 32 bits | référence | 14/14, puis 14/14 | 14/14, puis 14/14 |
+| Remplir un modèle, en deux ou trois documents | 6,9 à 9,9 s | 2,2 à 3,0 s | 2,9 à 4,3 s |
+
+- **Ce que « conforme » veut dire ici** : un DOCX a le texte et la structure de celui de Word. Un PDF en a les mots, et chacun commence à 0,7 pt au plus de sa place.
+- **Le contrôle de la [phase 4](#comparaison-avec-word) est plus sévère : il signale quatre des sept PDF**, ceux des deux lettres. Il mesure aussi la fin et la hauteur de chaque mot, et compare leur ordre :
+  - les polices libres ont un autre dessin que celles de Microsoft : le « 1 » finit jusqu'à 1,6 pt plus loin, et le tiret bas est 1,2 pt plus haut ;
+  - Word compte le logo de la première lettre comme un caractère, les moteurs non ;
+  - dans cette lettre, Euro-Office écrit une zone de texte [plus tôt que Word](compatibility-matrix.md#pdf).
+- **Durées** : celles du programme entier, relevées une fois par modèle. Pourquoi Word est plus lent avec ce script qu'avec la [macro](#une-macro-enregistrée) n'a pas été cherché.
+- **Avec `_Word_DocAdd`**, qui crée un [nouveau document](compatibility-matrix.md#nouveau-document) d'après un DOTX, les trois mêmes modèles donnent le même résultat. De même avec `Documents.Add` en VBScript.
+
+Fonctions de la bibliothèque `Word.au3`, d'après la [commande qui cherche les membres manquants](../README.md#vérifier-ses-scripts). Celles de la première ligne ont servi à l'essai, sauf `_Word_DocGet` et `_Word_DocSave` :
+
+| Fonctions | Avec l'adaptateur COM |
+|---|---|
+| `_Word_DocOpen`, `_Word_DocAdd`, `_Word_DocGet`, `_Word_DocSave`, `_Word_DocSaveAs`, `_Word_DocExport`, `_Word_DocClose`, `_Word_Quit` | tous leurs membres sont pris en charge |
+| `_Word_DocFindReplace` | de même, sauf dans la sélection (`-1`) |
+| `_Word_DocAttach` | de même, sauf pour chercher un document par son texte |
+| `_Word_DocFind`, `_Word_DocRangeSet`, `_Word_DocTableRead`, `_Word_DocTableWrite`, `_Word_DocPictureAdd`, `_Word_DocLinkAdd`, `_Word_DocLinkGet`, `_Word_DocPrint` | non : elles lisent ou changent une plage, un tableau, une image ou un lien, ou impriment |
+
+## Une macro enregistrée
+
+**Une macro écrite par l'enregistreur de Word ne marche pas telle quelle : il faut en changer trois instructions, en plus du nom demandé.** Récrite en VBScript avec ces changements, elle donne avec chacun des deux moteurs des documents conformes à ceux de Word, qui ne démarre pas.
+
+Essai du 25 décembre 2026 dans la VM, avec les trois modèles du [script AutoIt](#un-script-autoit). Pour chacun, une macro a été enregistrée dans Word : ouvrir, remplacer, enregistrer en DOCX, exporter en PDF, fermer. Les trois instructions y sont à chaque fois :
+
+| Dans la macro | Avec l'adaptateur COM | À écrire à la place |
+|---|---|---|
+| `ChangeFileOpenDirectory`, puis un nom de fichier seul | ce membre manque | le chemin entier dans `Documents.Open` et `SaveAs2` |
+| `CreateBookmarks:=wdExportCreateHeadingBookmarks` | valeur refusée, à cause du [plan de navigation](compatibility-matrix.md#pdf) | `wdExportCreateNoBookmarks` |
+| `ActiveWindow.Close` | ce membre manque | `ActiveDocument.Close wdDoNotSaveChanges` |
+
+Une macro s'exécute dans Word : il fallait donc la sortir de Word. VBScript veut les arguments dans l'ordre et les constantes en nombres. Un seul programme fait le travail des trois macros. Il est le même avec Word et avec un moteur, sauf le nom de l'objet demandé :
+
+| | Word | ONLYOFFICE Docs Community | Euro-Office |
+|---|---|---|---|
+| Fichiers conformes, en 64 puis en 32 bits | référence | 14/14, puis 14/14 | 14/14, puis 14/14 |
+| Remplir un modèle, en deux ou trois documents | 2,3 à 3,0 s | 2,8 à 5,8 s | 3,2 à 5,8 s |
+
+- **Conformité et durées** : jugées et relevées comme pour le script AutoIt, avec les mêmes écarts.
+- **Modèle de Word 2007** : en l'enregistrant, Word propose de le convertir. La case « Maintain compatibility with previous versions of Word » a été cochée : la macro contient alors `CompatibilityMode:=12`, le mode du modèle. Un [autre mode](compatibility-matrix.md#save-et-arguments-courants), comme `15`, est refusé.
+- La [commande qui cherche les membres manquants](../README.md#vérifier-ses-scripts) trouve `ChangeFileOpenDirectory` et `ActiveWindow` dans une macro exportée, mais ne lit pas la valeur d'un argument.
 
 ## Moteur retenu
 
