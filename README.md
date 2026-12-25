@@ -163,6 +163,36 @@ Les textes remplacés sont ceux qui ressemblent à un repère, comme `{{nom}}`, 
 
 Les [polices du site](#ajouter-des-polices) comptent. Les réglages du fichier `.env` ne comptent pas : au besoin, les écrire devant la commande, comme `COMUTATOR_MAX_SIZE_MB=100 scripts/try-templates.sh …`.
 
+## Vérifier ses scripts
+
+L'adaptateur COM n'a pas tous les membres de Word. Pour trouver d'un coup ceux qui manquent à un script, sans le lancer ni ouvrir Word, avec Python 3.12 ou plus récent :
+
+```bash
+python3 scripts/find_missing_members.py lettre.vbs
+```
+
+La commande donne chaque membre manquant avec ses numéros de ligne, et échoue s'il y en a :
+
+```console
+lettre.vbs : 2 membres manquants, 5 pris en charge
+  Application.ScreenUpdating : ligne 3
+  Document.Bookmarks.Range.Text : lignes 5, 6
+```
+
+Chaque nom est le chemin qui mène au membre : quand `Bookmarks` manque, tout ce que le script en tire manque aussi. Elle cite de même `EnsureDispatch` de pywin32, à [remplacer par `Dispatch`](docs/compatibility-matrix.md#appels-de-lapplication-cliente).
+
+Elle lit VBScript (`.vbs`), PowerShell (`.ps1`, `.psm1`), Python (`.py`), AutoIt (`.au3`) et les macros VBA exportées de Word (`.bas`, `.cls`, `.frm`). Lui donner ensemble tous les fichiers d'un programme, et d'un seul : deux programmes peuvent donner le même nom à des objets différents. Donner aussi les bibliothèques qu'un script AutoIt inclut, comme `Word.au3` : elle n'en lit que les fonctions appelées, et nomme les bibliothèques oubliées.
+
+Elle ne voit pas :
+
+- un membre appelé par un nom calculé, comme avec `CallByName` ou `getattr` ;
+- les membres d'un objet de Word rangé dans un tableau ou un dictionnaire, ajouté à une liste, ou rendu par un paramètre ;
+- un programme compilé : le lancer, puis chercher `Membre inconnu` dans le [journal de l'adaptateur COM](#lire-le-journal) ;
+- les évènements de Word ;
+- les arguments : l'adaptateur COM [refuse](docs/compatibility-matrix.md) ceux qui n'ont jamais été comparés à Word.
+
+Elle cite aussi les membres d'un passage que le script n'atteint jamais. Elle peut en citer un à tort, si une variable de même nom tient ailleurs autre chose qu'un objet de Word.
+
 ## Tester
 
 Il faut aussi Python 3.12 ou plus récent.
@@ -172,7 +202,7 @@ scripts/test.sh onlyoffice
 scripts/test.sh euro-office
 ```
 
-Le script teste d'abord les contrôles qui jugent les documents, les appels de plusieurs applications et les erreurs. Il démarre ensuite une installation séparée, sur un port libre, la teste par l'API du proxy, puis la supprime. Les deux moteurs peuvent être testés en même temps.
+Le script teste d'abord la commande qui [vérifie un script](#vérifier-ses-scripts), et les contrôles qui jugent les documents, les appels de plusieurs applications et les erreurs. Il démarre ensuite une installation séparée, sur un port libre, la teste par l'API du proxy, puis la supprime. Les deux moteurs peuvent être testés en même temps.
 
 L'adaptateur COM se teste sous Windows avec Python 3.13, une fois [compilé](#installer-ladaptateur-com). **Ces tests ajoutent ses clés de registre pour le compte courant, puis les retirent.** Ils refusent de démarrer s'il est déjà installé. Le compte Windows doit être réglé en français, comme lors du relevé des réponses de Word (`Set-Culture fr-FR`) : dates et nombres deviennent un texte selon ses réglages. Le proxy est le vrai, devant un faux moteur :
 

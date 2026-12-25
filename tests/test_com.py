@@ -59,6 +59,10 @@ from probe_word import EXECUTE, OMITTED
 from win32com.shell import shell, shellcon
 from word_answers import ACCOUNT, EMPTY, SAVE_METHODS, network_drive, through_drive, through_network
 
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from find_missing_members import INTERFACES_FILE, read_interfaces  # noqa: E402
+
 WINDOWS_DOCUMENTS = Path(shell.SHGetFolderPath(0, shellcon.CSIDL_PERSONAL, None, 0))
 TOKEN = secrets.token_hex(32)
 MAX_SIZE_MB = 50
@@ -615,6 +619,11 @@ class ClientProgramTest(ComTest):
             word.Quit  # noqa: B018
         self.assertIs(word.Visible, True)
 
+    def test_fails_with_ensure_dispatch(self):
+        """`scripts/find_missing_members.py` le cite donc comme un membre manquant."""
+        with self.assertRaisesRegex(TypeError, "makepy"):
+            win32com.client.gencache.EnsureDispatch(PROG_ID)
+
 
 class ApplicationTest(ComTest):
     def test_reads_back_what_it_was_given(self):
@@ -670,6 +679,19 @@ class ApplicationTest(ComTest):
             with self.subTest(wrong), self.assertFails(*codes):
                 call()
         self.assertIs(word.Invoke(VISIBLE, 0, READ, True), False)
+
+    def test_describes_the_members_that_the_command_knows(self):
+        """`scripts/find_missing_members.py` les lit dans le code C#, sans l'adaptateur COM compilé."""
+        word = self.start()
+        document = word.Documents.Open(str(TEMPLATE), False, True)
+        find = document.Content.Find
+        described = {}
+        for thing in (word, word.Documents, document, document.Content, word.Selection, find, find.Replacement):
+            types = thing._oleobj_.GetTypeInfo()
+            ids = {types.GetFuncDesc(i).memid for i in range(types.GetTypeAttr().cFuncs)}
+            described[types.GetDocumentation(-1)[0]] = {types.GetNames(one)[0].lower() for one in ids}
+        known = read_interfaces(INTERFACES_FILE.read_text(encoding="utf-8"))
+        self.assertEqual(described, {name: set(members) for name, members in known.items()})
 
     def test_refuses_a_wrong_value_like_word(self):
         word = self.start()._oleobj_
