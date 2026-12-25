@@ -129,6 +129,31 @@ $documents.Count
 $word.Quit(0)
 """,
 }
+# Écrit comme une macro enregistrée dans Word. « Is Nothing » échouerait sur une valeur vide.
+REPLACE_IN_SELECTION = """
+Set word = CreateObject("PocWord.Application")
+WScript.Echo word.Selection Is Nothing
+word.Documents.Open WScript.Arguments(0), False, True
+word.Selection.Find.ClearFormatting
+word.Selection.Find.Replacement.ClearFormatting
+With word.Selection.Find
+    .Text = "{{nom}}"
+    .Replacement.Text = "Dupont"
+    .Forward = True
+    .Wrap = 1
+    .Format = False
+    .MatchCase = False
+    .MatchWholeWord = False
+    .MatchWildcards = False
+    .MatchSoundsLike = False
+    .MatchAllWordForms = False
+End With
+word.Selection.Find.Execute , , , , , , , , , , 2
+WScript.Echo word.Selection.Find.Found
+word.ActiveDocument.SaveAs2 WScript.Arguments(1), 12
+word.ActiveDocument.Close
+word.Quit
+"""
 # .NET est le seul de ces programmes à savoir donner un argument par son nom.
 CALL_BY_NAME = """
 param([string]$template, [string]$output)
@@ -563,6 +588,12 @@ class ClientProgramTest(ComTest):
             with self.subTest(system=system, extension=extension):
                 self.assertEqual(answer, ["16.0 2 b.docx b.docx a.docx", "b.docx", "a.docx", "0"])
 
+    def test_vbscript_replaces_in_the_selection(self):
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder, "a.docx")
+            self.assertEqual(run_script("System32", "vbs", REPLACE_IN_SELECTION, TEMPLATE, output), ["-1", "-1"])
+            self.assertEqual(read_replacements(output), [(ANY_CASE, "Dupont")])
+
     def test_names_the_arguments(self):
         with tempfile.TemporaryDirectory() as folder:
             self.assertEqual(run_script("System32", "ps1", CALL_BY_NAME, TEMPLATE, Path(folder, "a")), ["True"])
@@ -762,6 +793,32 @@ class FindTest(FolderTest):
         self.assertEqual(find.Wrap, WD_FIND_CONTINUE)
         self.assertIs(execute_only(find, **options, ReplaceWith="Martin"), True)
         self.assertEqual(self.replacements(document), [(ANY_CASE, "Dupont"), (ANY_CASE, "Martin")])
+
+    def test_replaces_the_same_from_any_place(self):
+        """Word rend le même document avec Content, Range() et Selection : le service reçoit donc le même ordre."""
+        word = self.start()
+        options = {"FindText": "{{nom}}", "Wrap": WD_FIND_CONTINUE, "Replace": WD_REPLACE_ALL}
+        for name, start in {
+            "Content": lambda document: document.Content,
+            "Range()": lambda document: document.Range(),
+            "Selection": lambda _: word.Selection,
+        }.items():
+            document = word.Documents.Open(str(TEMPLATE), False, True)
+            find = start(document).Find
+            with self.subTest(name):
+                self.assertIs(execute_only(find, **options, ReplaceWith="Dupont"), True)
+                self.assertIs(find.Found, True)
+                self.assertEqual(self.replacements(document), [(ANY_CASE, "Dupont")])
+            document.Close(0)
+
+    def test_refuses_to_write_in_the_selection(self):
+        """Le journal nomme le membre qui manque, sans le texte à écrire."""
+        word = self.start()
+        word.Documents.Open(str(TEMPLATE), False, True)
+        with self.assertRaises(AttributeError):
+            word.Selection.TypeText("Dupont")
+        line = read_journal()[-1]
+        self.assertEqual((line["object"], line["member"], line["result"]), ("Selection", "TypeText", "0x80020006"))
 
     def test_each_reading_of_content_gives_a_new_find(self):
         document = self.open()
@@ -1495,7 +1552,10 @@ class AnswersTest(FolderTest):
     maxDiff = None
     REFUSED = {"hresult": "0x80020009", "scode": "0x80004001"}
     # Les sujets d'application_answers.py dont l'adaptateur COM connaît tous les membres.
-    SUBJECTS = ("sans-document", "actif", "documents", "proprietes", "fermer", "apres-close")
+    SUBJECTS = (
+        *("sans-document", "actif", "documents", "proprietes", "range", "selection", "fermer"),
+        *("apres-close", "apres-quit"),
+    )
     # Outre ses refus, les réponses de l'adaptateur COM qui ne sont pas celles de Word, pour application_answers.py puis
     # pour word_answers.py. docs/compatibility-matrix.md dit chacune.
     DIFFERENT_FOR_APPLICATIONS = {
@@ -1503,6 +1563,14 @@ class AnswersTest(FolderTest):
         "numéros de Documents._NewEnum": {"hresult": "0x8002802B", "scode": None},
         "propriétés, nom court": {
             "result": {"Name": "suivi.docx", "FullName": "…\\suivi.docx", "Path": "…", "ReadOnly": True, "Saved": True}
+        },
+        # Après un refus, les réglages restent tels quels.
+        "Selection.Find, Execute(Replace=2), autres réglages : réglages": {
+            "result": {
+                **dict.fromkeys(("MatchCase", "MatchWholeWord", "Format"), True),
+                **dict.fromkeys(("MatchWildcards", "MatchSoundsLike", "MatchAllWordForms", "Forward", "Found"), False),
+                **{"Text": "{{absent}}", "Wrap": 0, "Replacement.Text": "Dupont"},
+            }
         },
     }
     DIFFERENT = {
@@ -1552,9 +1620,9 @@ class AnswersTest(FolderTest):
 
     def test_answers_real_applications_like_word(self):
         ours, word = self.ask("application_answers.py", *self.SUBJECTS)
-        # `Saved` avec une date et une liste, six départs sans argument qui perdraient un changement, puis `Quit` avec
-        # deux et trois arguments.
-        self.assertUnlike(ours, word, self.DIFFERENT_FOR_APPLICATIONS, 10)
+        # `Saved` avec une date et une liste, `Range` avec un argument (4), `Wrap=2` (2), les réglages que le service
+        # refuse, six départs sans argument qui perdraient un changement, puis `Quit` avec deux et trois arguments.
+        self.assertUnlike(ours, word, self.DIFFERENT_FOR_APPLICATIONS, 17)
 
 
 class JournalTest(ComTest):

@@ -237,6 +237,7 @@
 {"case": "Find gardé, document fermé", "hresult": "0x80020009", "scode": "0x800A16C1"}
 {"case": "Selection.Find, document rouvert : réglages", "result": {"Text": "Patient", "MatchCase": true, "MatchWholeWord": false, "MatchWildcards": false, "MatchSoundsLike": false, "MatchAllWordForms": false, "Forward": true, "Wrap": 0, "Format": false, "Replacement.Text": "X", "Found": true}}
 {"case": "document caché, Selection", "result": false}
+{"case": "document caché puis activé, Selection", "result": true}
 {"case": "Range().Find dans template.docx, Wrap=0 : autres réponses", "result": [], "seen": true}
 {"case": "Selection.Find dans template.docx, Wrap=0 : autres réponses", "result": [], "seen": true}
 {"case": "Macro dans template.docx, Wrap=0 : autres réponses", "result": [], "seen": true}

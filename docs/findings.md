@@ -168,7 +168,7 @@ Avec lui, l'application cliente de démonstration, changée d'une seule ligne, f
 
 | | Windows Server 2025, x64 | Windows 11 25H2, ARM64 |
 |---|---|---|
-| Tests | 73/73 | 73/73 |
+| Tests | 76/76 | 76/76 |
 | Création de l'objet `Application` | 0,1 s | 0,3 à 0,5 s |
 | Lecture d'une propriété, journal compris | 0,4 ms | 0,4 à 0,9 ms |
 | Documents d'un patient, avec le faux moteur | 0,03 à 0,04 s | 0,05 à 0,15 s |

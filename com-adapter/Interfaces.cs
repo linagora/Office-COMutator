@@ -11,6 +11,9 @@ public interface _Application
     [DispId(3)]
     _Document ActiveDocument { get; }
 
+    [DispId(5)]
+    Selection Selection { get; }
+
     [DispId(24)]
     string Version { get; }
 
@@ -75,6 +78,9 @@ public interface _Document
     [DispId(41)]
     Range Content { get; }
 
+    [DispId(2000)]
+    Range Range([In, Optional] ref object Start, [In, Optional] ref object End);
+
     [DispId(376)]
     void SaveAs([In, Optional] ref object FileName, [In, Optional] ref object FileFormat,
         [In, Optional] ref object LockComments, [In, Optional] ref object Password,
@@ -121,11 +127,21 @@ public interface Range
     Find Find { get; }
 }
 
+[Guid("5BC17EAF-6CAE-4284-BDE3-55D3A0480312"), InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]
+public interface Selection
+{
+    [DispId(262)]
+    Find Find { get; }
+}
+
 [Guid("0B57A645-23A0-402E-8E2F-3217D7A7CF11"), InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]
 public interface Find
 {
     [DispId(10)]
     bool Forward { get; set; }
+
+    [DispId(12)]
+    bool Found { get; }
 
     [DispId(13)]
     bool MatchAllWordForms { get; set; }
