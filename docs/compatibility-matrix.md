@@ -151,7 +151,7 @@ Word se fie à [`Saved`](#documents-ouverts), que l'application cliente peut éc
 
 ## Appels d'autres applications
 
-Un script AutoIt et une macro enregistrée dans Word appellent d'autres membres que ceux du début de cette page, ou leur donnent d'autres arguments. Voici les réponses de Word à [ces questions](../tests/application_answers.py) ([relevé](../tests/application_answers.jsonl)). L'adaptateur COM a tous ces membres.
+Un script AutoIt et une macro enregistrée dans Word appellent d'autres membres que ceux du début de cette page, ou leur donnent d'autres arguments. Voici les réponses de Word à [ces questions](../tests/application_answers.py) ([relevé](../tests/application_answers.jsonl)). L'adaptateur COM a tous ces membres. Une macro enregistrée contient aussi [trois instructions](findings.md#une-macro-enregistrée) qui ne marchent pas avec lui.
 
 Sauf mention contraire, un code d'erreur est ici celui de Word (`scode`), dans une exception `0x80020009`.
 
@@ -553,8 +553,8 @@ Sa présentation, elle, peut changer :
 - Un emoji est imprimé en noir et blanc.
 - Entre deux colonnes de largeurs différentes, suivies d'un autre texte sur la même page, les lignes ne sont pas réparties de même : Word en a mis 11 sur 12 dans la plus large, les moteurs 6 ou 8.
 - La mise en forme que les moteurs [perdent](#mise-en-forme-perdue-par-les-moteurs) manque aussi dans le PDF.
-- Word ne tire des titres un plan de navigation qu'avec `SaveAs2` et `SaveAs`. ONLYOFFICE en met un dans tous les PDF, Euro-Office dans aucun.
-- Euro-Office n'y met pas les balises d'accessibilité, que Word et ONLYOFFICE écrivent toujours.
+- Word ne tire des titres un plan de navigation qu'avec `SaveAs2`, `SaveAs` ou `CreateBookmarks=1`. Le proxy refuse cette valeur. ONLYOFFICE le fait toujours, Euro-Office jamais.
+- Euro-Office n'y met pas les balises d'accessibilité, que Word et ONLYOFFICE écrivent toujours. Il peut aussi écrire une zone de texte plus tôt que Word : à l'écran rien ne change, mais un copier-coller donne un autre ordre.
 
 ### Symboles
 
