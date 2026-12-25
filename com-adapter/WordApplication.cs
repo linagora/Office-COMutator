@@ -10,6 +10,9 @@ namespace OfficeComutator;
 public sealed class WordApplication : ComObject
 {
     readonly Session session;
+
+    // Word garde les réglages de Selection.Find d'un document à l'autre, même quand tout est fermé.
+    readonly FindState selectionState = new FindState(isOfSelection: true);
     bool visible;
     int displayAlerts;
 
@@ -53,6 +56,10 @@ public sealed class WordApplication : ComObject
 
     public WordDocument ActiveDocument =>
         Documents.Active ?? throw new WordError(0x800A1098, "Aucun document n'est actif.");
+
+    /// <summary>La sélection du document actif, ou « Nothing » s'il n'y en a pas.</summary>
+    public object Selection => Documents.Active is WordDocument active
+        ? new WordSelection(active, selectionState) : new DispatchWrapper(null);
 
     /// <summary>La version de Word dont les réponses ont été relevées. Une application cliente peut l'exiger.</summary>
     public string Version => "16.0";

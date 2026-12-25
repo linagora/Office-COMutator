@@ -45,6 +45,7 @@ Les interfaces de l'adaptateur COM ont d'[autres identifiants](adr/0004-nom-prop
 | `Range` | `{0002095E-0000-0000-C000-000000000046}` |
 | `Find` | `{000209B0-0000-0000-C000-000000000046}` |
 | `Replacement` | `{000209B1-0000-0000-C000-000000000046}` |
+| `Selection` | `{00020975-0000-0000-C000-000000000046}` |
 | Bibliothèque de types, version 8.7 | `{00020905-0000-0000-C000-000000000046}` |
 
 ### Arguments de chaque méthode
@@ -57,6 +58,7 @@ Dans l'ordre de Word, qui sert aux appels par position :
 - `Document.SaveAs` : les mêmes, sauf `CompatibilityMode`, qui n'existe pas.
 - `Document.ExportAsFixedFormat` : `OutputFileName`, `ExportFormat`, `OpenAfterExport`, `OptimizeFor`, `Range`, `From`, `To`, `Item`, `IncludeDocProps`, `KeepIRM`, `CreateBookmarks`, `DocStructureTags`, `BitmapMissingFonts`, `UseISO19005_1`, `FixedFormatExtClassPtr`.
 - `Document.Close` et `Application.Quit` : `SaveChanges`, `OriginalFormat`, `RouteDocument`.
+- `Document.Range` : `Start`, `End`.
 
 ### Demande de `Word.Application`
 
@@ -105,7 +107,7 @@ L'adaptateur COM accepte les valeurs essayées, et refuse les autres :
 |---|---|---|
 | `Application`, `Documents` | répond | `0x800706BA` |
 | `Document` | `0x80010108` | `0x800706BA` |
-| `Range`, `Find`, `Replacement` | `0x800A16C1` | `0x800706BA` |
+| `Range`, `Selection`, `Find`, `Replacement` | `0x800A16C1` | `0x800706BA` |
 
 L'adaptateur COM répond de même. Tant que son processus n'est pas fini, Word répond encore à un appel qui suit `Quit` de très près, puis donne `0x80010108` ; l'adaptateur COM donne tout de suite `0x800706BA`. Avec Word seulement, pywin32 remplace `0x800706BA` par une `AttributeError` pour un membre dont il n'a pas encore demandé le numéro.
 
@@ -139,7 +141,7 @@ Word se fie à [`Saved`](#documents-ouverts), que l'application cliente peut éc
 
 ## Appels d'autres applications
 
-Un script AutoIt et une macro enregistrée dans Word appellent d'autres membres, ou donnent d'autres arguments à ceux que l'adaptateur COM connaît. Voici les réponses de Word à [ces questions](../tests/application_answers.py) ([relevé](../tests/application_answers.jsonl)). L'adaptateur COM connaît les membres des [documents ouverts](#documents-ouverts). Il n'a pas encore les autres : il répond `0x80020006`, comme à tout nom inconnu. Il refuse aussi la plupart de ces arguments.
+Un script AutoIt et une macro enregistrée dans Word appellent d'autres membres, ou donnent d'autres arguments à ceux que l'adaptateur COM connaît. Voici les réponses de Word à [ces questions](../tests/application_answers.py) ([relevé](../tests/application_answers.jsonl)). L'adaptateur COM connaît les membres des [documents ouverts](#documents-ouverts), de la [plage et de la sélection](#plage-et-sélection). Il n'a pas encore les autres : il répond `0x80020006`, comme à tout nom inconnu. Il refuse aussi la plupart de ces arguments.
 
 Sauf mention contraire, un code d'erreur est ici celui de Word (`scode`), dans une exception `0x80020009`.
 
@@ -186,8 +188,10 @@ Pour connaître `ReadOnly` quand l'application cliente ne demande pas la lecture
 
 - **Même résultat** : avec `Replace=2`, `Range().Find` et `Selection.Find` trouvent les mêmes repères que `Content.Find`, et Word enregistre le même document. Essayé avec deux modèles et aux 48 emplacements d'un troisième, avec `Wrap=0` et `Wrap=1`. De même quand `Selection.Find` est réglé avant l'appel, comme dans une macro enregistrée. La sélection ne bouge pas.
 - **Arguments de `Range`** : Word accepte `0`, `0` puis `5`, ou une valeur vide. Une valeur nulle donne l'erreur `0x800A107A`. Lu comme une propriété, et non appelé comme une méthode, `Range` donne `0x800A16E6`.
-- **Réglages** : `Selection.Find` les garde d'un appel à l'autre, d'un document à l'autre, et même quand tout est fermé. `Content.Find` n'en tient pas compte. Seul `Wrap` revient à `0` après chaque `Execute`, sauf si l'appel échoue.
+- **Réglages** : `Selection.Find` les garde d'un appel à l'autre, d'un document à l'autre, et même quand tout est fermé. `Content.Find` n'en tient pas compte. Après un `Execute` qui réussit, Word remet pourtant `Wrap` à `0`, et `MatchWholeWord` et `Format` à `False`.
 - **Objet gardé** : une `Selection` ou son `Find` agit sur le document où l'application cliente l'a lu, même si un autre est devenu actif. Une fois ce document fermé, l'erreur est `0x800A16C1`.
+
+L'adaptateur COM répond de même. Il refuse tout argument donné à `Range`, même vide, et les mêmes recherches que depuis `Content`, comme celles avec `Wrap=2`, `MatchWholeWord=True` ou `Format=True`. Un refus laisse ces réglages tels quels. De `Selection`, il ne connaît que `Find` : les autres membres, comme `TypeText`, donnent l'erreur `0x80020006`, et le journal les nomme.
 
 ### `Save` et arguments courants
 
@@ -252,7 +256,7 @@ Rempli puis enregistré en DOCX, un tel document n'est pas tout à fait celui qu
 | Valeur de remplacement de 256 caractères | `0x80020009` | `0x800A16DE` | comme Word |
 | `^` en fin de valeur ou suivi d'une espace | `0x80020009` | `0x800A15F8` | refusé |
 | Document déjà fermé | `0x80010108` | | comme Word |
-| `Range`, `Find` ou `Replacement` gardé après la fermeture de son document | `0x80020009` | `0x800A16C1` | comme Word |
+| `Range`, `Selection`, `Find` ou `Replacement` gardé après la fermeture de son document | `0x80020009` | `0x800A16C1` | comme Word |
 | Word déjà quitté | `0x800706BA` | | comme Word |
 | Membre ou argument inconnu | `0x80020006` | | comme Word |
 | Numéro inconnu, ou écriture d'une propriété en lecture seule | `0x80020003` | | comme Word |

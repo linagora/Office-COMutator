@@ -182,7 +182,7 @@ Comme Word, l'adaptateur COM rend `0x80010108` et `0x800706BA` directement, comm
 |---|---|
 | demande de `PocWord.Application` | créer une session, avec un nouvel identifiant |
 | `Documents.Open` | lire le fichier, puis ouvrir un document avec son contenu |
-| `Document.Content.Find.Execute` | remplacer, puis rendre `found` |
+| `Find.Execute`, depuis `Document.Content`, `Document.Range()` ou `Application.Selection` | remplacer, puis rendre `found` ; le proxy reçoit la même demande des trois |
 | `Document.SaveAs2`, `Document.ExportAsFixedFormat` | enregistrer, puis écrire le fichier |
 | `Document.SaveAs` | de même ; le proxy reçoit la même demande que pour `SaveAs2` |
 | `Document.Close` | fermer le document |

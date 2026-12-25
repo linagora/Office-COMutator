@@ -437,8 +437,10 @@ def ask_about_selection(program, folder):
     program.open(str(folder / "a.docx"), False, True)
     ask_after("document rouvert")
     program.close_all()
-    program.open(str(folder / "a.docx"), False, True, *OPENINGS["~"])
+    hidden = program.open(str(folder / "a.docx"), False, True, *OPENINGS["~"])
     program.ask("document caché, Selection", lambda: application.Selection is not None)
+    hidden.Activate()
+    program.ask("document caché puis activé, Selection", lambda: application.Selection is not None)
     program.close_all()
 
 

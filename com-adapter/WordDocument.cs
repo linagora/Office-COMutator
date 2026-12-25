@@ -44,6 +44,13 @@ public sealed class WordDocument : ComObject
     // Comme dans Word, chaque lecture donne un nouvel objet, donc une recherche neuve.
     public WordRange Content => new WordRange(this);
 
+    /// <summary>Donne tout le corps, comme Content. Une partie du texte n'a jamais été comparée à Word.</summary>
+    public WordRange Range(Dictionary<string, object> arguments)
+    {
+        return arguments.Count == 0
+            ? Content : throw new WordError(WordError.Refused, "Range n'est accepté que sans début ni fin.");
+    }
+
     public void Activate(Dictionary<string, object> arguments)
     {
         documents.Activate(this);
