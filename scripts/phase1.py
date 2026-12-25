@@ -64,9 +64,12 @@ def main():
             run("comportements", "-X", "utf8", REPO / "tests" / "probe_word.py", fixtures, output, stdout=file)
         with open(output / "objets.jsonl", "wb") as file:
             run("objets", "-X", "utf8", REPO / "tests" / "probe_objects.py", fixtures, stdout=file)
-        answers = [REPO / "tests" / "word_answers.py", "Word.Application", fixtures]
-        with open(output / "reponses.jsonl", "wb") as file:
-            run("réponses", "-X", "utf8", *answers, stdout=file)
+        for name, script, file_name in (
+            ("réponses", "word_answers.py", "reponses.jsonl"),
+            ("réponses aux autres applications", "application_answers.py", "reponses-applications.jsonl"),
+        ):
+            with open(output / file_name, "wb") as file:
+                run(name, "-X", "utf8", REPO / "tests" / script, "Word.Application", fixtures, stdout=file)
         shutil.rmtree(REFERENCE, ignore_errors=True)
         shutil.copytree(output, REFERENCE)
 
