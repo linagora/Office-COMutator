@@ -2,6 +2,61 @@
 
 Relevés du 22 au 25 décembre 2026. Tout ce qui n'a pas été testé est signalé comme tel.
 
+## Résultat de la porte G4
+
+Dans la VM Windows, l'application cliente, changée d'une ligne, fait avec chacun des deux moteurs le travail qu'elle fait avec Word. Elle le fait dix fois de suite, à cinq en même temps, et malgré des pannes. Tous ses documents sont conformes, et Word ne démarre pas.
+
+```console
+$ scripts/phase4.sh onlyoffice
+138/138 fichiers conformes en tout.
+$ scripts/phase4.sh euro-office
+138/138 fichiers conformes en tout.
+$ scripts/phase4.sh word
+60/60 fichiers conformes en tout.
+```
+
+| Ce que le PRD demande | Résultat |
+|---|---|
+| Trois documents corrects sur trois | **Oui**, dans chacune des [dix séries](#dix-séries-de-suite), en DOCX et en PDF |
+| Aucun Word pendant l'exécution | **Oui** : la commande échoue si Word tourne pendant une série ou après un essai |
+| Erreurs explicites | **Oui** : [celles de Word](#pannes-et-erreurs-rejouées) quand il en a une, avec leur cause au journal |
+| Procédure de restauration testée | **Oui** : retrait de l'adaptateur COM, puis retour à un snapshot |
+| Aucun changement à l'application cliente | **Non** : une ligne change, le nom de l'objet demandé. L'écart est [voulu](adr/0004-nom-propre-a-l-adaptateur-com.md) : l'adaptateur COM ne prend jamais le nom de Word |
+
+- **Durées** : une série de trois patients prend 2 à 4 s, à peu près autant avec ONLYOFFICE qu'avec Word, et un peu plus avec Euro-Office. Le Mac n'était pas au calme ([mesures et charge](#dix-séries-de-suite)).
+- **Aspect** : dans les PDF, chaque mot est à moins de 1 pt de sa place dans ceux de Word ([détail](#comparaison-avec-word)). Ce n'est vrai que du modèle de démonstration : avec d'autres, tout dépend des [polices](#modèles-publics).
+- **À plusieurs** : cinq applications travaillent à la fois sans jamais mêler leurs valeurs. En tuer une ne gêne pas les autres ([détail](#plusieurs-applications-à-la-fois)).
+- **Autres langages** : VBScript, PowerShell, C# et Visual Basic .NET, en 32 et en 64 bits, remplissent aussi le modèle. Avec chaque moteur, ces huit programmes ont donné chacun trois documents conformes sur trois, en DOCX et en PDF. Essai fait une fois, à la main.
+- **Version essayée** : celle du commit `27c5620`, le 25 décembre, avec l'adaptateur COM que GitHub a compilé et essayé pour le même code. Les passages de la veille avaient donné les mêmes résultats. Le code du commit `236cd6a`, qui ajoute les DOTX et `Documents.Add`, les a donnés aussi, une fois avec chaque moteur.
+- **Retour arrière** : les commandes retirent l'adaptateur COM après chaque passage. Il a aussi été installé dans la VM comme sur un poste, et demandé par une application. La VM est ensuite revenue en 4 s au snapshot pris juste avant. Il n'y restait ni ses deux clés de registre, ni ses réglages, ni son journal, et `Word.Application` désignait toujours Word. `scripts/phase1.sh` y est passé avec Word, dont les réponses n'ont pas changé.
+- **Journaux** : comme à la porte G3, ils ne contiennent ni nom, ni valeur, ni chemin. Un fichier verrouillé, puis le service arrêté, avec ONLYOFFICE :
+
+```json
+{"object":"Document","member":"SaveAs2","result":"0x800A14E9","message":"Fichier impossible à remplacer : déjà ouvert, ou protégé.","seconds":0.103,"time":"2026-12-25T13:47:52.726+00:00","process":12632}
+{"object":"Document","member":"SaveAs2","result":"0x800706BA","message":"Le proxy ne répond pas depuis 30 secondes : ConnectFailure.","seconds":30.2,"time":"2026-12-25T13:48:31.119+00:00","process":3416}
+```
+
+Écarts avec Word : la matrice les [résume en un tableau](compatibility-matrix.md#en-bref). Les deux principaux : toute demande qui n'a pas été comparée à Word est refusée, et la mise en page d'un PDF dépend des polices que possède le moteur.
+
+**Recommandation : Go pour essayer une première vraie application, avec ses modèles. No-Go pour remplacer Word sans cet essai.** Une application convient si :
+
+1. elle peut changer le nom qu'elle demande ;
+2. elle n'est pas compilée avec la bibliothèque de types de Word ;
+3. ses appels COM sont [pris en charge](compatibility-matrix.md#en-bref). [Une commande](../README.md#vérifier-ses-scripts) trouve ceux qui manquent dans un script. Sinon, le [journal](../README.md#lire-le-journal) de l'adaptateur COM les nomme ;
+4. [`scripts/try-templates.sh`](../README.md#essayer-ses-modèles) accepte ses modèles ;
+5. les polices de ces modèles sont [ajoutées au moteur](../README.md#ajouter-des-polices), si la mise en page compte.
+
+Risques qui restent :
+
+- **Appels manquants** : une seule application écrite par d'autres a été essayée, [docx2pdf](#une-application-écrite-pour-word). Chaque moteur a converti 34 de ses 44 documents, et la cause des dix refus est au journal. Un [script AutoIt](#un-script-autoit) et une [macro enregistrée](#une-macro-enregistrée), faits pour l'essai, marchent aussi, mais trois instructions de plus changent dans la macro. Les signets, les champs, les tableaux et la saisie manquent encore.
+- **Vrais modèles** : aucun n'a été essayé. Sur quarante [modèles publics](#modèles-publics), six sont refusés, et sept autres ne sont rendus qu'en DOCX.
+- **Contenus jamais essayés** : les moteurs perdent ou dessinent mal certains contenus, sans erreur. Les cas trouvés sont refusés, comme certains [graphiques, symboles et images](#limites-constatées), ou corrigés, comme des cases à cocher imprimées « $ » ([#60](https://github.com/linagora/Office-COMutator/issues/60)). Cette liste vient d'essais, et les contrôles d'un PDF lisent son texte, pas ses dessins. Il faut donc relire les premiers documents tirés de chaque modèle.
+- **Applications compilées** avec la bibliothèque de types de Word : elles ne marchent pas. Essayé en C# : l'objet `Application` est créé, puis l'application reçoit l'erreur `0x80004002`, car les interfaces de l'adaptateur COM ont d'[autres identifiants](adr/0004-nom-propre-a-l-adaptateur-com.md). VB6 n'a pas été essayé.
+- **Postes** : la VM est en ARM64. Sur x64, l'adaptateur COM n'a été essayé qu'avec un faux moteur. Il ne l'a été ni sous Windows 10, ni avec Smart App Control, qui peut bloquer un programme non signé.
+- **Charge** : jamais plus de six applications à la fois, sur un seul poste.
+- **Mise en production** : il manque le chiffrement du réseau, un jeton par poste, un programme d'installation et une signature.
+- **Droit** : deux points de [licence](#licences) sont à faire confirmer par un juriste.
+
 ## Résultat de la porte G3
 
 Dans la VM Windows, avec l'adaptateur COM et chacun des deux moteurs, l'application cliente de la phase 1 produit trois DOCX et trois PDF conformes à la référence. Une seule de ses lignes change, le nom de l'objet demandé. Word est installé, mais ne démarre pas.
@@ -43,7 +98,7 @@ documents produits en 10.0 s
 
 **Recommandation : Go pour la phase 4.** Risques qui restent :
 
-- Une seule application a été essayée avec les vrais moteurs, celle de démonstration, écrite avec pywin32. Depuis, [docx2pdf](#une-application-écrite-pour-word), un [script AutoIt](#un-script-autoit) et une [macro enregistrée](#une-macro-enregistrée), jouée en VBScript, l'ont été aussi. Une application compilée avec la bibliothèque de types de Word, en VB6 ou en .NET, peut l'appeler autrement. PowerShell n'a été essayé qu'avec un faux moteur.
+- Une seule application a été essayée avec les vrais moteurs, celle de démonstration, écrite avec pywin32. Depuis, [docx2pdf](#une-application-écrite-pour-word), un [script AutoIt](#un-script-autoit) et une [macro enregistrée](#une-macro-enregistrée), jouée en VBScript, l'ont été aussi. Une application compilée avec la bibliothèque de types de Word, en VB6 ou en .NET, peut l'appeler autrement. PowerShell n'a été essayé qu'avec un faux moteur. Tous l'ont été depuis, sauf VB6, à la [porte G4](#résultat-de-la-porte-g4).
 - L'application doit pouvoir changer le nom qu'elle demande. Le PRD veut « zéro changement au client » à la phase 4. Avec un [nom propre à l'adaptateur COM](adr/0004-nom-propre-a-l-adaptateur-com.md), une ligne change : cet écart est accepté.
 - Aucun vrai modèle n'a été essayé, seulement des [modèles publics](#modèles-publics).
 - La VM est en ARM64. Sur un Windows x64, l'adaptateur COM n'a été essayé qu'avec un faux moteur.
@@ -95,7 +150,7 @@ La suite de tests dure environ 3 minutes avec ONLYOFFICE et 4 min 30 avec Euro-O
 **Recommandation : Go pour la phase 3.** Le proxy sait déjà répondre à tous les appels de l'application cliente qui changent un document. Les risques qui restent sont du côté de Windows :
 
 - pywin32 lit la bibliothèque de types de Word. Risque levé depuis : l'adaptateur COM [décrit ses types](compatibility-matrix.md#appels-de-lapplication-cliente) lui aussi.
-- Une application compilée avec cette bibliothèque, en VB6 ou en .NET, peut appeler Word par un autre chemin que pywin32. Rien n'a été essayé.
+- Une application compilée avec cette bibliothèque, en VB6 ou en .NET, peut appeler Word par un autre chemin que pywin32. Essayé depuis en C# : elle reçoit une [erreur nette](#résultat-de-la-porte-g4).
 - La VM est en ARM64, alors que les postes réels sont sans doute en x64. Risque levé depuis : l'adaptateur COM [démarre sur les deux](#adaptateur-com), depuis des applications de 32 et de 64 bits.
 - La connexion de la VM au service n'est pas testée. Risque levé depuis, par la [porte G3](#résultat-de-la-porte-g3).
 - Le modèle d'essai est simple. Sur quarante [modèles publics](#modèles-publics), six sont refusés et sept ne sont rendus qu'en DOCX. Il reste à passer de vrais modèles, vidés de toute donnée. [Une commande](../README.md#essayer-ses-modèles) le fait, sans attendre l'adaptateur COM.
@@ -164,7 +219,7 @@ Mesures sur le M4 Pro, un document et un moteur à la fois, avec les limites par
 
 ## Adaptateur COM
 
-Avec lui, l'application cliente de démonstration, changée d'une seule ligne, fait les mêmes 72 appels qu'avec Word, à un détail près : Word décrit le document ouvert comme un objet COM quelconque. Elle écrit six fichiers, dont le contenu est exactement celui que rend le proxy. Ses tests passent sur les machines gratuites de GitHub, à chaque PR, avec le vrai proxy devant un faux moteur. Les vrais moteurs ne sont essayés avec lui que dans la VM, à la [porte G3](#résultat-de-la-porte-g3).
+Avec lui, l'application cliente de démonstration, changée d'une seule ligne, fait les mêmes 72 appels qu'avec Word, à un détail près : Word décrit le document ouvert comme un objet COM quelconque. Elle écrit six fichiers, dont le contenu est exactement celui que rend le proxy. Ses tests passent sur les machines gratuites de GitHub, à chaque PR, avec le vrai proxy devant un faux moteur. Les vrais moteurs ne sont essayés avec lui que dans la VM, aux portes [G3](#résultat-de-la-porte-g3) et [G4](#résultat-de-la-porte-g4).
 
 | | Windows Server 2025, x64 | Windows 11 25H2, ARM64 |
 |---|---|---|
@@ -191,29 +246,29 @@ Avec lui, l'application cliente de démonstration, changée d'une seule ligne, f
 
 ## Dix séries de suite
 
-`scripts/phase4.sh` lance dix fois de suite l'application cliente dans la VM, avec le même service, puis fait faire le même travail à Word. Essai du 24 décembre 2026, avec trois patients par série. Les durées sont en secondes : la médiane, puis la plus courte et la plus longue.
+`scripts/phase4.sh` lance dix fois de suite l'application cliente dans la VM, avec le même service, puis fait faire le même travail à Word. Essai du 25 décembre 2026, avec trois patients par série. Les durées, prises dans l'application cliente, sont en secondes : la médiane, puis la plus courte et la plus longue.
 
 | | ONLYOFFICE Docs Community | Euro-Office | Word |
 |---|---|---|---|
 | Fichiers conformes, DOCX et PDF | 60/60 | 60/60 | 60/60 |
-| Une série, de la création de l'objet `Application` à `Quit` | 3,2 (2,7 à 6,4) | 3,9 (3,4 à 6,1) | 3,5 (2,2 à 7,4) |
-| Création de cet objet | 0,86 (0,74 à 2,17) | 0,65 (0,52 à 1,42) | 1,48 (0,96 à 3,45) |
-| Ouverture des trois modèles | 1,03 (0,70 à 1,67) | 1,93 (1,63 à 2,35) | 0,38 (0,24 à 1,69) |
-| Les neuf remplacements | 0,20 (0,17 à 0,47) | 0,19 (0,16 à 0,40) | 0,05 (0,03 à 0,22) |
-| Les trois DOCX | 0,49 (0,33 à 0,70) | 0,38 (0,33 à 0,59) | 0,20 (0,11 à 0,36) |
-| Les trois PDF | 0,36 (0,29 à 0,61) | 0,53 (0,44 à 1,21) | 0,61 (0,44 à 1,87) |
-| Mémoire du moteur, première et dixième série | 19 et 19 Mio | 60 et 60 Mio | |
-| Charge du Mac, qui a 14 cœurs | 13 à 16 | 10 à 12 | 10 à 14 |
+| Une série, de la création de l'objet `Application` à `Quit` | 2,5 (2,3 à 3,8) | 3,2 (3,0 à 4,3) | 2,6 (2,4 à 4,3) |
+| Création de cet objet | 0,78 (0,60 à 1,73) | 0,56 (0,48 à 1,15) | 1,08 (0,87 à 2,68) |
+| Ouverture des trois modèles | 0,69 (0,65 à 0,88) | 1,62 (1,44 à 1,76) | 0,34 (0,26 à 0,67) |
+| Les neuf remplacements | 0,17 (0,16 à 0,20) | 0,16 (0,15 à 0,20) | 0,05 (0,04 à 0,09) |
+| Les trois DOCX | 0,35 (0,31 à 0,41) | 0,28 (0,24 à 0,33) | 0,16 (0,14 à 0,28) |
+| Les trois PDF | 0,27 (0,24 à 0,35) | 0,36 (0,34 à 0,42) | 0,51 (0,46 à 1,15) |
+| Mémoire du moteur, première et dixième série | 164 et 164 Mio | 171 et 171 Mio | |
+| Charge du Mac, qui a 14 cœurs | 7 | 9 à 12 | 6 à 9 |
 
-- **Une série prend à peu près le même temps qu'avec Word** : ouvrir un modèle est plus long, obtenir l'objet `Application` est plus court. Avec chaque moteur, la première série est la plus longue.
-- **Le service ne garde rien** : après chaque série, ni session, ni document ouvert. Sa mémoire n'augmente pas. Le proxy en prend 19 Mio.
+- **Avec ONLYOFFICE, une série prend à peu près le même temps qu'avec Word. Avec Euro-Office, de 0,4 à 1,2 s de plus.** Ce sont trois passages : ceux de la veille, sur un Mac plus chargé, ont donné 3,2 puis 2,1 s avec ONLYOFFICE, 3,9 puis 3,2 s avec Euro-Office, 3,5 puis 2,0 s avec Word. Ouvrir un modèle est plus long qu'avec Word, obtenir l'objet `Application` est plus court.
+- **Le service ne garde rien** : après chaque série, ni session, ni document ouvert. Sa mémoire n'augmente pas. Docker compte dans celle du moteur les fichiers que Linux garde en cache : sans eux, il en reste 22 Mo. Le proxy prend 20 Mio.
 - **Word ne démarre jamais** pendant les séries d'un moteur, ni entre elles.
 - **Échec essayé dans la VM** : avec un chiffre faux dans le téléphone d'un patient de la deuxième série, les séries suivantes ont lieu, la commande nomme le DOCX et le PDF de ce patient, puis échoue.
 - **Programme** : celui que GitHub a compilé et essayé, comme à la porte G3.
 
 ## Comparaison avec Word
 
-`scripts/phase4.sh` fait ouvrir par Word chaque DOCX d'un moteur, et compare la place de chaque mot à celle de la [référence](windows-setup.md#3-produire-la-référence). Essai du 24 décembre 2026, sur les dix séries de chaque moteur, soit 60 DOCX et 60 PDF :
+`scripts/phase4.sh` fait ouvrir par Word chaque DOCX d'un moteur, et compare la place de chaque mot à celle de la [référence](windows-setup.md#3-produire-la-référence). Essai du 25 décembre 2026, sur les dix séries de chaque moteur, soit 60 DOCX et 60 PDF :
 
 - Word ouvre tous les DOCX, et y lit le même texte et le même nombre de pages que dans la référence.
 - Chaque mot est à la même page et presque à la même place. Les deux moteurs ont exactement les mêmes écarts :
@@ -238,25 +293,25 @@ La commande refuse les cinq. Elle voit même le dernier deux fois : une partie m
 
 ## Plusieurs applications à la fois
 
-`scripts/phase4.sh` fait aussi travailler ensemble cinq applications clientes, chacune avec ses patients, puis recommence à côté d'une sixième, tuée en plein travail. Essai du 24 décembre 2026. Le second chiffre est celui de l'essai avec la sixième :
+`scripts/phase4.sh` fait aussi travailler ensemble cinq applications clientes, chacune avec ses patients, puis recommence à côté d'une sixième, tuée en plein travail. Essai du 25 décembre 2026. Le second chiffre est celui de l'essai avec la sixième :
 
 | | ONLYOFFICE Docs Community | Euro-Office |
 |---|---|---|
 | Fichiers conformes, avec les seules valeurs de leur application | 26/26, puis 26/26 | 26/26, puis 26/26 |
-| Appels en cours au même moment, au plus | 5, puis 5 | 5, puis 5 |
-| Documents encore ouverts quand la première application quitte | 2, puis 3 | 4, puis 3 |
-| Durée du travail, par rapport à celle d'une application seule | 1,4 fois, puis 3,0 à 3,5 | 2,1 fois, puis 2,2 |
+| Appels en cours au même moment, au plus | 4, puis 5 | 5, puis 5 |
+| Documents encore ouverts quand la première application quitte | 3, puis 4 | 4, puis 4 |
+| Durée du travail, par rapport à celle d'une application seule | 1,7 fois, puis 1,7 à 1,9 | 1,3 à 1,4 fois, puis 1,3 à 1,4 |
 | Fichiers laissés par l'application tuée, tous conformes | 2 sur 6 | 2 sur 6 |
-| Mémoire du moteur après l'essai | 21 Mio | 61 Mio |
+| Mémoire du moteur après l'essai | 166 Mio, puis 166 | 172 Mio, puis 21 |
 
 - **Une application tuée ne gêne pas les autres** : son adaptateur COM s'arrête, et sa session disparaît du service.
-- **Les objets `Application` demandés en même temps sont créés l'un après l'autre.** La dernière des cinq applications attend le sien 2,7 s avec ONLYOFFICE, 4,3 s avec Euro-Office. Le proxy n'y met que 1 ms : ce temps passe dans Windows et dans l'adaptateur COM. L'essai attend donc que chacune ait le sien, puis les fait commencer à 0,2 s d'écart. Au même instant, elles fermeraient parfois leurs documents ensemble, et aucune ne quitterait à côté d'un document ouvert.
+- **Les objets `Application` demandés en même temps sont créés l'un après l'autre.** La dernière des cinq applications attend le sien 3,3 s avec ONLYOFFICE, 2,8 s avec Euro-Office. Le proxy y met au plus 25 ms : ce temps passe dans Windows et dans l'adaptateur COM. L'essai attend donc que chacune ait le sien, puis les fait commencer à 0,2 s d'écart. Sinon, elles fermeraient parfois leurs documents ensemble, et aucune ne quitterait à côté d'un document ouvert.
 - **Le proxy ne gardait que cinq connexions en attente**, le réglage par défaut de Python 3.12. Sur vingt connexions demandées au même instant, une était coupée par Docker Desktop, et neuf attendaient une à deux secondes. L'adaptateur COM renvoie une demande coupée : l'application cliente n'y voyait qu'un retard. Le proxy en garde maintenant 1024.
 - **Échec essayé dans la VM** : quand les patients de deux applications sont échangés, la commande refuse les documents de ces deux applications, et aucun autre, puis échoue.
 
 ## Pannes et erreurs rejouées
 
-`scripts/phase4.sh` rejoue enfin dans la VM, avec les vrais moteurs, des pannes et des erreurs. Les réponses de Word viennent de `tests/word_answers.jsonl`. Essai du 24 décembre 2026 : les deux moteurs donnent les mêmes réponses.
+`scripts/phase4.sh` rejoue enfin dans la VM, avec les vrais moteurs, des pannes et des erreurs. Les réponses de Word viennent de `tests/word_answers.jsonl`. Essai du 25 décembre 2026 : les deux moteurs donnent les mêmes réponses.
 
 | Panne ou erreur | Réponse de Word | Avec l'adaptateur COM |
 |---|---|---|
@@ -266,7 +321,7 @@ La commande refuse les cinq. Elle voit même le dernier deux fois : une partie m
 | Fichier de sortie verrouillé, en PDF par `SaveAs2` | `0x800A1066` | De même |
 | Fichier de sortie verrouillé, en PDF par `ExportAsFixedFormat` | `0x80004005` | De même |
 | Service arrêté pendant un enregistrement | `0x800706BA`, si Word s'arrête | La même, au bout de 30 s, sans fichier incomplet |
-| Service arrêté avant la demande de l'objet `Application` | sans objet | `0x800706BA`, au bout de 31 s |
+| Service arrêté avant la demande de l'objet `Application` | sans objet | `0x800706BA`, au bout de 30 à 31 s |
 
 - **Après le retour du service**, une nouvelle application travaille normalement : ses six fichiers sont conformes, avec chaque moteur.
 - **Relancée aussitôt après avoir été tuée**, l'application cliente travaille normalement, à côté de l'adaptateur COM de la première, qui s'arrête : ses six fichiers sont conformes aussi.
@@ -497,7 +552,3 @@ L'ajout de ces polices ne change pas les 8 646 autres caractères essayés, dans
 | Word | 16.0.20625.20142, x64, `Word.Application` enregistré par Office. Mis à jour en 16.0.20625.20254 le 24 décembre 2026, avec les mêmes réponses |
 | Python et pywin32 | 3.13.17 x64 et 312, installés après un snapshot |
 | .NET Framework | 4.8 (4.8.10008), compilateur `csc.exe` compris, déjà présent dans Windows |
-
-## Points ouverts
-
-- **Phase 3** : l'adaptateur COM n'est essayé ni sous Windows 10, ni avec Smart App Control, qui peut bloquer un programme non signé.
