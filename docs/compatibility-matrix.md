@@ -11,6 +11,26 @@ Ce que l'application cliente demande à Word, ce que Word répond, et ce que fon
 - le texte d'une [date](#dates) n'a été comparé qu'avec un Windows en français ;
 - le [PDF](#pdf) est jugé sur son texte, pas sur sa mise en page.
 
+## En bref
+
+L'adaptateur COM sert les applications qui ouvrent un modèle ou en tirent un nouveau document, y remplacent des repères, puis enregistrent un DOCX ou un PDF.
+
+| Appel COM | Pris en charge | Écarts avec Word | Détail |
+|---|---|---|---|
+| Demande de l'objet `Application` | Sous le nom `PocWord.Application` | Un nouvel objet à chaque demande, jamais celui d'une autre application | [Demande](#demande-de-wordapplication) |
+| `Application.Visible`, `DisplayAlerts` | Lecture et écriture | Aucune fenêtre ne s'affiche | [Appels](#appels-de-lapplication-cliente) |
+| `Application.Version`, `ActiveDocument` | Lecture | Aucun | [Documents ouverts](#documents-ouverts) |
+| `Documents.Open` | DOCX et DOTX, avec les 16 arguments à leurs valeurs courantes | Certains modèles sont refusés, comme ceux d'un autre format | [Ouverture](#ouverture), [modèles refusés](#modèles-refusés-à-louverture) |
+| `Documents.Add` | Nouveau document d'après un DOCX ou un DOTX | Refusé sans modèle, avec `NewTemplate=True`, et d'après un DOTX dont Word recalculerait un champ | [Nouveau document](#nouveau-document) |
+| `Documents.Count`, `Item` et `For Each` ; `Document.Activate`, `Name`, `Path`, `FullName`, `ReadOnly`, `Saved` | Les documents que l'application cliente a ouverts ou créés | Un fichier ouvert sous son nom court prend son nom long | [Documents ouverts](#documents-ouverts) |
+| `Find` de `Document.Content`, de `Document.Range()` ou de `Application.Selection`, ses propriétés et `Execute` | Remplacement de toutes les occurrences (`Replace=2`) d'un texte du corps | Ni recherche seule, ni mise en forme à chercher ou à mettre. Parmi les options de recherche, seul `MatchCase` peut valoir `True` : ni mot entier, ni caractères génériques, ni recherche vers l'arrière. Un mot ordinaire demande `MatchCase` | [Remplacement](#remplacement), [plage et sélection](#plage-et-sélection) |
+| `Document.SaveAs2`, `SaveAs` | DOCX (`12`, `16`) et PDF (`17`) | Autres formats refusés. Une partie de la mise en forme se perd | [Enregistrement](#enregistrement), [mise en forme](#mise-en-forme-perdue-par-les-moteurs) |
+| `Document.Save` | DOCX, dans le fichier du document | En lecture seule, une erreur au lieu d'une fenêtre. Refusé pour un nouveau document sans fichier | [`Save`](#save-et-arguments-courants) |
+| `Document.ExportAsFixedFormat` | PDF (`17`) du document entier | XPS et choix de pages refusés. Le PDF de certains documents est refusé, et les lignes changent de place si une police manque | [PDF](#pdf) |
+| `Document.Close`, `Application.Quit` | Sans enregistrer (`SaveChanges=0`, ou omis si rien ne serait perdu) | Refusés quand Word enregistrerait, ou poserait une question à l'écran | [Fermeture](#fermeture-sans-savechanges) |
+| Erreurs de ces appels | Celles de Word | Quelques codes diffèrent, et les messages sont en français | [Erreurs](#erreurs) |
+| Tout le reste, dont les signets (`Bookmarks`), les champs (`Fields`), les tableaux (`Tables`) et la saisie (`Selection.TypeText`) | Non | Erreur `0x80020006`, comme pour un membre que Word n'a pas. Le [journal](../README.md#lire-le-journal) le nomme | |
+
 ## Appels de l'application cliente
 
 72 appels pour trois patients, soit 23 par patient, plus 3 pour l'application.
