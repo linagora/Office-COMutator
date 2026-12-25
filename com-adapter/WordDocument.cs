@@ -56,6 +56,19 @@ public sealed class WordDocument : ComObject
         documents.Activate(this);
     }
 
+    /// <summary>Enregistre un DOCX dans le fichier ouvert, sauf si aucun changement ne serait perdu.</summary>
+    public void Save(Dictionary<string, object> arguments)
+    {
+        if (ReadOnly)
+        {
+            throw NeedsAnotherName();
+        }
+        if (!Saved)
+        {
+            SaveAs2(arguments);
+        }
+    }
+
     // L'ancien nom de SaveAs2, sans son dernier argument. Word a enregistré les mêmes documents avec les deux.
     public void SaveAs(Dictionary<string, object> arguments)
     {
@@ -145,7 +158,7 @@ public sealed class WordDocument : ComObject
         }
         if (owner == this && ReadOnly)
         {
-            throw new WordError(0x800A1423, "Le document est ouvert en lecture seule : lui donner un autre nom.");
+            throw NeedsAnotherName();
         }
         if (owner == null && documents.Hold(path))
         {
@@ -155,6 +168,11 @@ public sealed class WordDocument : ComObject
         FullName = path;
         ReadOnly = false;
         Saved = true;
+    }
+
+    static WordError NeedsAnotherName()
+    {
+        return new WordError(0x800A1423, "Le document est ouvert en lecture seule : lui donner un autre nom.");
     }
 
     void WritePdf(string name, byte[] content, uint error)

@@ -21,7 +21,18 @@ import win32com.client
 from check_same import content
 from damaged_docx import as_dotx
 from probe_objects import cancel_windows
-from probe_word import DOCX, EXECUTE, EXPORT, FIND_CONTINUE, FIND_STOP, OMITTED, PDF, execute, replace
+from probe_word import (
+    DEFAULT_FORMAT,
+    DOCX,
+    EXECUTE,
+    EXPORT,
+    FIND_CONTINUE,
+    FIND_STOP,
+    OMITTED,
+    PDF,
+    execute,
+    replace,
+)
 from unsupported_docx import with_compatibility_mode, with_properties
 from word_answers import (
     EMPTY,
@@ -66,6 +77,7 @@ INDEXES = {
 DOCUMENTS = 6
 METHOD_OR_READ = pythoncom.DISPATCH_METHOD | pythoncom.DISPATCH_PROPERTYGET
 PROPERTIES = ("Name", "FullName", "Path", "ReadOnly", "Saved")
+CHANGING = re.compile(rb"D:[\d+'Z-]+|<[\dA-F]{32}>|uuid:[\dA-F-]{36}|\d{4}-\d\d-\d\dT[\d:+Z-]+")
 
 
 def hide(value, folder):
@@ -97,16 +109,19 @@ def replace_with(find, **values):
 
 
 def read_parts(path):
-    """Donne chaque partie d'un DOCX. Dans les tests de l'adaptateur COM, le faux moteur n'en rend pas un vrai."""
-    return content(path) if zipfile.is_zipfile(path) else {"": path.read_bytes()}
+    """Donne chaque partie d'un DOCX, ou un PDF sans ses dates ni ses identifiants, que Word change à chaque fois.
+
+    Dans les tests de l'adaptateur COM, le faux moteur ne rend ni l'un ni l'autre.
+    """
+    return content(path) if zipfile.is_zipfile(path) else {"": CHANGING.sub(b"", path.read_bytes())}
 
 
-def fill_and_save(document, path, *arguments, method="SaveAs2"):
-    """Remplit un document, l'enregistre en DOCX avec ces arguments, le ferme, et donne les parties du DOCX."""
+def fill_and_save(document, path, *arguments, method="SaveAs2", file_format=DOCX):
+    """Remplit un document, l'enregistre avec ces arguments, le ferme, et donne ce que `read_parts` lit du fichier."""
     path.unlink(missing_ok=True)
     replace(document, "{{nom}}", "Dupont")
     try:
-        getattr(document, method)(str(path), DOCX, *arguments)
+        getattr(document, method)(str(path), file_format, *arguments)
     finally:
         document.Close(0)
     return read_parts(path)
@@ -579,7 +594,7 @@ def ask_to_leave_otherwise(program, folder):
         (False, "Saved = False"),
     )
     ask_to_leave(program.name, folder, folder / "a.docx", program.titles, departures)
-    for arguments in ((0,), (0, 0), (0, 1, False)):
+    for arguments in ((0,), (0, 0), (0, 1, False), (0, 2, True)):
         other = Program(program.name)
         replace(other.open(str(folder / "a.docx"), False, True), "{{nom}}", "Dupont")
         program.ask(f"Quit{arguments}", lambda: other.application.Quit(*arguments), wait_for_word_to_end)
@@ -588,7 +603,7 @@ def ask_to_leave_otherwise(program, folder):
 def ask_about_arguments(program, folder):
     """Donne aux méthodes les arguments d'autres applications clientes, et dit si le document rendu change."""
     template = folder / "a.docx"
-    for label in ("omis", "vide", "nul", "0", "1", "2", "12", "True", "False", "'abc'"):
+    for label in ("omis", "vide", "nul", "0", "1", "2", "2.0", "12", "True", "False", "'abc'"):
         for name, position in {"OriginalFormat": 1, "RouteDocument": 2}.items():
             document = program.open(str(template), False, True)
             replace(document, "{{nom}}", "Dupont")
@@ -596,18 +611,21 @@ def ask_about_arguments(program, folder):
             program.ask(f"Close(0), {name} : {label}", lambda: document.Close(*arguments))
             program.close_all()
 
-    def fill(*arguments, method="SaveAs2"):
-        document = program.open(str(template), False, True)
-        return fill_and_save(document, folder / "arguments.docx", *arguments, method=method)
+    for extension, file_format in (("docx", DOCX), ("pdf", PDF)):
 
-    usual = fill()
-    for method in ("SaveAs2", "SaveAs"):
-        for label in ("omis", "True", "False", "0", "1", "-1"):
-            call = functools.partial(fill, False, "", VALUES[label], method=method)
-            program.ask(f"{method}, AddToRecentFiles : {label}", lambda: call() == usual)
+        def fill(*arguments, method="SaveAs2"):
+            document, path = program.open(str(template), False, True), folder / f"arguments.{extension}"
+            return fill_and_save(document, path, *arguments, method=method, file_format=file_format)
 
-    texts, titled, pdf = ("Titre du dossier", "Autrice du dossier"), folder / "titre.docx", folder / "titre.pdf"
-    titled.write_bytes(with_properties(template.read_bytes(), texts[0], "", texts[1], ""))
+        usual = fill()
+        for method in ("SaveAs2", "SaveAs"):
+            for label in ("omis", "True", "False", "0", "1", "-1"):
+                call = functools.partial(fill, False, "", VALUES[label], method=method)
+                program.ask(f"{method}, {extension}, AddToRecentFiles : {label}", lambda: call() == usual)
+
+    texts = "Titre du dossier", "Sujet du dossier", "Autrice du dossier", "Mots du dossier"
+    titled, pdf = folder / "titre.docx", folder / "titre.pdf"
+    titled.write_bytes(with_properties(template.read_bytes(), *texts))
     document = program.open(str(titled), False, True)
 
     def ask_for_pdf(case, export):
@@ -633,13 +651,15 @@ def ask_about_compatibility(program, folder):
         sources[mode].write_bytes(with_compatibility_mode(template.read_bytes(), mode))
     for own_mode, source in sources.items():
 
-        def fill(*arguments):
-            return fill_and_save(program.open(str(source), False, True), target, *arguments)
+        def fill(*arguments, file_format=DOCX):
+            return fill_and_save(program.open(str(source), False, True), target, *arguments, file_format=file_format)
 
         usual = fill()
-        for mode in (0, 11, 12, 14, 15, 65535):
-            same = functools.partial(fill, *[OMITTED] * 14, mode)
-            program.ask(f"modèle de mode {own_mode}, CompatibilityMode : {mode}", lambda: same() == usual)
+        for file_format in (DOCX, DEFAULT_FORMAT):
+            for mode in (0, 11, 12, 14, 15, 65535):
+                call = functools.partial(fill, *[OMITTED] * 14, mode, file_format=file_format)
+                case = f"modèle de mode {own_mode}, format {file_format}, CompatibilityMode : {mode}"
+                program.ask(case, lambda: call() == usual)
 
 
 def ask_to_add(program, folder):

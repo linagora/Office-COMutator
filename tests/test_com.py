@@ -1510,6 +1510,17 @@ class OutageTest(FolderTest):
         relay.start()
         self.assertIs(replace(self.open(), "{{nom}}", "Dupont"), True)
 
+    def test_an_interrupted_save_leaves_the_file_as_it_was(self):
+        """Aucune réponse n'arrive en entier, comme si le service s'arrêtait pendant l'envoi du document."""
+        relay, file = self.add_relay(), Path(shutil.copy(TEMPLATE, self.folder / "a.docx"))
+        document = self.start().Documents.Open(str(file), False, False)
+        replace(document, "{{nom}}", "Dupont")
+        relay.faults = itertools.repeat("réponse coupée")
+        with self.assertFails(0x800706BA):
+            document.Save()
+        self.assertEqual(read_files(self.folder), {file.name: TEMPLATE.read_bytes()})
+        self.assertAdapterStops()
+
     def test_outlives_a_long_pause_and_a_slow_answer(self):
         """Trois attentes de plus d'une minute, menées en même temps. Le proxy de la première est remplacé."""
         start, relay = len(read_journal()), self.add_relay()
@@ -1553,8 +1564,8 @@ class AnswersTest(FolderTest):
     REFUSED = {"hresult": "0x80020009", "scode": "0x80004001"}
     # Les sujets d'application_answers.py dont l'adaptateur COM connaît tous les membres.
     SUBJECTS = (
-        *("sans-document", "actif", "documents", "proprietes", "range", "selection", "fermer"),
-        *("apres-close", "apres-quit"),
+        *("sans-document", "actif", "documents", "proprietes", "range", "selection"),
+        *("save", "fermer", "arguments", "compatibilite", "apres-close", "apres-quit"),
     )
     # Outre ses refus, les réponses de l'adaptateur COM qui ne sont pas celles de Word, pour application_answers.py puis
     # pour word_answers.py. docs/compatibility-matrix.md dit chacune.
@@ -1620,9 +1631,10 @@ class AnswersTest(FolderTest):
 
     def test_answers_real_applications_like_word(self):
         ours, word = self.ask("application_answers.py", *self.SUBJECTS)
-        # `Saved` avec une date et une liste, `Range` avec un argument (4), `Wrap=2` (2), les réglages que le service
-        # refuse, six départs sans argument qui perdraient un changement, puis `Quit` avec deux et trois arguments.
-        self.assertUnlike(ours, word, self.DIFFERENT_FOR_APPLICATIONS, 17)
+        # Refusés : un autre mode de compatibilité que celui du modèle (38), `Close` avec d'autres valeurs (11), un
+        # départ qui perdrait un changement (6), `Range` avec un argument (4), `Wrap=2` (2), `Saved` avec une date ou
+        # une liste (2), et des réglages que le service refuse (1).
+        self.assertUnlike(ours, word, self.DIFFERENT_FOR_APPLICATIONS, 64)
 
 
 class JournalTest(ComTest):

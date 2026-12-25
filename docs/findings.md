@@ -168,7 +168,7 @@ Avec lui, l'application cliente de démonstration, changée d'une seule ligne, f
 
 | | Windows Server 2025, x64 | Windows 11 25H2, ARM64 |
 |---|---|---|
-| Tests | 76/76 | 76/76 |
+| Tests | 77/77 | 77/77 |
 | Création de l'objet `Application` | 0,1 s | 0,3 à 0,5 s |
 | Lecture d'une propriété, journal compris | 0,4 ms | 0,4 à 0,9 ms |
 | Documents d'un patient, avec le faux moteur | 0,03 à 0,04 s | 0,05 à 0,15 s |
@@ -412,7 +412,7 @@ L'ajout de ces polices ne change pas les 8 646 autres caractères essayés, dans
 - **Dans une case à cocher, les deux moteurs prennent ☐, ☑, ○ et ◉ en Segoe UI Symbol dans une police à eux.** L'image ne l'a pas, faute de [licence](#licences) : ils impriment alors un autre signe, tel que « $ », sans erreur. L'adaptateur moteur écarte donc la fonction interne qui fait ce choix, et ces signes ont le même dessin qu'ailleurs dans le document. Cette fonction n'est pas documentée. Si une nouvelle version d'un moteur la change, un test échoue.
 - `GetElement` ne donne pas tout le texte d'un paragraphe. Il y manque celui des cases à cocher, des listes, des dates et des contrôles de contenu placés dans un lien. L'adaptateur moteur les prend donc avec `GetAllContentControls`, pour contrôler aussi leurs symboles et leurs polices. Cette fonction donne aussi les contrôles des zones de texte et des notes du paragraphe. Ceux qui entourent des paragraphes entiers n'ont pas de `GetElementsCount`, et l'appeler arrêterait le moteur.
 - D'après ses premiers octets, le PDF d'ONLYOFFICE est au format 2.0, et celui d'Euro-Office au format 1.7, comme celui de Word.
-- **Les deux moteurs recopient toujours dans le PDF le titre, l'auteur, le sujet et les mots-clés du document**, ce que Word ne fait pas à l'export. L'adaptateur moteur les vide donc le temps d'un export, puis les rétablit.
+- **Les deux moteurs recopient toujours dans le PDF le titre, l'auteur, le sujet et les mots-clés du document**, ce que Word ne fait à l'export qu'avec `IncludeDocProps=True`. Sans lui, l'adaptateur moteur les vide donc le temps de l'export, puis les rétablit.
 - `SearchAndReplace` remplace dans tout le document, en-têtes, pieds de page, notes et zones de texte compris, alors que `Document.Content.Find` de Word s'arrête au corps. L'adaptateur moteur ajoute donc d'abord un marqueur à chaque repère du corps, puis ne remplace que les repères marqués.
 - `SearchAndReplace` laisse supprimée la valeur mise à la place d'un repère supprimé en suivi des modifications. Dans une révision, le marqueur est donc saisi à la place du repère par `EnterText`, qui sort de la révision. Ailleurs, il est ajouté par `AddText`, car `EnterText` altère les apostrophes, les espaces et la mise en forme.
 - `SearchAndReplace` interprète certains codes : `^p` dans une valeur disparaît sans erreur et `^^` devient `^`. Un retour chariot disparaît aussi. Le proxy traduit donc lui-même les codes de Word, et l'adaptateur moteur crée les paragraphes.

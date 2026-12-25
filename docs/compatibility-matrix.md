@@ -141,7 +141,7 @@ Word se fie à [`Saved`](#documents-ouverts), que l'application cliente peut éc
 
 ## Appels d'autres applications
 
-Un script AutoIt et une macro enregistrée dans Word appellent d'autres membres, ou donnent d'autres arguments à ceux que l'adaptateur COM connaît. Voici les réponses de Word à [ces questions](../tests/application_answers.py) ([relevé](../tests/application_answers.jsonl)). L'adaptateur COM connaît les membres des [documents ouverts](#documents-ouverts), de la [plage et de la sélection](#plage-et-sélection). Il n'a pas encore les autres : il répond `0x80020006`, comme à tout nom inconnu. Il refuse aussi la plupart de ces arguments.
+Un script AutoIt et une macro enregistrée dans Word appellent d'autres membres que ceux du début de cette page, ou leur donnent d'autres arguments. Voici les réponses de Word à [ces questions](../tests/application_answers.py) ([relevé](../tests/application_answers.jsonl)). L'adaptateur COM a tous ces membres, sauf [`Documents.Add`](#nouveau-document) : il répond alors `0x80020006`, comme à tout nom inconnu.
 
 Sauf mention contraire, un code d'erreur est ici celui de Word (`scode`), dans une exception `0x80020009`.
 
@@ -200,13 +200,19 @@ L'adaptateur COM répond de même. Il refuse tout argument donné à `Range`, m�
 | `Document.Save` (108) | enregistre dans le fichier `FullName` le même DOCX que `SaveAs2` ; n'écrit rien si `Saved` vaut `True` |
 | Le même, si `ReadOnly` vaut `True` | une fenêtre « Save As » bloque l'application cliente, même sans changement ; la fermer donne `0x800A1423` |
 | `Close(0, OriginalFormat)` | sans effet avec `0`, `1`, `2`, `False` ou une valeur vide ; `0x800A1018` avec `12` ou `True` ; `0x800A107A` avec une valeur nulle ou un texte |
-| `Close(0, …, RouteDocument)` | sans effet avec ces mêmes valeurs |
-| `Quit(0, 0)`, `Quit(0, 1, False)` | comme `Quit(0)` |
-| `SaveAs2` et `SaveAs`, `AddToRecentFiles` | même document avec `True`, `False`, `0`, `1` et `-1` |
-| `SaveAs2`, `CompatibilityMode` | même document avec `0` ou avec le mode du modèle, un autre sinon |
-| `ExportAsFixedFormat`, `IncludeDocProps` | avec `True`, le PDF garde le titre et l'auteur, comme avec `SaveAs2` ; avec `False`, il ne les a pas |
+| `Close(0, …, RouteDocument)` | sans effet avec toutes ces valeurs |
+| `Quit(0, 0)`, `Quit(0, 1, False)`, `Quit(0, 2, True)` | comme `Quit(0)` |
+| `SaveAs2` et `SaveAs`, `AddToRecentFiles` | mêmes DOCX et PDF avec `True`, `False`, `0`, `1` et `-1` |
+| `SaveAs2`, `CompatibilityMode` | même DOCX avec `0` ou avec le mode du modèle, un autre sinon |
+| `ExportAsFixedFormat`, `IncludeDocProps` | avec `True`, le PDF garde le titre, le sujet, l'auteur et les mots-clés, comme avec `SaveAs2` ; avec `False`, il n'en a aucun |
 
-Le mode de compatibilité d'un modèle qui n'en dit rien est `12`, celui de Word 2007. `65535` vaut `15`, celui de Word 2013 et des suivants. Essayé avec les modes 11, 12, 14 et 15.
+Le mode de compatibilité d'un modèle qui n'en dit rien est `12`, celui de Word 2007. `65535` vaut `15`, celui de Word 2013 et des suivants. Essayé avec les modes 11, 12, 14 et 15, et avec `FileFormat` à `12` et à `16`.
+
+L'adaptateur COM répond de même, mais sans ouvrir de fenêtre : en lecture seule, `Save` donne aussitôt l'erreur `0x800A1423`. `Save` ne touche au fichier qu'une fois le document reçu en entier : si le service s'arrête pendant l'appel, le fichier reste tel qu'il était. Sont refusés :
+
+- `OriginalFormat`, sauf omis ou égal à `0`, `1` ou `2` ;
+- `RouteDocument`, sauf omis ou égal à `True` ou `False` ;
+- `CompatibilityMode`, sauf omis, égal à `0` ou, pour un DOCX, au mode du modèle. Avec un PDF, Word n'a pas été interrogé.
 
 ### Nouveau document
 
@@ -476,9 +482,9 @@ Un nom peut avoir des barres obliques, comme `C:/sorties/a.pdf`. L'adaptateur CO
 
 Word accepte les formats -1 à 26 dans `SaveAs2`, 17 (PDF) et 18 (XPS) dans `ExportAsFixedFormat`. Sans `FileFormat`, ou avec `16`, son format par défaut, il enregistre le même DOCX qu'avec `12`. Le proxy refuse les formats qu'il ne produit pas.
 
-Les 15 autres arguments de `SaveAs2` et les 12 suivants d'`ExportAsFixedFormat` sont acceptés s'ils sont omis ou à leur valeur par défaut, car Word rend alors le même document. `CompatibilityMode=65535`, au contraire, le change.
+Les 15 autres arguments de `SaveAs2` et les 12 suivants d'`ExportAsFixedFormat` sont acceptés s'ils sont omis ou à leur valeur par défaut, car Word rend alors le même document. `AddToRecentFiles`, `CompatibilityMode` et `IncludeDocProps` acceptent aussi [d'autres valeurs](#save-et-arguments-courants).
 
-Comme Word, `SaveAs2` copie dans un PDF le titre, l'auteur, le sujet et les mots-clés du document ; `ExportAsFixedFormat` ne les y met pas.
+Comme Word, `SaveAs2` copie dans un PDF le titre, l'auteur, le sujet et les mots-clés du document ; `ExportAsFixedFormat` ne le fait qu'avec `IncludeDocProps=True`.
 
 ### PDF
 

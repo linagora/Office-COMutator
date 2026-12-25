@@ -286,6 +286,7 @@
 {"case": "Quit(0,)", "result": null, "seen": true}
 {"case": "Quit(0, 0)", "result": null, "seen": true}
 {"case": "Quit(0, 1, False)", "result": null, "seen": true}
+{"case": "Quit(0, 2, True)", "result": null, "seen": true}
 {"case": "Close(0), OriginalFormat : omis", "result": null}
 {"case": "Close(0), RouteDocument : omis", "result": null}
 {"case": "Close(0), OriginalFormat : vide", "result": null}
@@ -298,6 +299,8 @@
 {"case": "Close(0), RouteDocument : 1", "result": null}
 {"case": "Close(0), OriginalFormat : 2", "result": null}
 {"case": "Close(0), RouteDocument : 2", "result": null}
+{"case": "Close(0), OriginalFormat : 2.0", "result": null}
+{"case": "Close(0), RouteDocument : 2.0", "result": null}
 {"case": "Close(0), OriginalFormat : 12", "hresult": "0x80020009", "scode": "0x800A1018"}
 {"case": "Close(0), RouteDocument : 12", "result": null}
 {"case": "Close(0), OriginalFormat : True", "hresult": "0x80020009", "scode": "0x800A1018"}
@@ -306,51 +309,93 @@
 {"case": "Close(0), RouteDocument : False", "result": null}
 {"case": "Close(0), OriginalFormat : 'abc'", "hresult": "0x80020009", "scode": "0x800A107A"}
 {"case": "Close(0), RouteDocument : 'abc'", "result": null}
-{"case": "SaveAs2, AddToRecentFiles : omis", "result": true}
-{"case": "SaveAs2, AddToRecentFiles : True", "result": true}
-{"case": "SaveAs2, AddToRecentFiles : False", "result": true}
-{"case": "SaveAs2, AddToRecentFiles : 0", "result": true}
-{"case": "SaveAs2, AddToRecentFiles : 1", "result": true}
-{"case": "SaveAs2, AddToRecentFiles : -1", "result": true}
-{"case": "SaveAs, AddToRecentFiles : omis", "result": true}
-{"case": "SaveAs, AddToRecentFiles : True", "result": true}
-{"case": "SaveAs, AddToRecentFiles : False", "result": true}
-{"case": "SaveAs, AddToRecentFiles : 0", "result": true}
-{"case": "SaveAs, AddToRecentFiles : 1", "result": true}
-{"case": "SaveAs, AddToRecentFiles : -1", "result": true}
-{"case": "PDF par SaveAs2", "result": null, "seen": ["Titre du dossier", "Autrice du dossier"]}
-{"case": "PDF par ExportAsFixedFormat, IncludeDocProps=True", "result": null, "seen": ["Titre du dossier", "Autrice du dossier"]}
+{"case": "SaveAs2, docx, AddToRecentFiles : omis", "result": true}
+{"case": "SaveAs2, docx, AddToRecentFiles : True", "result": true}
+{"case": "SaveAs2, docx, AddToRecentFiles : False", "result": true}
+{"case": "SaveAs2, docx, AddToRecentFiles : 0", "result": true}
+{"case": "SaveAs2, docx, AddToRecentFiles : 1", "result": true}
+{"case": "SaveAs2, docx, AddToRecentFiles : -1", "result": true}
+{"case": "SaveAs, docx, AddToRecentFiles : omis", "result": true}
+{"case": "SaveAs, docx, AddToRecentFiles : True", "result": true}
+{"case": "SaveAs, docx, AddToRecentFiles : False", "result": true}
+{"case": "SaveAs, docx, AddToRecentFiles : 0", "result": true}
+{"case": "SaveAs, docx, AddToRecentFiles : 1", "result": true}
+{"case": "SaveAs, docx, AddToRecentFiles : -1", "result": true}
+{"case": "SaveAs2, pdf, AddToRecentFiles : omis", "result": true}
+{"case": "SaveAs2, pdf, AddToRecentFiles : True", "result": true}
+{"case": "SaveAs2, pdf, AddToRecentFiles : False", "result": true}
+{"case": "SaveAs2, pdf, AddToRecentFiles : 0", "result": true}
+{"case": "SaveAs2, pdf, AddToRecentFiles : 1", "result": true}
+{"case": "SaveAs2, pdf, AddToRecentFiles : -1", "result": true}
+{"case": "SaveAs, pdf, AddToRecentFiles : omis", "result": true}
+{"case": "SaveAs, pdf, AddToRecentFiles : True", "result": true}
+{"case": "SaveAs, pdf, AddToRecentFiles : False", "result": true}
+{"case": "SaveAs, pdf, AddToRecentFiles : 0", "result": true}
+{"case": "SaveAs, pdf, AddToRecentFiles : 1", "result": true}
+{"case": "SaveAs, pdf, AddToRecentFiles : -1", "result": true}
+{"case": "PDF par SaveAs2", "result": null, "seen": ["Titre du dossier", "Sujet du dossier", "Autrice du dossier", "Mots du dossier"]}
+{"case": "PDF par ExportAsFixedFormat, IncludeDocProps=True", "result": null, "seen": ["Titre du dossier", "Sujet du dossier", "Autrice du dossier", "Mots du dossier"]}
 {"case": "PDF par ExportAsFixedFormat, IncludeDocProps=False", "result": null, "seen": []}
-{"case": "modèle de mode aucun, CompatibilityMode : 0", "result": true}
-{"case": "modèle de mode aucun, CompatibilityMode : 11", "result": false}
-{"case": "modèle de mode aucun, CompatibilityMode : 12", "result": true}
-{"case": "modèle de mode aucun, CompatibilityMode : 14", "result": false}
-{"case": "modèle de mode aucun, CompatibilityMode : 15", "result": false}
-{"case": "modèle de mode aucun, CompatibilityMode : 65535", "result": false}
-{"case": "modèle de mode 11, CompatibilityMode : 0", "result": true}
-{"case": "modèle de mode 11, CompatibilityMode : 11", "result": true}
-{"case": "modèle de mode 11, CompatibilityMode : 12", "result": false}
-{"case": "modèle de mode 11, CompatibilityMode : 14", "result": false}
-{"case": "modèle de mode 11, CompatibilityMode : 15", "result": false}
-{"case": "modèle de mode 11, CompatibilityMode : 65535", "result": false}
-{"case": "modèle de mode 12, CompatibilityMode : 0", "result": true}
-{"case": "modèle de mode 12, CompatibilityMode : 11", "result": false}
-{"case": "modèle de mode 12, CompatibilityMode : 12", "result": true}
-{"case": "modèle de mode 12, CompatibilityMode : 14", "result": false}
-{"case": "modèle de mode 12, CompatibilityMode : 15", "result": false}
-{"case": "modèle de mode 12, CompatibilityMode : 65535", "result": false}
-{"case": "modèle de mode 14, CompatibilityMode : 0", "result": true}
-{"case": "modèle de mode 14, CompatibilityMode : 11", "result": false}
-{"case": "modèle de mode 14, CompatibilityMode : 12", "result": false}
-{"case": "modèle de mode 14, CompatibilityMode : 14", "result": true}
-{"case": "modèle de mode 14, CompatibilityMode : 15", "result": false}
-{"case": "modèle de mode 14, CompatibilityMode : 65535", "result": false}
-{"case": "modèle de mode 15, CompatibilityMode : 0", "result": true}
-{"case": "modèle de mode 15, CompatibilityMode : 11", "result": false}
-{"case": "modèle de mode 15, CompatibilityMode : 12", "result": false}
-{"case": "modèle de mode 15, CompatibilityMode : 14", "result": false}
-{"case": "modèle de mode 15, CompatibilityMode : 15", "result": true}
-{"case": "modèle de mode 15, CompatibilityMode : 65535", "result": true}
+{"case": "modèle de mode aucun, format 12, CompatibilityMode : 0", "result": true}
+{"case": "modèle de mode aucun, format 12, CompatibilityMode : 11", "result": false}
+{"case": "modèle de mode aucun, format 12, CompatibilityMode : 12", "result": true}
+{"case": "modèle de mode aucun, format 12, CompatibilityMode : 14", "result": false}
+{"case": "modèle de mode aucun, format 12, CompatibilityMode : 15", "result": false}
+{"case": "modèle de mode aucun, format 12, CompatibilityMode : 65535", "result": false}
+{"case": "modèle de mode aucun, format 16, CompatibilityMode : 0", "result": true}
+{"case": "modèle de mode aucun, format 16, CompatibilityMode : 11", "result": false}
+{"case": "modèle de mode aucun, format 16, CompatibilityMode : 12", "result": true}
+{"case": "modèle de mode aucun, format 16, CompatibilityMode : 14", "result": false}
+{"case": "modèle de mode aucun, format 16, CompatibilityMode : 15", "result": false}
+{"case": "modèle de mode aucun, format 16, CompatibilityMode : 65535", "result": false}
+{"case": "modèle de mode 11, format 12, CompatibilityMode : 0", "result": true}
+{"case": "modèle de mode 11, format 12, CompatibilityMode : 11", "result": true}
+{"case": "modèle de mode 11, format 12, CompatibilityMode : 12", "result": false}
+{"case": "modèle de mode 11, format 12, CompatibilityMode : 14", "result": false}
+{"case": "modèle de mode 11, format 12, CompatibilityMode : 15", "result": false}
+{"case": "modèle de mode 11, format 12, CompatibilityMode : 65535", "result": false}
+{"case": "modèle de mode 11, format 16, CompatibilityMode : 0", "result": true}
+{"case": "modèle de mode 11, format 16, CompatibilityMode : 11", "result": true}
+{"case": "modèle de mode 11, format 16, CompatibilityMode : 12", "result": false}
+{"case": "modèle de mode 11, format 16, CompatibilityMode : 14", "result": false}
+{"case": "modèle de mode 11, format 16, CompatibilityMode : 15", "result": false}
+{"case": "modèle de mode 11, format 16, CompatibilityMode : 65535", "result": false}
+{"case": "modèle de mode 12, format 12, CompatibilityMode : 0", "result": true}
+{"case": "modèle de mode 12, format 12, CompatibilityMode : 11", "result": false}
+{"case": "modèle de mode 12, format 12, CompatibilityMode : 12", "result": true}
+{"case": "modèle de mode 12, format 12, CompatibilityMode : 14", "result": false}
+{"case": "modèle de mode 12, format 12, CompatibilityMode : 15", "result": false}
+{"case": "modèle de mode 12, format 12, CompatibilityMode : 65535", "result": false}
+{"case": "modèle de mode 12, format 16, CompatibilityMode : 0", "result": true}
+{"case": "modèle de mode 12, format 16, CompatibilityMode : 11", "result": false}
+{"case": "modèle de mode 12, format 16, CompatibilityMode : 12", "result": true}
+{"case": "modèle de mode 12, format 16, CompatibilityMode : 14", "result": false}
+{"case": "modèle de mode 12, format 16, CompatibilityMode : 15", "result": false}
+{"case": "modèle de mode 12, format 16, CompatibilityMode : 65535", "result": false}
+{"case": "modèle de mode 14, format 12, CompatibilityMode : 0", "result": true}
+{"case": "modèle de mode 14, format 12, CompatibilityMode : 11", "result": false}
+{"case": "modèle de mode 14, format 12, CompatibilityMode : 12", "result": false}
+{"case": "modèle de mode 14, format 12, CompatibilityMode : 14", "result": true}
+{"case": "modèle de mode 14, format 12, CompatibilityMode : 15", "result": false}
+{"case": "modèle de mode 14, format 12, CompatibilityMode : 65535", "result": false}
+{"case": "modèle de mode 14, format 16, CompatibilityMode : 0", "result": true}
+{"case": "modèle de mode 14, format 16, CompatibilityMode : 11", "result": false}
+{"case": "modèle de mode 14, format 16, CompatibilityMode : 12", "result": false}
+{"case": "modèle de mode 14, format 16, CompatibilityMode : 14", "result": true}
+{"case": "modèle de mode 14, format 16, CompatibilityMode : 15", "result": false}
+{"case": "modèle de mode 14, format 16, CompatibilityMode : 65535", "result": false}
+{"case": "modèle de mode 15, format 12, CompatibilityMode : 0", "result": true}
+{"case": "modèle de mode 15, format 12, CompatibilityMode : 11", "result": false}
+{"case": "modèle de mode 15, format 12, CompatibilityMode : 12", "result": false}
+{"case": "modèle de mode 15, format 12, CompatibilityMode : 14", "result": false}
+{"case": "modèle de mode 15, format 12, CompatibilityMode : 15", "result": true}
+{"case": "modèle de mode 15, format 12, CompatibilityMode : 65535", "result": true}
+{"case": "modèle de mode 15, format 16, CompatibilityMode : 0", "result": true}
+{"case": "modèle de mode 15, format 16, CompatibilityMode : 11", "result": false}
+{"case": "modèle de mode 15, format 16, CompatibilityMode : 12", "result": false}
+{"case": "modèle de mode 15, format 16, CompatibilityMode : 14", "result": false}
+{"case": "modèle de mode 15, format 16, CompatibilityMode : 15", "result": true}
+{"case": "modèle de mode 15, format 16, CompatibilityMode : 65535", "result": true}
 {"case": "numéros de Documents.Add", "result": {"Add": 14, "Template": 0, "NewTemplate": 1, "DocumentType": 2, "Visible": 3}}
 {"case": "Documents.Add, sans argument", "result": {"Name": "Document1", "FullName": "Document1", "Path": "", "ReadOnly": false, "Saved": true}}
 {"case": "Documents.Add, DOTX", "result": {"Name": "Document2", "FullName": "Document2", "Path": "", "ReadOnly": false, "Saved": true}}
