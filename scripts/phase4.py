@@ -22,10 +22,20 @@ from phase3 import ClientApplication, com_adapter, produce, wait_without_word
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tests"))
 from check_documents import FOUR, KILLED, SHORT  # noqa: E402
-from installed_adapter import CLIENT, PATIENTS, ROOT, TEMPLATE, check_adapters_stopped, wait_until  # noqa: E402
+from installed_adapter import (  # noqa: E402
+    CLIENT,
+    PATIENTS,
+    ROOT,
+    TEMPLATE,
+    check_adapters_stopped,
+    refuse_if_named_word,
+    wait_until,
+)
 
 
 def main(output, program, count):
+    # Word fait les séries, ou lit celles d'un moteur.
+    refuse_if_named_word()
     series = [f"serie-{number}" for number in range(1, count + 1)]
     if program == "word":
         prepare, trials = word, dict.fromkeys(series, produce_with_word)

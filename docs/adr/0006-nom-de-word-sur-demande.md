@@ -12,6 +12,7 @@ Une application dont on ne peut changer ni le code, ni les réglages, demande `W
 
 - L'inscription ne change aucune clé d'Office. Elle est refusée si le compte a déjà une clé au nom de Word, et le retrait n'efface cette clé que si elle désigne l'adaptateur COM. Le vrai Word répond alors de nouveau.
 - Retirer l'adaptateur COM retire aussi ce nom. Sinon, il ne mènerait plus à rien, et Word ne répondrait plus à ce compte.
+- Les comparaisons demandent Word par son nom. Elles refusent donc de démarrer tant que l'adaptateur COM le porte : il serait comparé à lui-même.
 - Les identifiants d'interface restent neufs. Une application compilée avec la bibliothèque de types de Word reçoit une erreur nette, au lieu d'appeler une fonction qui n'existe pas.
 - Les erreurs gardent pour source « Microsoft Word », car une application cliente peut lire cette source pour les reconnaître.
 - L'ADR 0004 relevait aussi que le droit de prendre ce nom n'avait pas été vérifié. Le projet a choisi de le prendre le 26 décembre 2026, ce doute connu.

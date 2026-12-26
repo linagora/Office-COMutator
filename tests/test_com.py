@@ -1792,6 +1792,32 @@ class AnswersTest(FolderTest):
         self.assertUnlike(ours, word, self.DIFFERENT_FOR_APPLICATIONS, 103)
 
 
+class ReferenceTest(FolderTest):
+    def test_commands_that_question_word_refuse_the_com_adapter(self):
+        """Sous le nom de Word, l'adaptateur COM serait comparé à lui-même."""
+        commands = (
+            ("scripts/phase1.py",),
+            ("scripts/phase4.py", self.folder, "word", 1),
+            ("scripts/phase4.py", self.folder, "onlyoffice", 1),
+            ("tests/probe_word.py", self.folder, self.folder),
+            ("tests/probe_objects.py", self.folder),
+            ("tests/read_with_word.py", self.folder, self.folder),
+            ("tests/word_answers.py", "Word.Application", self.folder),
+            ("tests/application_answers.py", "Word.Application", self.folder),
+        )
+        asked = len(SERVICE.sessions("create"))
+        with named_word():
+            for script, *arguments in commands:
+                with (
+                    self.subTest(script, arguments=arguments),
+                    self.assertRaisesRegex(RuntimeError, "Lancer d'abord unregister-as-word.cmd"),
+                ):
+                    # Sans refus, phase4.py attendrait le Mac pendant cinq minutes.
+                    run(sys.executable, "-B", "-X", "utf8", ROOT / script, *arguments, timeout=60)
+        self.assertEqual(len(SERVICE.sessions("create")), asked)
+        self.assertEqual(list(self.folder.iterdir()), [])
+
+
 class JournalTest(ComTest):
     def test_notes_neither_text_nor_path(self):
         folder = Path(self.enterContext(tempfile.TemporaryDirectory()))

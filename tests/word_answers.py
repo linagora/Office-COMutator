@@ -26,6 +26,7 @@ import pythoncom
 import win32com.client
 import win32con
 import win32file
+from installed_adapter import refuse_if_named_word
 from probe_objects import OPEN, cancel_windows, count_words
 from probe_word import DEFAULT_FORMAT, DOCX, ENGLISH, EXECUTE, OMITTED, OPTIONS, PDF, code, execute, replace
 from raw_dates import replace_with_date, set_date
@@ -725,6 +726,8 @@ def ask_to_leave(name, folder, template, titles, departures=DEPARTURES):
 
 
 def main(name, fixtures):
+    if name == WORD:
+        refuse_if_named_word()
     folder = Path(fixtures).resolve()
     template, titles = folder / "template-limites.docx", []
     threading.Thread(target=cancel_windows, args=(titles,), daemon=True).start()
