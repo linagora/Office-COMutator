@@ -289,6 +289,30 @@
 {"case": "suite : {{rue}} | Selection : {{ville}} | {{ville}}", "result": [true, false, false], "seen": [24, 31]}
 {"case": "suite : Wrap=1 : {{ville}} | {{ville}} | {{ville}} | {{ville}}", "result": [true, true, true, false], "seen": [38, 47]}
 {"case": "suite : {{rue}} | Wrap=1 : {{ville}} | {{ville}}", "result": [true, true, true], "seen": [0, 9]}
+{"case": "saisies : {{ville}} | taper : Lyon | {{ville}} | taper : Lyon | {{ville}} | taper : Lyon | {{ville}}", "result": [true, null, true, null, true, null, false], "seen": [32, 32, "Lyon ou Lyon, {{rue}}, puis Lyon [[["]}
+{"case": "saisies : {{ville}} | taper : <{{ville}}> | {{ville}} | taper : Lyon | {{ville}} | taper : Lyon | {{ville}}", "result": [true, null, true, null, true, null, false], "seen": [39, 39, "<{{ville}}> ou Lyon, {{rue}}, puis Lyon [[["]}
+{"case": "saisies : {{ville}} | taper : un\ndeux | {{ville}} | taper : \r | {{ville}} | taper : un\r\n\n\rdeux\n | {{ville}}", "result": [true, null, true, null, true, null, false], "seen": [38, 38, "un\rdeux ou \r, {{rue}}, puis un\r\r\rdeux\r [[["]}
+{"case": "saisies : {{ville}} | taper : ^p ^& \"l'été\"\tet\u000baprès | {{ville}} | taper : Lyon", "result": [true, null, true, null], "seen": [30, 30, "^p ^& \"l'été\"\tet\u000baprès ou Lyon, {{rue}}, puis {{ville}} [[["]}
+{"case": "saisies : {{ville}} | ne rien taper | {{ville}} | taper : Lyon | {{ville}}", "result": [true, null, true, null, true], "seen": [33, 42, "{{ville}} ou Lyon, {{rue}}, puis {{ville}} [[["]}
+{"case": "saisies : {{ville}} | ne rien taper | taper : Lyon | {{ville}}", "result": [true, null, null, true], "seen": [8, 17, "Lyon ou {{ville}}, {{rue}}, puis {{ville}} [[["]}
+{"case": "saisies : {{ville}} | taper : Lyon | ne rien taper | {{ville}} | taper : Paris", "result": [true, null, null, true, null], "seen": [13, 13, "Lyon ou Paris, {{rue}}, puis {{ville}} [[["]}
+{"case": "saisies : ne rien taper | {{ville}} | taper : Lyon", "result": [null, true, null], "seen": [4, 4, "Lyon ou {{ville}}, {{rue}}, puis {{ville}} [[["]}
+{"case": "saisies : {{ville}} | {{absent}} | taper : Lyon | {{ville}}", "result": [true, false, null, true], "seen": [8, 17, "Lyon ou {{ville}}, {{rue}}, puis {{ville}} [[["]}
+{"case": "saisies : {{rue}} | {{ville}} | {{ville}} | taper : Lyon | {{ville}}", "result": [true, false, false, null, true], "seen": [35, 44, "{{ville}} ou {{ville}}, Lyon, puis {{ville}} [[["]}
+{"case": "saisies : {{rue}} | taper : Lyon | {{ville}} | taper : Lyon | {{ville}}", "result": [true, null, true, null, false], "seen": [39, 39, "{{ville}} ou {{ville}}, Lyon, puis Lyon [[["]}
+{"case": "saisies : ville | taper : Lyon | {{ville}} | {{Lyon}} | début | {{Lyon}} | taper : Lyon", "result": [true, null, true, false, null, true, null], "seen": [4, 4, "Lyon ou {{ville}}, {{rue}}, puis {{ville}} [[["]}
+{"case": "saisies : {{ville}} ou | taper : Lyon | {{ville}}", "result": [true, null, true], "seen": [5, 14, "Lyon {{ville}}, {{rue}}, puis {{ville}} [[["]}
+{"case": "saisies : sans la casse : {{VILLE}} | taper : Lyon | sans la casse : {{VILLE}} | taper : Paris", "result": [true, null, true, null], "seen": [13, 13, "Lyon ou Paris, {{rue}}, puis {{ville}} [[["]}
+{"case": "saisies : [[ | taper : x | [[ | [ | taper : y | [", "result": [true, null, false, true, null, false], "seen": [50, 50, "{{ville}} ou {{ville}}, {{rue}}, puis {{ville}} xy"]}
+{"case": "saisies : {{ville}} | taper : Lyon | début | Lyon | taper : Paris | Lyon | {{ville}}", "result": [true, null, null, true, null, false, true], "seen": [9, 18, "Paris ou {{ville}}, {{rue}}, puis {{ville}} [[["]}
+{"case": "saisies : {{ville}} | taper : Lyon | enregistrer | {{ville}} | taper : Lyon | {{ville}}", "result": [true, null, null, true, null, true], "seen": [28, 37, "Lyon ou Lyon, {{rue}}, puis {{ville}} [[["]}
+{"case": "saisies : {{ville}} | Content : {{absent}} | taper : Lyon | {{ville}}", "result": [true, false, null, true], "seen": [8, 17, "Lyon ou {{ville}}, {{rue}}, puis {{ville}} [[["]}
+{"case": "saisies : Content : {{rue}} | {{ville}} | taper : Lyon | Dupont | taper : Paris", "result": [true, true, null, true, null], "seen": [24, 24, "Lyon ou {{ville}}, Paris, puis {{ville}} [[["]}
+{"case": "saisies : taper : Lyon | {{ville}}", "result": [null, true], "seen": [4, 13, "Lyon{{ville}} ou {{ville}}, {{rue}}, puis {{ville}} [[["]}
+{"case": "saisies : {{ville}} | taper : Ly | taper : on | {{ville}}", "result": [true, null, null, true], "seen": [8, 17, "Lyon ou {{ville}}, {{rue}}, puis {{ville}} [[["]}
+{"case": "saisies : {{ville}} | Content : {{rue}} | taper : Lyon | {{ville}}", "result": [true, true, null, true], "seen": [8, 17, "Lyon ou {{ville}}, Dupont, puis {{ville}} [[["]}
+{"case": "saisies : {{ville}} | taper : Lyon | Selection : {{ville}} | {{ville}}", "result": [true, null, true, false], "seen": [4, 4, "Lyon ou Dupont, {{rue}}, puis Dupont [[["]}
+{"case": "saisies : [ | [[ | taper : x | [", "result": [true, false, null, true], "seen": [49, 50, "{{ville}} ou {{ville}}, {{rue}}, puis {{ville}} x[["]}
 {"case": "suite dans deux documents", "result": [true, true, true, true, true, false, true, false]}
 {"case": "trouvés dans template-emplacements.docx : {{titre}}", "result": 1, "seen": [10, 19]}
 {"case": "trouvés dans template-emplacements.docx : {{titre_milieu}}", "result": 1, "seen": [43, 59]}
@@ -339,6 +363,84 @@
 {"case": "trouvés dans template-emplacements.docx : {{zone_de_texte}}", "result": 0, "seen": [0, 0]}
 {"case": "trouvés dans template-emplacements.docx : {{dernier}}", "result": 1, "seen": [2208, 2219]}
 {"case": "trouvés dans template-limites.docx : {{nom}}", "result": 6, "seen": [160, 167]}
+{"case": "numéros de Selection.TypeText", "result": {"TypeText": 507, "Text": 0}}
+{"case": "TypeText, réglages de la recherche", "result": {"Text": "{{nom}}", "MatchCase": true, "MatchWholeWord": false, "MatchWildcards": false, "MatchSoundsLike": false, "MatchAllWordForms": false, "Forward": true, "Wrap": 0, "Format": false, "Replacement.Text": ""}}
+{"case": "TypeText, Found", "result": true}
+{"case": "TypeText(omis)", "result": null, "seen": ["", 98, 105]}
+{"case": "TypeText(omis) : Saved", "result": true}
+{"case": "TypeText(vide)", "hresult": "0x80020005", "scode": null, "seen": ["", 98, 105]}
+{"case": "TypeText(vide) : Saved", "result": true}
+{"case": "TypeText(nul)", "hresult": "0x80020005", "scode": null, "seen": ["", 98, 105]}
+{"case": "TypeText(nul) : Saved", "result": true}
+{"case": "TypeText(date)", "hresult": "0x80020005", "scode": null, "seen": ["", 98, 105]}
+{"case": "TypeText(date) : Saved", "result": true}
+{"case": "TypeText(0)", "hresult": "0x80020005", "scode": null, "seen": ["", 98, 105]}
+{"case": "TypeText(0) : Saved", "result": true}
+{"case": "TypeText(1)", "hresult": "0x80020005", "scode": null, "seen": ["", 98, 105]}
+{"case": "TypeText(1) : Saved", "result": true}
+{"case": "TypeText(2)", "hresult": "0x80020005", "scode": null, "seen": ["", 98, 105]}
+{"case": "TypeText(2) : Saved", "result": true}
+{"case": "TypeText(12)", "hresult": "0x80020005", "scode": null, "seen": ["", 98, 105]}
+{"case": "TypeText(12) : Saved", "result": true}
+{"case": "TypeText(-1)", "hresult": "0x80020005", "scode": null, "seen": ["", 98, 105]}
+{"case": "TypeText(-1) : Saved", "result": true}
+{"case": "TypeText(1099511627776)", "hresult": "0x80020005", "scode": null, "seen": ["", 98, 105]}
+{"case": "TypeText(1099511627776) : Saved", "result": true}
+{"case": "TypeText(1.5)", "hresult": "0x80020005", "scode": null, "seen": ["", 98, 105]}
+{"case": "TypeText(1.5) : Saved", "result": true}
+{"case": "TypeText(2.0)", "hresult": "0x80020005", "scode": null, "seen": ["", 98, 105]}
+{"case": "TypeText(2.0) : Saved", "result": true}
+{"case": "TypeText(12.4)", "hresult": "0x80020005", "scode": null, "seen": ["", 98, 105]}
+{"case": "TypeText(12.4) : Saved", "result": true}
+{"case": "TypeText(True)", "hresult": "0x80020005", "scode": null, "seen": ["", 98, 105]}
+{"case": "TypeText(True) : Saved", "result": true}
+{"case": "TypeText(False)", "hresult": "0x80020005", "scode": null, "seen": ["", 98, 105]}
+{"case": "TypeText(False) : Saved", "result": true}
+{"case": "TypeText([1])", "hresult": "0x80020005", "scode": null, "seen": ["", 98, 105]}
+{"case": "TypeText([1]) : Saved", "result": true}
+{"case": "TypeText('abc')", "result": null, "seen": ["abc", 101, 101]}
+{"case": "TypeText('abc') : Saved", "result": false}
+{"case": "TypeText('True')", "result": null, "seen": ["True", 102, 102]}
+{"case": "TypeText('True') : Saved", "result": false}
+{"case": "TypeText('vrai')", "result": null, "seen": ["vrai", 102, 102]}
+{"case": "TypeText('vrai') : Saved", "result": false}
+{"case": "TypeText(' 1 ')", "result": null, "seen": [" 1 ", 101, 101]}
+{"case": "TypeText(' 1 ') : Saved", "result": false}
+{"case": "TypeText('0')", "result": null, "seen": ["0", 99, 99]}
+{"case": "TypeText('0') : Saved", "result": false}
+{"case": "TypeText('12')", "result": null, "seen": ["12", 100, 100]}
+{"case": "TypeText('12') : Saved", "result": false}
+{"case": "TypeText('17')", "result": null, "seen": ["17", 100, 100]}
+{"case": "TypeText('17') : Saved", "result": false}
+{"case": "TypeText('')", "result": null, "seen": ["", 98, 105]}
+{"case": "TypeText('') : Saved", "result": true}
+{"case": "TypeText()", "hresult": "0x8002000F", "scode": null, "seen": ["", 98, 105]}
+{"case": "TypeText() : Saved", "result": true}
+{"case": "TypeText('Lyon', 'Paris')", "hresult": "0x80020005", "scode": null, "seen": ["", 98, 105]}
+{"case": "TypeText('Lyon', 'Paris') : Saved", "result": true}
+{"case": "TypeText(Text=12)", "result": null, "seen": ["12", 100, 100]}
+{"case": "TypeText(Text=12) : Saved", "result": false}
+{"case": "TypeText(Text=8.5)", "result": null, "seen": ["8.5", 101, 101]}
+{"case": "TypeText(Text=8.5) : Saved", "result": false}
+{"case": "TypeText(Text=True)", "result": null, "seen": ["True", 102, 102]}
+{"case": "TypeText(Text=True) : Saved", "result": false}
+{"case": "TypeText(Text=None)", "result": null, "seen": ["None", 102, 102]}
+{"case": "TypeText(Text=None) : Saved", "result": false}
+{"case": "TypeText(Text='Lyon')", "result": null, "seen": ["Lyon", 102, 102]}
+{"case": "TypeText(Text='Lyon') : Saved", "result": false}
+{"case": "TypeText(32767 caractères)", "result": null, "seen": [32767, 32865, 32865]}
+{"case": "TypeText(32767 caractères) : Saved", "result": false}
+{"case": "TypeText(32768 caractères)", "result": null, "seen": ["", 98, 105]}
+{"case": "TypeText(32768 caractères) : Saved", "result": true}
+{"case": "taper 'Dupont', droite_a_gauche : même document", "result": false}
+{"case": "taper 'Dupont', autres emplacements : même document", "result": true}
+{"case": "taper 'un\\ndeux', droite_a_gauche : même document", "result": false}
+{"case": "taper 'un\\ndeux', autres emplacements : même document", "result": true}
+{"case": "taper '\\n', droite_a_gauche : même document", "result": true}
+{"case": "taper '\\n', autres emplacements : même document", "result": true}
+{"case": "taper 'un\\n\\ndeux', droite_a_gauche : même document", "result": false}
+{"case": "taper 'un\\n\\ndeux', autres emplacements : même document", "result": true}
+{"case": "taper 'Dupont', mises en forme : autres documents", "result": ["<w:rtl/>", "<w:cs/>", "<w:webHidden/>", "<w:rFonts w:hint=\"eastAsia\"/>", "<w:rFonts w:hint=\"cs\"/>", "<w:fitText w:val=\"2000\" w:id=\"1\"/>"]}
 {"case": "Range().Find dans template.docx, Wrap=0 : autres réponses", "result": [], "seen": true}
 {"case": "Selection.Find dans template.docx, Wrap=0 : autres réponses", "result": [], "seen": true}
 {"case": "Macro dans template.docx, Wrap=0 : autres réponses", "result": [], "seen": true}

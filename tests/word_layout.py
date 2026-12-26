@@ -14,6 +14,21 @@ from docx_text import W, parse
 
 LAYOUT = Path(__file__).with_suffix(".jsonl")
 VALUES = ("Dupont", "un^pdeux", "^p", "un^p^pdeux", "", "a^&b")
+# Valeurs que le service refuse à certains emplacements, faute d'y obtenir le même document que Word.
+SEVERAL_PARAGRAPHS = {"un^pdeux", "^p", "un^p^pdeux"}
+REFUSED_VALUES = {
+    place: values
+    for places, values in {
+        "bord_de_lien, bord_de_controle, controle_verrouille, texte_masque": {*VALUES},
+        "liste_deroulante, texte_d_attente, insertion_surlignee, apres_formule": {*VALUES},
+        "controle, controle_partiel, controles_imbriques, texte_brut, date, liste_modifiable": SEVERAL_PARAGRAPHS
+        | {""},
+        "controle_bloc": {""},
+        "mises_en_forme, correcteur, signet, insertion, suppression, insertion_partielle": {"a^&b"},
+        "l'apostrophe, une espace, trait-d-union": {"a^&b"},
+    }.items()
+    for place in places.split(", ")
+}
 
 MATH = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
 TITLE = "CAS-"

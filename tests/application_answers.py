@@ -8,6 +8,7 @@ de Word.
 import contextlib
 import functools
 import itertools
+import operator
 import re
 import shutil
 import stat
@@ -46,6 +47,7 @@ from unsupported_docx import (
     with_body,
     with_compatibility_mode,
     with_properties,
+    with_style,
 )
 from word_answers import (
     EMPTY,
@@ -64,7 +66,7 @@ from word_answers import (
     through_network,
     wait_for_word_to_end,
 )
-from word_layout import describe
+from word_layout import REFUSED_VALUES, describe
 
 FIND_ASK = 2
 # « +a » ouvre a.docx, « ~a » sans fenêtre, et « !a » en abandonnant ce qui est ouvert (`Revert`). « *a » l'active,
@@ -104,6 +106,46 @@ SEARCHES = (
     "Wrap=1 : {{ville}} | {{ville}} | {{ville}} | {{ville}}",
     "{{rue}} | Wrap=1 : {{ville}} | {{ville}}",
 )
+# Les mêmes gestes, où « taper : x » écrit x à la place de la sélection, et « ne rien taper » un texte vide.
+TYPINGS = (
+    "{{ville}} | taper : Lyon | {{ville}} | taper : Lyon | {{ville}} | taper : Lyon | {{ville}}",
+    "{{ville}} | taper : <{{ville}}> | {{ville}} | taper : Lyon | {{ville}} | taper : Lyon | {{ville}}",
+    "{{ville}} | taper : un\ndeux | {{ville}} | taper : \r | {{ville}} | taper : un\r\n\n\rdeux\n | {{ville}}",
+    '{{ville}} | taper : ^p ^& "l\'été"\tet\vaprès | {{ville}} | taper : Lyon',
+    "{{ville}} | ne rien taper | {{ville}} | taper : Lyon | {{ville}}",
+    "{{ville}} | ne rien taper | taper : Lyon | {{ville}}",
+    "{{ville}} | taper : Lyon | ne rien taper | {{ville}} | taper : Paris",
+    "ne rien taper | {{ville}} | taper : Lyon",
+    "{{ville}} | {{absent}} | taper : Lyon | {{ville}}",
+    "{{rue}} | {{ville}} | {{ville}} | taper : Lyon | {{ville}}",
+    "{{rue}} | taper : Lyon | {{ville}} | taper : Lyon | {{ville}}",
+    "ville | taper : Lyon | {{ville}} | {{Lyon}} | début | {{Lyon}} | taper : Lyon",
+    "{{ville}} ou | taper : Lyon | {{ville}}",
+    "sans la casse : {{VILLE}} | taper : Lyon | sans la casse : {{VILLE}} | taper : Paris",
+    "[[ | taper : x | [[ | [ | taper : y | [",
+    "{{ville}} | taper : Lyon | début | Lyon | taper : Paris | Lyon | {{ville}}",
+    "{{ville}} | taper : Lyon | enregistrer | {{ville}} | taper : Lyon | {{ville}}",
+    "{{ville}} | Content : {{absent}} | taper : Lyon | {{ville}}",
+    "Content : {{rue}} | {{ville}} | taper : Lyon | Dupont | taper : Paris",
+    "taper : Lyon | {{ville}}",
+    "{{ville}} | taper : Ly | taper : on | {{ville}}",
+    "{{ville}} | Content : {{rue}} | taper : Lyon | {{ville}}",
+    "{{ville}} | taper : Lyon | Selection : {{ville}} | {{ville}}",
+    "[ | [[ | taper : x | [",
+)
+# Mises en forme d'un repère, en plus de celles de template-emplacements.docx : la valeur tapée les garde-t-elle ?
+FORMATS = (
+    *(f"<w:{name}/>" for name in ("rtl", "cs", "noProof", "caps", "smallCaps", "dstrike", "emboss", "imprint")),
+    *(f"<w:{name}/>" for name in ("outline", "shadow", "webHidden")),
+    *(f'<w:rFonts w:hint="{hint}"/>' for hint in ("eastAsia", "cs")),
+    *('<w:lang w:val="en-US"/>', '<w:lang w:val="ja-JP" w:eastAsia="ja-JP"/>', '<w:lang w:bidi="ar-SA"/>'),
+    *('<w:rStyle w:val="Arabe"/>', '<w:color w:val="4472C4" w:themeColor="accent1"/>'),
+    *('<w:u w:val="wave" w:color="FF0000"/>', '<w:shd w:val="clear" w:color="auto" w:fill="FFFF00"/>'),
+    *('<w:bdr w:val="single" w:sz="4" w:space="0" w:color="auto"/>', '<w:vertAlign w:val="superscript"/>'),
+    *('<w:position w:val="6"/>', '<w:spacing w:val="40"/>', '<w:w w:val="150"/>', '<w:kern w:val="28"/>'),
+    *('<w:fitText w:val="2000" w:id="1"/>', '<w:em w:val="dot"/>', '<w:effect w:val="blinkBackground"/>'),
+    *('<w:snapToGrid w:val="0"/>', '<w:bCs/><w:iCs/><w:szCs w:val="40"/>'),
+)
 INDEXES = {
     **{repr(value): value for value in (1, 2, 3, 4, 0, -1, 1.0, 1.5, 2.5, 2**40, True, "1", "")},
     **{repr(value): value for value in ("a.docx", "A.DOCX", "a", "absent.docx", "autre\\a.docx")},
@@ -111,8 +153,8 @@ INDEXES = {
     "nul": None,
     "omis": OMITTED,
 }
-# Le numéro d'`Application.Documents`.
-DOCUMENTS = 6
+# Les numéros d'`Application.Documents` et de `Selection.TypeText`.
+DOCUMENTS, TYPE_TEXT = 6, 507
 METHOD_OR_READ = pythoncom.DISPATCH_METHOD | pythoncom.DISPATCH_PROPERTYGET
 PROPERTIES = ("Name", "FullName", "Path", "ReadOnly", "Saved")
 CHANGING = re.compile(rb"D:[\d+'Z-]+|<[\dA-F]{32}>|uuid:[\dA-F-]{36}|\d{4}-\d\d-\d\dT[\d:+Z-]+")
@@ -565,8 +607,101 @@ def ask_to_go_back(program, folder):
     program.close_all()
 
 
+def ask_to_type(program, folder):
+    """Cherche par la sélection, puis tape à la place du texte trouvé, selon la valeur que reçoit `TypeText`."""
+
+    def ask(case, type_value):
+        document = program.open(str(folder / "a.docx"), False, True)
+        selection = program.application.Selection
+        execute_only(selection.Find, FindText="{{nom}}", MatchCase=True)
+        start = selection.Start if program.is_word else None
+
+        def look():
+            """Donne le texte tapé, ou sa longueur s'il est long, puis la sélection."""
+            text = document.Range(start, selection.Start).Text or ""
+            return [text if len(text) < 100 else len(text), *bounds(selection)]
+
+        program.ask(f"TypeText({case})", lambda: type_value(selection), look)
+        program.ask(f"TypeText({case}) : Saved", lambda: document.Saved)
+        program.close_all()
+
+    document = program.open(str(folder / "a.docx"), False, True)
+    selection = program.application.Selection
+    ask_for_numbers(program, "Selection", selection, ("TypeText",))
+    execute_only(selection.Find, FindText="{{nom}}", MatchCase=True, Wrap=FIND_CONTINUE)
+    selection.TypeText("Dupont")
+    program.ask("TypeText, réglages de la recherche", lambda: read_find(selection.Find))
+    program.ask("TypeText, Found", lambda: selection.Find.Found)
+    document.Close(0)
+
+    # Des valeurs envoyées telles quelles, comme VBScript et PowerShell.
+    calls = {label: (value,) for label, value in VALUES.items()}
+    calls |= {"": (), "omis": (OMITTED,), "'Lyon', 'Paris'": ("Lyon", "Paris")}
+    for label, arguments in calls.items():
+        ask(label, lambda selection: call_by_number(selection, TYPE_TEXT, *arguments))
+    # pywin32 change lui-même chaque valeur en texte, parce que Word décrit cet argument comme un texte.
+    for value in (12, 8.5, True, None, "Lyon"):
+        ask(f"Text={value!r}", lambda selection: selection.TypeText(Text=value))
+    for length in (32767, 32768):
+        ask(f"{length} caractères", lambda selection: selection.TypeText("x" * length))
+
+
+def ask_to_type_everywhere(program, folder):
+    """Tape à la place de chaque repère, et dit si Word rend le même document qu'en le remplaçant."""
+    application, places = program.application, folder / "template-emplacements.docx"
+
+    def fill(template, texts, write):
+        document = program.open(str(template), False, True)
+        for text in texts:
+            write(document, text)
+        path = folder / "rendu.docx"
+        path.unlink(missing_ok=True)
+        document.SaveAs2(str(path), DOCX)
+        program.close_all()
+        return content(path)
+
+    def type_or_replace(template, texts, typed, value):
+        def type_at(_, text):
+            application.Selection.HomeKey(STORY)
+            while execute_only(application.Selection.Find, FindText=text, MatchCase=True):
+                application.Selection.TypeText(typed)
+
+        yield fill(template, texts, type_at)
+        yield fill(template, texts, lambda document, text: replace(document, text, value))
+
+    for typed, value in {"Dupont": "Dupont", "un\ndeux": "un^pdeux", "\n": "^p", "un\n\ndeux": "un^p^pdeux"}.items():
+        # Là où le service refuse cette valeur, Word fait parfois un document qu'il ne sait plus enregistrer.
+        accepted = [place for place in describe(places) if value not in REFUSED_VALUES.get(place, ())]
+        for case, chosen in {
+            "droite_a_gauche": ["droite_a_gauche"],
+            "autres emplacements": [place for place in accepted if place != "droite_a_gauche"],
+        }.items():
+            texts = [f"{{{{{place}}}}}" for place in chosen]
+            program.ask(
+                f"taper {typed!r}, {case} : même document",
+                lambda: operator.eq(*type_or_replace(places, texts, typed, value)),
+            )
+
+    def paragraphs(parts):
+        return re.findall(rb"<w:p[ >].*?</w:p>", parts["word/document.xml"])[-len(FORMATS) :]
+
+    path = folder / "formats.docx"
+    body = "".join(
+        f"<w:p><w:r><w:rPr>{xml}</w:rPr><w:t>{{{{{number}}}}}</w:t></w:r></w:p>" for number, xml in enumerate(FORMATS)
+    )
+    styled = with_style((folder / "a.docx").read_bytes(), "character", "Arabe", "<w:rPr><w:rtl/></w:rPr>")
+    path.write_bytes(with_body(styled, body))
+
+    def find_differences():
+        texts = [f"{{{{{number}}}}}" for number in range(len(FORMATS))]
+        both = map(paragraphs, type_or_replace(path, texts, "Dupont", "Dupont"))
+        return [xml for xml, one, other in zip(FORMATS, *both, strict=True) if one != other]
+
+    program.ask("taper 'Dupont', mises en forme : autres documents", find_differences)
+
+
 def ask_what_the_selection_finds(program, folder):
-    """Suit la sélection d'une recherche à l'autre, puis compte ce qu'elle trouve à chaque emplacement."""
+    """Suit la sélection d'un geste à l'autre, puis compte ce qu'elle trouve à chaque emplacement."""
     application, path = program.application, folder / "recherche.docx"
 
     def search(text, **arguments):
@@ -575,9 +710,16 @@ def ask_what_the_selection_finds(program, folder):
     def look():
         return bounds(application.Selection)
 
+    def look_at_title():
+        return [*look(), application.ActiveDocument.Content.Text.partition("\rClinique")[0]]
+
     def act(step, document):
-        """Fait un geste d'une suite de SEARCHES."""
+        """Fait un geste d'une suite de SEARCHES ou de TYPINGS."""
         match step.split(" : "):
+            case ["taper", text]:
+                return application.Selection.TypeText(text)
+            case ["ne rien taper"]:
+                return application.Selection.TypeText("")
             case ["début"]:
                 application.Selection.HomeKey(STORY)
             case ["enregistrer"]:
@@ -601,9 +743,11 @@ def ask_what_the_selection_finds(program, folder):
     program.open(str(path), False, True)
     program.ask("suite dans le titre", lambda: application.ActiveDocument.Paragraphs(1).Range.Text)
     program.close_all()
-    for steps in SEARCHES:
-        document = program.open(str(path), False, True)
-        program.ask(f"suite : {steps}", lambda: [act(step, document) for step in steps.split(" | ")], look)
+    sequences = {f"suite : {steps}": look for steps in SEARCHES}
+    sequences |= {f"saisies : {steps}": look_at_title for steps in TYPINGS}
+    for case, look_after in sequences.items():
+        document, steps = program.open(str(path), False, True), case.partition(" : ")[2].split(" | ")
+        program.ask(case, lambda: [act(step, document) for step in steps], look_after)
         program.close_all()
 
     def search_in(document):
@@ -1113,6 +1257,8 @@ SUBJECTS = {
     "selection": ask_about_selection,
     "debut": ask_to_go_back,
     "recherche": ask_what_the_selection_finds,
+    "saisie": ask_to_type,
+    "saisie-partout": ask_to_type_everywhere,
     "emplacements": ask_where_others_replace,
     "save": ask_about_save,
     "fermer": ask_to_leave_otherwise,

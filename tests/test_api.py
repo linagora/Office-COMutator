@@ -71,7 +71,7 @@ from unsupported_docx import (
     with_table,
     with_xml_data,
 )
-from word_layout import LAYOUT, VALUES, describe
+from word_layout import LAYOUT, REFUSED_VALUES, VALUES, describe
 
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = ROOT / "fixtures"
@@ -91,21 +91,6 @@ LATIN, BULLET = '<a:latin typeface="%s"/>', '<a:buFont typeface="Wingdings"/><a:
 ABSENT = ...
 OMITTED = (None, ABSENT)
 
-# Valeurs refusées à certains emplacements, faute d'obtenir le même document que Word.
-SEVERAL_PARAGRAPHS = {"un^pdeux", "^p", "un^p^pdeux"}
-REFUSED_VALUES = {
-    place: values
-    for places, values in {
-        "bord_de_lien, bord_de_controle, controle_verrouille, texte_masque": {*VALUES},
-        "liste_deroulante, texte_d_attente, insertion_surlignee, apres_formule": {*VALUES},
-        "controle, controle_partiel, controles_imbriques, texte_brut, date, liste_modifiable": SEVERAL_PARAGRAPHS
-        | {""},
-        "controle_bloc": {""},
-        "mises_en_forme, correcteur, signet, insertion, suppression, insertion_partielle": {"a^&b"},
-        "l'apostrophe, une espace, trait-d-union": {"a^&b"},
-    }.items()
-    for place in places.split(", ")
-}
 # Suites de recherches refusées en cours de route : nombre de gestes acceptés, puis raison.
 REFUSED_SEARCHES = {
     "{{rue}} | Wrap=1 : {{ville}} | {{ville}}": (1, "la sélection n'est pas au début"),
