@@ -188,6 +188,10 @@ public sealed class WordDocument : ComObject
             throw Files.Busy(path);
         }
         Files.Write(path, content);
+        if (SameName(System.IO.Path.GetExtension(path), ".doc"))
+        {
+            Journal.Remark("DOCX écrit sous un nom en .doc : un logiciel qui attend l'ancien format ne le lira pas.");
+        }
         FullName = path;
         ReadOnly = false;
         Saved = true;

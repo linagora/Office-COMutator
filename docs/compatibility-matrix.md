@@ -557,6 +557,8 @@ Un nom peut avoir des barres obliques, comme `C:/sorties/a.pdf`. L'adaptateur CO
 
 Word accepte les formats -1 à 26 dans `SaveAs2`, 17 (PDF) et 18 (XPS) dans `ExportAsFixedFormat`. Sans `FileFormat`, ou avec `16`, son format par défaut, il enregistre le même DOCX qu'avec `12`, sauf un [DOTX ouvert](#nouveau-document) sans `FileFormat`. Le proxy refuse les formats qu'il ne produit pas.
 
+**Un fichier enregistré sous un nom en `.doc` contient lui aussi un DOCX**, comme avec Word, que le document vienne d'un DOCX ouvert ou d'un modèle. Word l'ouvre sans message : essayé avec neuf documents de chaque moteur et un des siens. Un Word d'avant 2007, ou un logiciel qui attend l'ancien format, ne le lira pas. Le [journal](../README.md#lire-le-journal) de l'adaptateur COM signale donc chacun de ces enregistrements. L'ancien format, que Word écrit avec `FileFormat=0`, est refusé : aucun des deux moteurs ne l'écrit.
+
 Les 15 autres arguments de `SaveAs2` et les 12 suivants d'`ExportAsFixedFormat` sont acceptés s'ils sont omis ou à leur valeur par défaut, car Word rend alors le même document. `AddToRecentFiles`, `CompatibilityMode` et `IncludeDocProps` acceptent aussi [d'autres valeurs](#save-et-arguments-courants).
 
 Comme Word, `SaveAs2` copie dans un PDF le titre, l'auteur, le sujet et les mots-clés du document ; `ExportAsFixedFormat` ne le fait qu'avec `IncludeDocProps=True`.

@@ -79,6 +79,7 @@ METHOD, READ, WRITE = pythoncom.DISPATCH_METHOD, pythoncom.DISPATCH_PROPERTYGET,
 WD_EXPORT_FORMAT_PDF = 17
 WD_FIND_CONTINUE = 1
 WD_FIND_STOP = 0
+WD_FORMAT_DOCUMENT = 0
 WD_FORMAT_DOCUMENT_DEFAULT = 16
 WD_FORMAT_PDF = 17
 WD_FORMAT_XML_DOCUMENT = 12
@@ -1448,6 +1449,29 @@ class SaveTest(FolderTest):
         self.assertFalse(output.exists())
         self.document._oleobj_.Invoke(EXPORT, 0, METHOD, False, number, WD_EXPORT_FORMAT_PDF)
         self.assertTrue(output.exists())
+
+    def test_notes_a_docx_written_under_a_name_in_doc(self):
+        """C'est ce que Word écrit quand aucun format n'est demandé. Le journal ne donne pas le nom du fichier."""
+        docx = self.folder / "a.docx"
+        self.document.SaveAs2(str(docx))
+        self.assertNotIn("message", read_journal()[-1])
+        for method, name, *file_format in (
+            ("SaveAs", "Dupont.doc"),
+            ("SaveAs2", "MARTIN.DOC"),
+            ("SaveAs2", "Martin2.doc", WD_FORMAT_DOCUMENT_DEFAULT),
+        ):
+            save, output = getattr(self.document, method), self.folder / name
+            with self.subTest(method, file_format=file_format):
+                with self.assertFails(0x80020009, 0x80004001):
+                    save(str(output), WD_FORMAT_DOCUMENT)
+                self.assertFalse(output.exists())
+                save(str(output), *file_format)
+                line = read_journal()[-1]
+                self.assertEqual((line["member"], line["result"]), (method, "ok"))
+                self.assertIn("DOCX", line["message"])
+                self.assertEqual(output.read_bytes(), docx.read_bytes())
+                self.assertEqual(self.document.Name, name)
+        self.assertNotRegex(JOURNAL.read_text(encoding="utf-8"), "(?i)dupont|martin")
 
     def test_refuses_to_print_and_can_still_save(self):
         """Quels que soient les arguments, l'erreur et le journal disent que rien n'a été imprimé."""
