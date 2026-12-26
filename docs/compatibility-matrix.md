@@ -29,6 +29,7 @@ L'adaptateur COM sert les applications qui ouvrent un modèle ou en tirent un no
 | `Document.SaveAs2`, `SaveAs` | DOCX (`12`, `16`) et PDF (`17`) | Autres formats refusés. Une partie de la mise en forme se perd | [Enregistrement](#enregistrement), [mise en forme](#mise-en-forme-perdue-par-les-moteurs) |
 | `Document.Save` | DOCX, dans le fichier du document | En lecture seule, une erreur au lieu d'une fenêtre. Refusé pour un nouveau document sans fichier | [`Save`](#save-et-arguments-courants) |
 | `Document.ExportAsFixedFormat` | PDF (`17`) du document entier | XPS et choix de pages refusés. Le PDF de certains documents est refusé, et les lignes changent de place si une police manque | [PDF](#pdf) |
+| `Document.PrintOut` | Non | Refusé, avec un message qui dit que rien n'a été imprimé. Le document reste ouvert et peut encore être enregistré | |
 | `Document.Close`, `Application.Quit` | Sans enregistrer (`SaveChanges=0`, ou omis si rien ne serait perdu) | Refusés quand Word enregistrerait, ou poserait une question à l'écran | [Fermeture](#fermeture-sans-savechanges) |
 | Erreurs de ces appels | Celles de Word | Quelques codes diffèrent, et les messages sont en français | [Erreurs](#erreurs) |
 | Tout le reste, dont les signets (`Bookmarks`), les champs (`Fields`), les tableaux (`Tables`) et la saisie (`Selection.TypeText`) | Non | Erreur `0x80020006`, comme pour un membre que Word n'a pas. Le [journal](../README.md#lire-le-journal) le nomme | |
@@ -89,6 +90,7 @@ Dans l'ordre de Word, qui sert aux appels par position :
 - `Document.SaveAs2` : `FileName`, `FileFormat`, `LockComments`, `Password`, `AddToRecentFiles`, `WritePassword`, `ReadOnlyRecommended`, `EmbedTrueTypeFonts`, `SaveNativePictureFormat`, `SaveFormsData`, `SaveAsAOCELetter`, `Encoding`, `InsertLineBreaks`, `AllowSubstitutions`, `LineEnding`, `AddBiDiMarks`, `CompatibilityMode`.
 - `Document.SaveAs` : les mêmes, sauf `CompatibilityMode`, qui n'existe pas.
 - `Document.ExportAsFixedFormat` : `OutputFileName`, `ExportFormat`, `OpenAfterExport`, `OptimizeFor`, `Range`, `From`, `To`, `Item`, `IncludeDocProps`, `KeepIRM`, `CreateBookmarks`, `DocStructureTags`, `BitmapMissingFonts`, `UseISO19005_1`, `FixedFormatExtClassPtr`.
+- `Document.PrintOut` (446), refusé quelle que soit leur valeur : `Background`, `Append`, `Range`, `OutputFileName`, `From`, `To`, `Item`, `Copies`, `Pages`, `PageType`, `PrintToFile`, `Collate`, `ActivePrinterMacGX`, `ManualDuplexPrint`, `PrintZoomColumn`, `PrintZoomRow`, `PrintZoomPaperWidth`, `PrintZoomPaperHeight`.
 - `Document.Close` et `Application.Quit` : `SaveChanges`, `OriginalFormat`, `RouteDocument`.
 - `Document.Range` : `Start`, `End`.
 - `Selection.HomeKey` : `Unit`, `Extend`.

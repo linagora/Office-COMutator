@@ -100,6 +100,8 @@ L'application cliente peut alors demander `PocWord.Application`, qu'elle soit en
 
 Une application lancée par « Exécuter en tant qu'administrateur » pourrait ne pas trouver l'adaptateur COM : [d'après Microsoft](https://learn.microsoft.com/en-us/windows/win32/com/the-com-elevation-moniker), Windows ignore alors les clés du compte. Ce cas n'est pas essayé.
 
+**L'adaptateur COM n'imprime pas** : `PrintOut` donne une erreur, et le document reste ouvert pour être enregistré.
+
 ### Répondre au nom de Word
 
 Une application qu'on ne peut pas modifier demande `Word.Application`. Pour qu'elle reçoive l'adaptateur COM, une fois celui-ci inscrit, lancer aussi `register-as-word.cmd`, dans le même dossier. Cette commande ajoute une clé de plus, pour ce compte seulement :
@@ -193,7 +195,7 @@ lettre.vbs : 2 membres manquants, 5 pris en charge
   Document.Bookmarks.Range.Text : lignes 5, 6
 ```
 
-Chaque nom est le chemin qui mène au membre : quand `Bookmarks` manque, tout ce que le script en tire manque aussi. Elle cite de même `EnsureDispatch` de pywin32, à [remplacer par `Dispatch`](docs/compatibility-matrix.md#appels-de-lapplication-cliente).
+Chaque nom est le chemin qui mène au membre : quand `Bookmarks` manque, tout ce que le script en tire manque aussi. Elle cite de même `Document.PrintOut`, que l'adaptateur COM refuse toujours, et `EnsureDispatch` de pywin32, à [remplacer par `Dispatch`](docs/compatibility-matrix.md#appels-de-lapplication-cliente).
 
 Elle lit VBScript (`.vbs`), PowerShell (`.ps1`, `.psm1`), Python (`.py`), AutoIt (`.au3`) et les macros VBA exportées de Word (`.bas`, `.cls`, `.frm`). Lui donner ensemble tous les fichiers d'un programme, et d'un seul : deux programmes peuvent donner le même nom à des objets différents. Donner aussi les bibliothèques qu'un script AutoIt inclut, comme `Word.au3` : elle n'en lit que les fonctions appelées, et nomme les bibliothèques oubliées.
 
@@ -201,7 +203,7 @@ Elle ne voit pas :
 
 - un membre appelé par un nom calculé, comme avec `CallByName` ou `getattr` ;
 - les membres d'un objet de Word rangé dans un tableau ou un dictionnaire, ajouté à une liste, ou rendu par un paramètre ;
-- un programme compilé : le lancer, puis chercher `Membre inconnu` dans le [journal de l'adaptateur COM](#lire-le-journal) ;
+- un programme compilé : le lancer, puis chercher dans le [journal de l'adaptateur COM](#lire-le-journal) les lignes dont `result` n'est pas `ok` ;
 - les évènements de Word ;
 - les arguments : l'adaptateur COM [refuse](docs/compatibility-matrix.md) ceux qui n'ont jamais été comparés à Word.
 
