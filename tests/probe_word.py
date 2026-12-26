@@ -36,6 +36,7 @@ REPLACE_NONE = 0
 REPLACE_ONE = 1
 REPLACE_ALL = 2
 COLLAPSE_END = 0
+STORY = 6
 ENGLISH = 1033
 
 # Valeur qui omet un argument sans perdre les suivants : voir « Piège de pywin32 » dans docs/compatibility-matrix.md.
@@ -148,6 +149,11 @@ def report(case, action):
 def execute(find, **arguments):
     """Appelle `Find.Execute` comme l'application cliente, sauf pour les arguments donnés."""
     return find.Execute(*(EXECUTE | arguments).values())
+
+
+def execute_only(find, **arguments):
+    """Appelle `Find.Execute` avec ces seuls arguments. Les autres sont omis."""
+    return find.Execute(*(dict.fromkeys(EXECUTE, OMITTED) | arguments).values())
 
 
 def replace(document, text, value, match_case=True):
