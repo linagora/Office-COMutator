@@ -553,10 +553,11 @@ Set éditeur = CreateObject("Word.Application")
                 self.assertEqual(code, 1)
 
     def test_knows_every_member_of_the_com_adapter(self):
-        """`tests/test_com.py` compare aussi cette liste à l'adaptateur COM compilé."""
+        """La commande laisse de côté ceux qu'il refuse toujours. `tests/test_com.py` compare aussi sa liste à
+        l'adaptateur COM compilé."""
         source = find_missing_members.INTERFACES_FILE.read_text(encoding="utf-8")
         members = find_missing_members.read_interfaces(source)
-        self.assertEqual(sum(map(len, members.values())), source.count("[DispId("))
+        self.assertEqual(sum(map(len, members.values())), source.count("[DispId(") - source.count("Refused("))
 
 
 if __name__ == "__main__":

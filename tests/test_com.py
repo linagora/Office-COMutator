@@ -73,7 +73,7 @@ MAX_SIZE_MB = 50
 ANOTHER_CLSID = "{00000000-0000-0000-0000-000000000001}"
 
 # Les numéros de Word : une application cliente peut les employer sans les demander.
-VISIBLE, DISPLAY_ALERTS, QUIT, EXPORT = 23, 94, 1105, 552
+VISIBLE, DISPLAY_ALERTS, QUIT, EXPORT, PRINT_OUT = 23, 94, 1105, 552, 446
 METHOD, READ, WRITE = pythoncom.DISPATCH_METHOD, pythoncom.DISPATCH_PROPERTYGET, pythoncom.DISPATCH_PROPERTYPUT
 
 WD_EXPORT_FORMAT_PDF = 17
@@ -782,6 +782,8 @@ class ApplicationTest(ComTest):
             types = thing._oleobj_.GetTypeInfo()
             ids = {types.GetFuncDesc(i).memid for i in range(types.GetTypeAttr().cFuncs)}
             described[types.GetDocumentation(-1)[0]] = {types.GetNames(one)[0].lower() for one in ids}
+        # Décrit seulement pour être refusé : la commande le cite comme un membre manquant.
+        described["_Document"].remove("printout")
         known = read_interfaces(INTERFACES_FILE.read_text(encoding="utf-8"))
         self.assertEqual(described, {name: set(members) for name, members in known.items()})
 
@@ -1446,6 +1448,25 @@ class SaveTest(FolderTest):
         self.assertFalse(output.exists())
         self.document._oleobj_.Invoke(EXPORT, 0, METHOD, False, number, WD_EXPORT_FORMAT_PDF)
         self.assertTrue(output.exists())
+
+    def test_refuses_to_print_and_can_still_save(self):
+        """Quels que soient les arguments, l'erreur et le journal disent que rien n'a été imprimé."""
+        for arguments, options in (((), {}), ((False, BIRTH), {}), ((), {"Background": False, "Copies": 2})):
+            with self.subTest(arguments=arguments, options=options):
+                with self.assertFails(0x80020009, 0x80004001) as caught:
+                    self.document.PrintOut(*arguments, **options)
+                message = caught.exception.excepinfo[2]
+                self.assertIn("rien n'a été imprimé", message)
+                line = read_journal()[-1]
+                self.assertEqual(
+                    [line[name] for name in ("object", "member", "result", "message")],
+                    ["Document", "PrintOut", "0x80004001", message],
+                )
+        # Lu comme une propriété, il a l'erreur de toute méthode.
+        with self.assertFails(0x80020009, 0x800A16E6):
+            self.document._oleobj_.Invoke(PRINT_OUT, 0, READ, True)
+        replace(self.document, "{{nom}}", "Dupont")
+        self.assertEqual([value for _, value in self.replacements(self.document)], ["Dupont"])
 
 
 class LeaveTest(FolderTest):

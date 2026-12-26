@@ -63,3 +63,18 @@ sealed class WordError : Exception
         return ExceptionOccurred;
     }
 }
+
+/// <summary>
+/// Un membre de Word toujours refusé, quels que soient ses arguments. Son interface le décrit pour que l'application
+/// cliente en reçoive la raison, et la classe ne le donne pas.
+/// </summary>
+[AttributeUsage(AttributeTargets.Method)]
+sealed class RefusedAttribute : Attribute
+{
+    public RefusedAttribute(string reason)
+    {
+        Reason = reason;
+    }
+
+    public string Reason { get; }
+}

@@ -251,6 +251,7 @@ Il n'envoie pas les autres arguments omis. Il n'envoie jamais `null` : pour le p
 L'adaptateur COM règle seul le reste :
 
 - les chemins, l'[extension ajoutée](compatibility-matrix.md#enregistrement) à un nom de fichier qui n'en a pas, et les erreurs du poste : fichier absent, dossier absent, fichier verrouillé ([codes de Word](compatibility-matrix.md#erreurs)) ;
+- `Document.PrintOut` : le refuser avec `0x80004001`, en disant que rien n'a été imprimé ;
 - une date donnée comme valeur de remplacement : en faire le [même texte que Word](compatibility-matrix.md#dates), selon les réglages du compte Windows ;
 - les valeurs d'un [type jamais comparé à Word](compatibility-matrix.md#valeurs-inattendues), comme un montant ou un objet, et les dates données ailleurs : les refuser avec `0x80004001` ;
 - les arguments de `Documents.Open` et de `Documents.Add`, qui ne vont pas au proxy : refuser avec `0x80004001` les valeurs qui [n'ont pas été comparées à Word](compatibility-matrix.md#ouverture) ;
