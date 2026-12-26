@@ -44,8 +44,19 @@ sealed class Session
     /// <summary>Remplace dans le corps d'un document, et dit si le texte cherché a été trouvé.</summary>
     public bool Replace(string document, Dictionary<string, object> arguments)
     {
-        byte[] answer = Perform("documents/" + document + "/replace", WriteArguments(arguments));
-        return (bool)Json.Read<Dictionary<string, object>>(answer)["found"];
+        return SearchOrReplace(document, "replace", arguments);
+    }
+
+    /// <summary>Cherche un texte à partir de la sélection d'un document, et dit s'il a été trouvé.</summary>
+    public bool Find(string document, Dictionary<string, object> arguments)
+    {
+        return SearchOrReplace(document, "find", arguments);
+    }
+
+    /// <summary>Ramène la sélection au début d'un document.</summary>
+    public void GoToStart(string document, Dictionary<string, object> arguments)
+    {
+        Perform("documents/" + document + "/home", WriteArguments(arguments));
     }
 
     /// <summary>Renvoie le contenu du fichier que cette méthode de Word écrirait.</summary>
@@ -63,6 +74,12 @@ sealed class Session
     public void Quit(Dictionary<string, object> arguments)
     {
         Perform("quit", WriteArguments(arguments));
+    }
+
+    bool SearchOrReplace(string document, string operation, Dictionary<string, object> arguments)
+    {
+        byte[] answer = Perform("documents/" + document + "/" + operation, WriteArguments(arguments));
+        return (bool)Json.Read<Dictionary<string, object>>(answer)["found"];
     }
 
     /// <summary>Refuse une valeur vide : le proxy la prendrait pour un argument omis, et Word non.</summary>

@@ -83,6 +83,9 @@ WD_FORMAT_DOCUMENT_DEFAULT = 16
 WD_FORMAT_PDF = 17
 WD_FORMAT_XML_DOCUMENT = 12
 WD_REPLACE_ALL = 2
+WD_REPLACE_NONE = 0
+WD_REPLACE_ONE = 1
+WD_STORY = 6
 
 # Ce que le moteur accepte à chaque position quand il cherche {{nom}} sans respecter la casse.
 ANY_CASE = ["{", "{", "nN", "oO", "mM", "}", "}"]
@@ -165,6 +168,21 @@ word.Selection.Find.Execute , , , , , , , , , , 2
 WScript.Echo word.Selection.Find.Found
 word.ActiveDocument.SaveAs2 WScript.Arguments(1), 12
 word.ActiveDocument.Close
+word.Quit
+"""
+# Compte un repère comme le ferait une macro. VBScript envoie des entiers courts.
+COUNT_WITH_THE_SELECTION = """
+Set word = CreateObject("PocWord.Application")
+word.Documents.Open WScript.Arguments(0), False, True
+word.Selection.HomeKey 6, 0
+word.Selection.Find.Text = "{{nom}}"
+found = 0
+Do While word.Selection.Find.Execute
+    found = found + 1
+Loop
+word.Selection.HomeKey 6
+word.Selection.Find.Execute , , , , , , , , , , 0
+WScript.Echo found, word.Selection.Find.Found
 word.Quit
 """
 # .NET est le seul de ces programmes à savoir donner un argument par son nom.
@@ -483,11 +501,15 @@ def read_files(folder):
     return {file.name: file.read_bytes() for file in Path(folder).iterdir()}
 
 
+def read_orders(file):
+    """Relève les ordres que le moteur a reçus pour un document, qui commence par eux : leur nom, puis leur contenu."""
+    orders, _ = json.JSONDecoder().raw_decode(Path(file).read_text(encoding="latin-1"))
+    return orders
+
+
 def read_replacements(file):
     """Relève les remplacements que le moteur a reçus : caractères acceptés à chaque position, et valeur."""
-    # Le document rendu commence par les ordres que le faux moteur a reçus pour lui.
-    orders, _ = json.JSONDecoder().raw_decode(Path(file).read_text(encoding="latin-1"))
-    return [(order["find"], *order["paragraphs"]) for action, order in orders if action == "replace"]
+    return [(order["find"], *order["paragraphs"]) for action, order in read_orders(file) if action == "replace"]
 
 
 def read_answers(lines):
@@ -668,6 +690,10 @@ class ClientProgramTest(ComTest):
             output = Path(folder, "a.docx")
             self.assertEqual(run_script("System32", "vbs", REPLACE_IN_SELECTION, TEMPLATE, output), ["-1", "-1"])
             self.assertEqual(read_replacements(output), [(ANY_CASE, "Dupont")])
+
+    def test_vbscript_counts_with_the_selection(self):
+        """`word.Quit` seul serait refusé si la recherche avait changé le document."""
+        self.assertEqual(run_script("System32", "vbs", COUNT_WITH_THE_SELECTION, TEMPLATE), ["2 -1"])
 
     def test_names_the_arguments(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -888,7 +914,7 @@ class FindTest(FolderTest):
         self.assertEqual(self.replacements(document), [(ANY_CASE, "Dupont"), (ANY_CASE, "Martin")])
 
     def test_replaces_the_same_from_any_place(self):
-        """Word rend le même document avec Content, Range() et Selection : le service reçoit donc le même ordre."""
+        """Word rend le même document avec Content, avec Range(), et avec Selection si elle est au début."""
         word = self.start()
         options = {"FindText": "{{nom}}", "Wrap": WD_FIND_CONTINUE, "Replace": WD_REPLACE_ALL}
         for name, start in {
@@ -903,15 +929,6 @@ class FindTest(FolderTest):
                 self.assertIs(find.Found, True)
                 self.assertEqual(self.replacements(document), [(ANY_CASE, "Dupont")])
             document.Close(0)
-
-    def test_refuses_to_write_in_the_selection(self):
-        """Le journal nomme le membre qui manque, sans le texte à écrire."""
-        word = self.start()
-        word.Documents.Open(str(TEMPLATE), False, True)
-        with self.assertRaises(AttributeError):
-            word.Selection.TypeText("Dupont")
-        line = read_journal()[-1]
-        self.assertEqual((line["object"], line["member"], line["result"]), ("Selection", "TypeText", "0x80020006"))
 
     def test_each_reading_of_content_gives_a_new_find(self):
         document = self.open()
@@ -1004,6 +1021,105 @@ class FindTest(FolderTest):
                 with self.assertFails(0x80020009, 0x800A16DE):
                     refuse()
                 self.assertEqual(find.Replacement.Text, "")
+
+
+class SelectionTest(FolderTest):
+    """La sélection, que l'application cliente ramène au début, puis fait avancer d'un repère à l'autre."""
+
+    def setUp(self):
+        super().setUp()
+        self.word = self.start()
+        self.document = self.word.Documents.Open(str(TEMPLATE), False, True)
+
+    def orders(self):
+        """Enregistre le document, et relève ce que le moteur a reçu entre l'ouverture et l'enregistrement."""
+        output = self.folder / "ordres.docx"
+        self.document.SaveAs2(str(output), WD_FORMAT_XML_DOCUMENT)
+        return read_orders(output)[1:-1]
+
+    def test_finds_a_text_one_place_after_the_other(self):
+        """Le faux moteur trouve deux fois {{nom}}, et jamais {{absent}}."""
+        for text, expected in (("{{nom}}", [True, True, False]), ("{{absent}}", [False])):
+            with self.subTest(text):
+                # Word répond par un nombre de caractères, que le service ne connaît pas.
+                self.assertIsNone(self.word.Selection.HomeKey(Unit=WD_STORY))
+                self.word.Selection.Find.Text = text
+                self.assertEqual([self.word.Selection.Find.Execute() for _ in expected], expected)
+                self.assertIs(self.word.Selection.Find.Found, False)
+        self.assertIs(self.document.Saved, True)
+        search = ["find", {"find": ANY_CASE, "wraps": False}]
+        self.assertEqual(self.orders()[:5], [["home", None], search, search, search, ["home", None]])
+
+    def test_a_cut_does_not_skip_a_place(self):
+        """La demande repart avec le même numéro, et le proxy redonne sa réponse sans chercher de nouveau."""
+        self.add_relay(faults=itertools.cycle(("demande perdue", "réponse perdue", None)))
+        word = self.start()
+        word.Documents.Open(str(TEMPLATE), False, True)
+        word.Selection.HomeKey(WD_STORY)
+        word.Selection.Find.Text = "{{nom}}"
+        self.assertEqual([word.Selection.Find.Execute() for _ in range(3)], [True, True, False])
+
+    def test_starts_again_at_the_beginning_only_when_asked(self):
+        """Comme Word, qui remet Wrap à 0 après une recherche depuis le début du document."""
+        find = self.word.Selection.Find
+        find.Text, find.Wrap = "{{nom}}", WD_FIND_CONTINUE
+        self.assertIs(find.Execute(), True)
+        self.assertEqual(find.Wrap, WD_FIND_STOP)
+        self.assertIs(find.Execute(), True)
+        self.assertEqual([order["wraps"] for _, order in self.orders()], [True, False])
+
+    def test_replacing_nothing_is_a_search(self):
+        """Word ne se sert alors pas de ReplaceWith. VBScript envoie un entier court."""
+        find = self.word.Selection.Find
+        for nothing in (WD_REPLACE_NONE, win32com.client.VARIANT(pythoncom.VT_I2, WD_REPLACE_NONE)):
+            self.assertIs(execute_only(find, FindText="{{nom}}", ReplaceWith="Dupont", Replace=nothing), True)
+        self.assertEqual(find.Replacement.Text, "Dupont")
+        self.assertEqual([action for action, _ in self.orders()], ["find", "find"])
+
+    def test_refuses_to_replace_only_the_next_text(self):
+        """Word le fait avec Replace=1, qui est aussi la valeur de Replace omis quand ReplaceWith est donné."""
+        find = self.word.Selection.Find
+        for arguments in ({"ReplaceWith": "Dupont", "Replace": WD_REPLACE_ONE}, {"ReplaceWith": "Dupont"}):
+            with self.subTest(arguments), self.assertFails(0x80020009, 0x80004001):
+                execute_only(find, FindText="{{nom}}", **arguments)
+        self.assertEqual(self.orders(), [])
+
+    def test_only_the_selection_searches_without_replacing(self):
+        """Depuis une plage, cette recherche n'a pas été comparée à Word."""
+        for area in (self.document.Content, self.document.Range()):
+            with self.assertFails(0x80020009, 0x80004001):
+                execute_only(area.Find, FindText="{{nom}}")
+        self.assertEqual(self.orders(), [])
+
+    def test_says_when_a_replacement_starts_from_the_selection(self):
+        """Le service le refuse alors si elle n'est pas au début du document."""
+        for place in (self.word.Selection, self.document.Content):
+            options = {"FindText": "{{nom}}", "ReplaceWith": "Dupont", "Replace": WD_REPLACE_ALL}
+            self.assertIs(execute_only(place.Find, **options), True)
+        self.assertEqual([order["from_selection"] for _, order in self.orders()], [True, False])
+
+    def test_a_failure_of_the_engine_closes_the_document(self):
+        with self.assertFails(0x80020009, 0x80004005):
+            execute_only(self.word.Selection.Find, FindText="{{panne}}")
+        self.assertEqual(self.word.Documents.Count, 0)
+
+    def test_refuses_any_other_gesture(self):
+        """Le journal nomme chacun, sans le texte à écrire."""
+        start = len(read_journal())
+        members = "TypeText", "TypeParagraph", "EndKey", "MoveRight", "Delete", "Paste", "Text", "Start", "Range"
+        for member in members:
+            with self.subTest(member), self.assertRaises(AttributeError):
+                getattr(self.word.Selection, member)
+        # Au début de la ligne, puis en étendant la sélection.
+        for arguments in ((), (5,), (WD_STORY, 1)):
+            with self.subTest(arguments), self.assertFails(0x80020009, 0x80004001):
+                self.word.Selection.HomeKey(*arguments)
+        lines = [line for line in read_journal()[start:] if line["result"] != "ok"]
+        self.assertEqual({line["object"] for line in lines}, {"Selection"})
+        self.assertEqual(
+            [(line["member"], line["result"]) for line in lines],
+            [(member, "0x80020006") for member in members] + [("HomeKey", "0x80004001")] * 3,
+        )
 
 
 class OpenTest(FolderTest):
@@ -1708,8 +1824,8 @@ class AnswersTest(FolderTest):
     REFUSED = {"hresult": "0x80020009", "scode": "0x80004001"}
     # Les sujets d'application_answers.py dont l'adaptateur COM connaît tous les membres.
     SUBJECTS = (
-        *("sans-document", "actif", "documents", "proprietes", "range", "selection", "add", "nouveau", "sortes"),
-        *("save", "fermer", "arguments", "compatibilite", "apres-close", "apres-quit"),
+        *("sans-document", "actif", "documents", "proprietes", "range", "selection", "debut", "add", "nouveau"),
+        *("sortes", "save", "fermer", "arguments", "compatibilite", "apres-close", "apres-quit"),
     )
     # Outre ses refus, les réponses de l'adaptateur COM qui ne sont pas celles de Word, pour application_answers.py puis
     # pour word_answers.py. docs/compatibility-matrix.md dit chacune.
@@ -1782,9 +1898,10 @@ class AnswersTest(FolderTest):
         ours, word = self.ask("application_answers.py", *self.SUBJECTS)
         # Refusés : un autre mode de compatibilité que celui du modèle (38), `Close` avec d'autres valeurs (11), un
         # départ qui perdrait un changement (6), `Range` avec un argument (4), `Wrap=2` (2), `Saved` avec une date ou
-        # une liste (2), et des réglages que le service refuse (1). `Documents.Add` sans chemin complet ou avec d'autres
+        # une liste (2), et des réglages que le service refuse (1). `HomeKey` avec d'autres arguments (13), et un
+        # remplacement de la seule occurrence suivante (1). `Documents.Add` sans chemin complet ou avec d'autres
         # valeurs (28), un DOCM ou un DOTM (8), un DOTX ouvert sans son extension ou enregistré sans format (3).
-        self.assertUnlike(ours, word, self.DIFFERENT_FOR_APPLICATIONS, 103)
+        self.assertUnlike(ours, word, self.DIFFERENT_FOR_APPLICATIONS, 117)
 
 
 class ReferenceTest(FolderTest):
@@ -1817,9 +1934,11 @@ class JournalTest(ComTest):
     def test_notes_neither_text_nor_path(self):
         folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
         template, start = shutil.copy(TEMPLATE, folder / "confidentiel.docx"), len(read_journal())
-        documents = self.start().Documents
+        word = self.start()
+        documents = word.Documents
         document = documents.Open(str(template), False, True)
         self.assertEqual(documents("confidentiel.docx").FullName, document.FullName)
+        execute_only(word.Selection.Find, FindText="{{confidentiel}}")
         replace(document, "{{confidentiel}}", "confidentiel")
         replace(document, "{{confidentiel}}", BIRTH)
         document.SaveAs2(str(folder / "confidentiel-1.docx"), WD_FORMAT_XML_DOCUMENT)
@@ -1827,6 +1946,7 @@ class JournalTest(ComTest):
         absent = folder / "absent" / "confidentiel.docx"
         for wrong, call in (
             ("modèle absent", lambda: documents.Open(str(absent), False, True)),
+            ("recherche refusée", lambda: execute_only(word.Selection.Find, FindText="confidentiel^p")),
             ("valeur refusée", lambda: replace(document, "{{confidentiel}}", "confidentiel^t")),
             ("dossier absent", lambda: document.SaveAs2(str(absent), WD_FORMAT_XML_DOCUMENT)),
             ("document pas ouvert", lambda: documents("confidentiel.docx")),
@@ -1834,7 +1954,7 @@ class JournalTest(ComTest):
             with self.subTest(wrong), self.assertRaises(pythoncom.com_error):
                 call()
         failed = [line["member"] for line in read_journal()[start:] if line["result"] != "ok"]
-        self.assertEqual(failed, ["Open", "Execute", "SaveAs2", "Item"])
+        self.assertEqual(failed, ["Open", "Execute", "Execute", "SaveAs2", "Item"])
         # La date en texte, puis en nombre de jours, comme COM la note.
         self.assertNotRegex(JOURNAL.read_text(encoding="utf-8"), "confidentiel|15/03/1950|18337")
 

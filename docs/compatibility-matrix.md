@@ -1,19 +1,20 @@
 # Matrice de compatibilité
 
-Ce que l'application cliente demande à Word, ce que Word répond, et ce que font à sa place l'adaptateur COM et le proxy. Relevé du 22 au 25 décembre 2026 avec Word 16.0.20625 et pywin32 312.
+Ce que l'application cliente demande à Word, ce que Word répond, et ce que font à sa place l'adaptateur COM et le proxy. Relevé du 22 au 26 décembre 2026 avec Word 16.0.20625 et pywin32 312.
 
-« Comme Word » veut dire que l'application cliente reçoit la même réponse, ou la même erreur. « Refusé » veut dire qu'elle reçoit l'erreur `0x80004001`, sans effet sur le document. C'est le sort de toute demande dont le résultat n'est pas garanti identique à celui de Word, à six exceptions près :
+« Comme Word » veut dire que l'application cliente reçoit la même réponse, ou la même erreur. « Refusé » veut dire qu'elle reçoit l'erreur `0x80004001`, sans effet sur le document. C'est le sort de toute demande dont le résultat n'est pas garanti identique à celui de Word, à sept exceptions près :
 
 - les apostrophes et guillemets droits d'une valeur [restent droits](#selon-la-valeur) ;
 - [une partie de la mise en forme](#mise-en-forme-perdue-par-les-moteurs) se perd ;
 - [deux réglages du fichier](#ouverture) peuvent différer ;
 - un [nouveau document](#nouveau-document) n'a ni l'auteur ni les traces de son modèle que Word y met ;
 - le texte d'une [date](#dates) n'a été comparé qu'avec un Windows en français ;
+- [`Selection.HomeKey`](#plage-et-sélection) ne dit pas de combien la sélection a bougé ;
 - le [PDF](#pdf) est jugé sur son texte, pas sur sa mise en page.
 
 ## En bref
 
-L'adaptateur COM sert les applications qui ouvrent un modèle ou en tirent un nouveau document, y remplacent des repères, puis enregistrent un DOCX ou un PDF.
+L'adaptateur COM sert les applications qui ouvrent un modèle ou en tirent un nouveau document, y cherchent ou y remplacent des repères, puis enregistrent un DOCX ou un PDF.
 
 | Appel COM | Pris en charge | Écarts avec Word | Détail |
 |---|---|---|---|
@@ -23,7 +24,8 @@ L'adaptateur COM sert les applications qui ouvrent un modèle ou en tirent un no
 | `Documents.Open` | DOCX et DOTX, avec les 16 arguments à leurs valeurs courantes | Certains modèles sont refusés, comme ceux d'un autre format | [Ouverture](#ouverture), [modèles refusés](#modèles-refusés-à-louverture) |
 | `Documents.Add` | Nouveau document d'après un DOCX ou un DOTX | Refusé sans modèle, avec `NewTemplate=True`, et d'après un DOTX dont Word recalculerait un champ | [Nouveau document](#nouveau-document) |
 | `Documents.Count`, `Item` et `For Each` ; `Document.Activate`, `Name`, `Path`, `FullName`, `ReadOnly`, `Saved` | Les documents que l'application cliente a ouverts ou créés | Un fichier ouvert sous son nom court prend son nom long | [Documents ouverts](#documents-ouverts) |
-| `Find` de `Document.Content`, de `Document.Range()` ou de `Application.Selection`, ses propriétés et `Execute` | Remplacement de toutes les occurrences (`Replace=2`) d'un texte du corps | Ni recherche seule, ni mise en forme à chercher ou à mettre. Parmi les options de recherche, seul `MatchCase` peut valoir `True` : ni mot entier, ni caractères génériques, ni recherche vers l'arrière. Un mot ordinaire demande `MatchCase` | [Remplacement](#remplacement), [plage et sélection](#plage-et-sélection) |
+| `Find` de `Document.Content`, de `Document.Range()` ou de `Application.Selection`, ses propriétés et `Execute` | Remplacement de toutes les occurrences (`Replace=2`) d'un texte du corps | Aucune mise en forme à chercher ou à mettre. Parmi les options de recherche, seul `MatchCase` peut valoir `True` : ni mot entier, ni caractères génériques, ni recherche vers l'arrière. Un mot ordinaire demande `MatchCase` | [Remplacement](#remplacement), [plage et sélection](#plage-et-sélection) |
+| `Selection.HomeKey`, et `Selection.Find.Execute` sans remplacement | Retour au début du document (`Unit=6`), puis recherche d'un texte, une occurrence après l'autre | `HomeKey` ne dit pas de combien la sélection a bougé. Après un remplacement, il faut souvent revenir au début. `Content` et `Range()` ne cherchent pas sans remplacer | [Plage et sélection](#plage-et-sélection) |
 | `Document.SaveAs2`, `SaveAs` | DOCX (`12`, `16`) et PDF (`17`) | Autres formats refusés. Une partie de la mise en forme se perd | [Enregistrement](#enregistrement), [mise en forme](#mise-en-forme-perdue-par-les-moteurs) |
 | `Document.Save` | DOCX, dans le fichier du document | En lecture seule, une erreur au lieu d'une fenêtre. Refusé pour un nouveau document sans fichier | [`Save`](#save-et-arguments-courants) |
 | `Document.ExportAsFixedFormat` | PDF (`17`) du document entier | XPS et choix de pages refusés. Le PDF de certains documents est refusé, et les lignes changent de place si une police manque | [PDF](#pdf) |
@@ -89,6 +91,7 @@ Dans l'ordre de Word, qui sert aux appels par position :
 - `Document.ExportAsFixedFormat` : `OutputFileName`, `ExportFormat`, `OpenAfterExport`, `OptimizeFor`, `Range`, `From`, `To`, `Item`, `IncludeDocProps`, `KeepIRM`, `CreateBookmarks`, `DocStructureTags`, `BitmapMissingFonts`, `UseISO19005_1`, `FixedFormatExtClassPtr`.
 - `Document.Close` et `Application.Quit` : `SaveChanges`, `OriginalFormat`, `RouteDocument`.
 - `Document.Range` : `Start`, `End`.
+- `Selection.HomeKey` : `Unit`, `Extend`.
 
 ### Demande de `Word.Application`
 
@@ -215,13 +218,24 @@ Pour connaître `ReadOnly` quand l'application cliente ne demande pas la lecture
 | `Find.Found` | 12 | le résultat de la dernière recherche de ce `Find`, et `False` avant la première ; une erreur n'y change rien |
 | `Application.Selection` | 5 | la sélection du document actif, au début du corps d'un document ouvert ou nouveau ; `Nothing` sans document actif |
 | `Selection.Find` | 262 | une recherche à partir de la sélection |
+| `Selection.HomeKey` | 504 | avec `Unit=6`, ramène la sélection au début du document, et rend de combien de caractères elle a bougé, comme `-7`, ou `0` |
 
 - **Même résultat** : avec `Replace=2`, `Range().Find` et `Selection.Find` trouvent les mêmes repères que `Content.Find`, et Word enregistre le même document. Essayé avec deux modèles et aux 48 emplacements d'un troisième, avec `Wrap=0` et `Wrap=1`, dans un document ouvert et dans un [nouveau](#nouveau-document). De même quand `Selection.Find` est réglé avant l'appel, comme dans une macro enregistrée. La sélection ne bouge pas.
+- **Recherche sans remplacement** : quand `Replace` vaut `0`, ou quand `Replace` et `ReplaceWith` sont omis, `Selection.Find.Execute` ne change pas le document. Un texte trouvé devient la sélection, et la réponse est `True`. Sinon, la sélection ne bouge pas, et la réponse est `False`.
+- **Recherche suivante** : celle du texte sélectionné part de sa fin. Celle d'un autre texte se limite au texte sélectionné, même avec `Replace=2`. Une fois `{{nom}}` trouvé, `nom` l'est donc aussi, mais pas un `{{prenom}}` placé plus loin. Avec `Wrap=1`, la recherche continue après le texte sélectionné, puis reprend au début du corps.
 - **Arguments de `Range`** : Word accepte `0`, `0` puis `5`, ou une valeur vide. Une valeur nulle donne l'erreur `0x800A107A`. Lu comme une propriété, et non appelé comme une méthode, `Range` donne `0x800A16E6`.
-- **Réglages** : `Selection.Find` les garde d'un appel à l'autre, d'un document à l'autre, et même quand tout est fermé. `Content.Find` n'en tient pas compte. Après un `Execute` qui réussit, Word remet pourtant `Wrap` à `0`, et `MatchWholeWord` et `Format` à `False`.
+- **Réglages** : `Selection.Find` les garde d'un appel à l'autre, d'un document à l'autre, et même quand tout est fermé. `Content.Find` n'en tient pas compte. Après un `Execute` qui réussit, Word remet pourtant `MatchWholeWord` et `Format` à `False`, et `Wrap` à `0`. Partie d'un texte trouvé, une recherche garde toutefois `Wrap=1` tant qu'elle n'a pas atteint la fin du corps.
 - **Objet gardé** : une `Selection` ou son `Find` agit sur le document où l'application cliente l'a lu, même si un autre est devenu actif. Une fois ce document fermé, l'erreur est `0x800A16C1`.
 
-L'adaptateur COM répond de même. Il refuse tout argument donné à `Range`, même vide, et les mêmes recherches que depuis `Content`, comme celles avec `Wrap=2`, `MatchWholeWord=True` ou `Format=True`. Un refus laisse ces réglages tels quels. De `Selection`, il ne connaît que `Find` : les autres membres, comme `TypeText`, donnent l'erreur `0x80020006`, et le journal les nomme.
+L'adaptateur COM répond de même. Il refuse tout argument donné à `Range`, même vide, et les mêmes recherches que depuis `Content`, comme celles avec `Wrap=2`, `MatchWholeWord=True` ou `Format=True`. Un refus laisse ces réglages tels quels.
+
+Avec la sélection, il diffère de Word sur ces points :
+
+- `HomeKey` rend une valeur vide : le moteur ne compte pas les caractères comme Word. `Unit` ne peut valoir que `6`, et `Extend` que `0`, sauf s'il est omis ;
+- `Replace=2` et `Wrap=1` sont refusés quand la sélection n'est pas au début du document ;
+- un remplacement qui change alors le document, par `Content.Find` par exemple, fait perdre la place de la sélection. Toute recherche est alors refusée jusqu'au prochain `HomeKey` ;
+- un repère qu'on ne pourrait pas remplacer par un nom, à cause de son [emplacement](#selon-lemplacement-du-repère), n'est pas cherché non plus : refusé ;
+- `HomeKey` et `Find` sont les seuls membres de `Selection`. Les autres, comme `TypeText`, donnent l'erreur `0x80020006`, et le journal les nomme.
 
 ### `Save` et arguments courants
 
@@ -368,8 +382,15 @@ Relevé en donnant à chaque argument des valeurs vides ou d'un autre type. Word
 |---|---|---|---|
 | Propriété de `Find` ou de `Replacement`, et argument correspondant d'`Execute` | vide, ou d'un autre type | convertie | comme Word ; la valeur obtenue suit ensuite les règles du [remplacement](#remplacement) |
 | | nulle, ou impossible à convertir | [erreur](#erreurs) | comme Word |
-| `Replace` | vide, `0` ou `False` | le texte est trouvé, mais pas remplacé | refusé |
+| `Replace` | vide, `0` ou `False` | le texte est trouvé, mais pas remplacé | refusé, sauf `0` avec la [sélection](#plage-et-sélection) |
 | | autre nombre, ou `True` | remplacé | refusé, sauf `2` |
+| | nulle, ou impossible à convertir | erreur `0x800A107A` | refusé |
+| `Unit` de `HomeKey` | `5`, ou omis | va au début de la ligne | refusé |
+| | `6.4` ou `"6"` | convertie : va au début du document | refusé |
+| | vide, `0` ou `99` | erreur `0x800A1018` | refusé |
+| | nulle, ou impossible à convertir | erreur `0x800A107A` | refusé |
+| `Extend` de `HomeKey` | `1` | sélectionne ce qui précède la sélection | refusé |
+| | vide | va au début, comme s'il était omis | refusé |
 | | nulle, ou impossible à convertir | erreur `0x800A107A` | refusé |
 | `FileFormat` | vide, nulle ou `-1` | DOCX | refusé |
 | | texte, même `"12"` | erreur `0x80020005`, directement | refusé |
@@ -480,7 +501,7 @@ Le proxy ne connaît pas la date que Word affiche. Il considère qu'elle peut co
 | Valeur | Word | Proxy |
 |---|---|---|
 | `0` | s'arrête à la fin de la plage | comme Word |
-| `1` | continue au-delà de la plage | comme Word, donc comme avec `0` : la plage est tout le corps du document, et rien ne reste au-delà |
+| `1` | continue au-delà de la plage | comme Word, donc comme avec `0` : la plage est tout le corps du document, et rien ne reste au-delà. Refusé si la [sélection](#plage-et-sélection) d'où part la recherche n'est pas au début |
 | `2` | non comparé : Word peut poser une question à l'écran | refusé |
 
 Le relevé remplit deux modèles avec `Wrap=1` et `FileFormat=16`, puis avec `0` et `12`. Word trouve les mêmes repères et écrit les mêmes documents, aux identifiants aléatoires près.
@@ -501,7 +522,7 @@ Relevé en omettant un argument de `Find.Execute` à la fois, puis plusieurs ens
 | `Wrap` | `0` | cherché dans le deuxième paragraphe, `nom` n'est pas remplacé dans les autres | comme Word |
 | `Format` | `False` | c'est la valeur de `Format` lue sur un objet neuf | comme Word |
 | `ReplaceWith` | texte vide | l'occurrence est supprimée | comme Word |
-| `Replace` | `1`, ou `0` si `ReplaceWith` est omis aussi | seule la première occurrence est remplacée, ou aucune | refusé |
+| `Replace` | `1`, ou `0` si `ReplaceWith` est omis aussi | seule la première occurrence est remplacée, ou aucune | refusé, sauf pour chercher avec la [sélection](#plage-et-sélection) sans rien remplacer |
 
 **Un argument omis prend en fait la valeur de la propriété du même objet `Find`.** Le tableau donne donc les valeurs d'un objet neuf. `MatchCase=True` compte encore s'il a été réglé avant l'appel, ou donné à l'appel précédent. `Format` vaut `True` si l'application cliente a réglé une mise en forme à chercher. Un même `Range` rend toujours le même `Find`, mais `Document.Content` rend un nouveau `Range`, donc un `Find` neuf, à chaque lecture.
 

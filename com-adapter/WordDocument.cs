@@ -118,11 +118,7 @@ public sealed class WordDocument : ComObject
     public void Close(Dictionary<string, object> arguments)
     {
         CompleteSaveChanges(arguments, Saved);
-        Ask<object>(() =>
-        {
-            session.Close(identifier, arguments);
-            return null;
-        });
+        Ask(() => session.Close(identifier, arguments));
         IsClosed = true;
     }
 
@@ -153,6 +149,18 @@ public sealed class WordDocument : ComObject
         bool found = Ask(() => session.Replace(identifier, arguments));
         Saved &= !found;
         return found;
+    }
+
+    /// <summary>Cherche à partir de la sélection, sans rien remplacer.</summary>
+    internal bool Find(Dictionary<string, object> arguments)
+    {
+        return Ask(() => session.Find(identifier, arguments));
+    }
+
+    /// <summary>Ramène la sélection au début du document.</summary>
+    internal void GoToStart(Dictionary<string, object> arguments)
+    {
+        Ask(() => session.GoToStart(identifier, arguments));
     }
 
     protected override void CheckAlive()
@@ -228,5 +236,14 @@ public sealed class WordDocument : ComObject
             IsClosed = true;
             throw;
         }
+    }
+
+    void Ask(Action request)
+    {
+        Ask<object>(() =>
+        {
+            request();
+            return null;
+        });
     }
 }

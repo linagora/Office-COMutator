@@ -7,7 +7,7 @@ namespace OfficeComutator;
 /// <summary>Un objet rendu par un document, inutilisable une fois celui-ci fermé.</summary>
 public abstract class DocumentPart : ComObject
 {
-    readonly WordDocument document;
+    protected readonly WordDocument document;
 
     internal DocumentPart(Type description, WordDocument document) : base(description)
     {
@@ -35,8 +35,7 @@ public sealed class WordRange : DocumentPart
 }
 
 /// <summary>
-/// La sélection d'un document, au début du corps. Rien ne la déplace ici : y remplacer toutes les occurrences revient
-/// donc à le faire dans Content.
+/// La sélection d'un document, dont le service connaît la place : au début, puis sur le dernier texte qu'elle a trouvé.
 /// </summary>
 [ClassInterface(ClassInterfaceType.None)]
 public sealed class WordSelection : DocumentPart
@@ -47,12 +46,16 @@ public sealed class WordSelection : DocumentPart
     }
 
     public WordFind Find { get; }
+
+    public void HomeKey(Dictionary<string, object> arguments)
+    {
+        document.GoToStart(arguments);
+    }
 }
 
 /// <summary>Les réglages d'une recherche, et son dernier résultat.</summary>
 sealed class FindState
 {
-    readonly bool isOfSelection;
     public string Text = "", ReplaceWith = "";
     public bool MatchCase, MatchWholeWord, MatchWildcards, MatchSoundsLike, MatchAllWordForms, Format;
     public bool Forward = true;
@@ -60,16 +63,21 @@ sealed class FindState
 
     public FindState(bool isOfSelection = false)
     {
-        this.isOfSelection = isOfSelection;
+        IsOfSelection = isOfSelection;
     }
+
+    public bool IsOfSelection { get; }
 
     public bool Found { get; private set; }
 
-    /// <summary>Note le résultat d'une recherche, puis oublie Wrap si elle part de la sélection, comme Word.</summary>
+    /// <summary>
+    /// Note le résultat d'une recherche, puis remet Wrap à 0 si elle part de la sélection. Word ne le fait pas toujours
+    /// quand elle est ailleurs qu'au début du document, mais le service y refuse Wrap=1.
+    /// </summary>
     public void Finish(bool found)
     {
         Found = found;
-        if (isOfSelection)
+        if (IsOfSelection)
         {
             Wrap = 0;
         }
@@ -86,12 +94,10 @@ public sealed class WordFind : DocumentPart
         "Wrap", "Format", "ReplaceWith",
     };
 
-    readonly WordDocument document;
     readonly FindState state;
 
     internal WordFind(WordDocument document, FindState state) : base(typeof(Find), document)
     {
-        this.document = document;
         this.state = state;
         Replacement = new WordReplacement(document, state);
     }
@@ -128,9 +134,15 @@ public sealed class WordFind : DocumentPart
         // L'application cliente ne peut chercher aucune mise en forme : il n'y a rien à effacer.
     }
 
-    /// <summary>Écrit les arguments reçus dans les propriétés, puis remplace avec toutes les propriétés.</summary>
+    /// <summary>
+    /// Écrit les arguments reçus dans les propriétés, puis remplace avec toutes les propriétés. Depuis la sélection, ne
+    /// fait que chercher si l'appel ne demande aucun remplacement.
+    /// </summary>
     public bool Execute(Dictionary<string, object> arguments)
     {
+        // Comme dans Word, Replace omis vaut 0, ou 1 si ReplaceWith est donné. Le service refuse 1.
+        bool replaces = arguments.TryGetValue("Replace", out object replace)
+            ? replace is not (0 or (short)0) : arguments.ContainsKey("ReplaceWith");
         foreach (string name in settings)
         {
             ComObject owner = name == "ReplaceWith" ? Replacement : this;
@@ -142,7 +154,17 @@ public sealed class WordFind : DocumentPart
             arguments[name] = owner.Read(property);
         }
         // Comme dans Word, une erreur laisse Found et Wrap tels quels.
-        state.Finish(document.Replace(arguments));
+        if (state.IsOfSelection && !replaces)
+        {
+            arguments.Remove("ReplaceWith");
+            arguments.Remove("Replace");
+            state.Finish(document.Find(arguments));
+        }
+        else
+        {
+            arguments["object"] = state.IsOfSelection ? "Selection" : "Content";
+            state.Finish(document.Replace(arguments));
+        }
         return Found;
     }
 }

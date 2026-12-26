@@ -229,7 +229,9 @@ Comme Word, l'adaptateur COM rend `0x80010108` et `0x800706BA` directement, comm
 | demande de l'objet `Application` | créer une session, avec un nouvel identifiant |
 | `Documents.Open` | lire le fichier, puis ouvrir un document avec son contenu et son extension |
 | `Documents.Add` | de même, avec `method=Add`, puis nommer le document « Document1 », « Document2 », etc. |
-| `Find.Execute`, depuis `Document.Content`, `Document.Range()` ou `Application.Selection` | remplacer, puis rendre `found` ; le proxy reçoit la même demande des trois |
+| `Find.Execute`, depuis `Document.Content`, `Document.Range()` ou `Application.Selection` | remplacer, en disant par `object` si l'appel part de la sélection, puis rendre `found` |
+| `Selection.Find.Execute`, quand `Replace` vaut `0`, ou quand `Replace` et `ReplaceWith` sont omis | chercher, puis rendre `found` |
+| `Selection.HomeKey` | revenir au début, sans rien rendre : Word donne le nombre de caractères parcourus, que le moteur ne compte pas comme lui |
 | `Document.SaveAs2`, `Document.ExportAsFixedFormat` | enregistrer, puis écrire le fichier |
 | `Document.SaveAs` | de même ; le proxy reçoit la même demande que pour `SaveAs2` |
 | `Document.Save` | rien si `Saved` vaut `True` ; sinon, comme `SaveAs2` dans le fichier ouvert |
