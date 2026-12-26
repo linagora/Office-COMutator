@@ -1,7 +1,7 @@
 """Tests de l'adaptateur COM, tel que le voit une application cliente.
 
 Usage, sous Windows, une fois l'adaptateur COM compilé : python -X utf8 tests/test_com.py
-Ils ajoutent ses clés de registre pour le compte courant, puis les retirent.
+Ils ajoutent ses clés de registre pour le compte courant, et par moments celle du nom de Word, puis les retirent.
 Le proxy est le vrai, devant un faux moteur.
 """
 
@@ -36,6 +36,8 @@ import win32gui
 import win32process
 from damaged_docx import as_kind, with_zeros
 from installed_adapter import (
+    CLIENT,
+    CLSID,
     COMPILED_ADAPTER,
     FOLDER,
     JOURNAL,
@@ -45,6 +47,7 @@ from installed_adapter import (
     ROOT,
     SETTINGS,
     TEMPLATE,
+    WORD_KEY,
     read_registry,
     refuse_if_installed,
     registered_keys,
@@ -67,6 +70,7 @@ from find_missing_members import INTERFACES_FILE, read_interfaces  # noqa: E402
 WINDOWS_DOCUMENTS = Path(shell.SHGetFolderPath(0, shellcon.CSIDL_PERSONAL, None, 0))
 TOKEN = secrets.token_hex(32)
 MAX_SIZE_MB = 50
+ANOTHER_CLSID = "{00000000-0000-0000-0000-000000000001}"
 
 # Les numéros de Word : une application cliente peut les employer sans les demander.
 VISIBLE, DISPLAY_ALERTS, QUIT, EXPORT = 23, 94, 1105, 552
@@ -507,9 +511,33 @@ def replace(document, text, value):
     return document.Content.Find.Execute(text, *options, value, WD_REPLACE_ALL)
 
 
+@contextlib.contextmanager
+def named_word():
+    """Donne aussi à l'adaptateur COM le nom de Word, le temps d'un essai."""
+    run(COMPILED_ADAPTER / "register-as-word.cmd")
+    try:
+        yield
+    finally:
+        run(COMPILED_ADAPTER / "unregister-as-word.cmd")
+
+
+@contextlib.contextmanager
+def word_key(keys):
+    """Ajoute au compte, le temps d'un essai, une clé au nom de Word avec ces sous-clés, comme un autre programme."""
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, WORD_KEY) as key:
+        for name, value in keys.items():
+            winreg.SetValue(key, name, winreg.REG_SZ, value)
+    try:
+        yield
+    finally:
+        run("reg", "delete", rf"HKCU\{WORD_KEY}", "/f")
+
+
 def setUpModule():
     global SERVICE
     refuse_if_installed()
+    if read_registry(WORD_KEY)[WORD_KEY] is not None:
+        sys.exit(rf"Ces tests effaceraient la clé HKCU\{WORD_KEY} de ce compte.")
     SERVICE = Service()
     unittest.addModuleCleanup(SERVICE.process.kill)
     FOLDER.mkdir(exist_ok=True)
@@ -561,19 +589,61 @@ class ComTest(unittest.TestCase):
 
 
 class RegistrationTest(unittest.TestCase):
+    def read_without_adapter(self):
+        """Relève le registre du compte, l'adaptateur COM retiré le temps de le faire."""
+        run(COMPILED_ADAPTER / "unregister.cmd")
+        found = read_registry()
+        run(COMPILED_ADAPTER / "register.cmd")
+        return found
+
     def test_adds_two_keys_and_removes_them(self):
-        run(COMPILED_ADAPTER / "unregister.cmd")
-        before = read_registry()
-        run(COMPILED_ADAPTER / "register.cmd")
+        before = self.read_without_adapter()
         during = read_registry()
-        run(COMPILED_ADAPTER / "unregister.cmd")
-        after = read_registry()
-        run(COMPILED_ADAPTER / "register.cmd")
+        after = self.read_without_adapter()
 
         self.assertEqual(after, before)
         self.assertEqual({key: during[key] for key in before}, before)
         added = {key: during[key] for key in during if key not in before}
         self.assertEqual(added, registered_keys(COMPILED_ADAPTER))
+
+    def test_adds_one_key_for_the_name_of_word_and_removes_it(self):
+        before = read_registry()
+        with named_word():
+            during = read_registry()
+        self.assertEqual(during, before | {WORD_KEY: [], rf"{WORD_KEY}\CLSID": [("", CLSID, winreg.REG_SZ)]})
+        self.assertEqual(read_registry(), before)
+
+    def assertCommandFails(self, command, reason):
+        """Vérifie qu'une commande échoue, dit pourquoi, et ne change rien au registre."""
+        before = read_registry()
+        with self.assertRaisesRegex(RuntimeError, re.escape(reason)):
+            run(COMPILED_ADAPTER / command)
+        self.assertEqual(read_registry(), before)
+
+    def test_refuses_the_name_of_word_without_the_com_adapter(self):
+        """Ce nom ne mènerait à rien, et Word ne répondrait plus."""
+        run(COMPILED_ADAPTER / "unregister.cmd")
+        self.addCleanup(run, COMPILED_ADAPTER / "register.cmd")
+        self.assertCommandFails("register-as-word.cmd", "Lancer d'abord register.cmd.")
+
+    def test_refuses_the_name_of_word_if_the_account_has_its_key(self):
+        for keys in ({"CLSID": ANOTHER_CLSID}, {"CLSID": CLSID}, {}):
+            with self.subTest(keys), word_key(keys):
+                self.assertCommandFails("register-as-word.cmd", rf"HKCU\{WORD_KEY} existe")
+
+    def test_leaves_the_name_of_word_to_another_program(self):
+        for keys in ({"CLSID": ANOTHER_CLSID}, {}):
+            with self.subTest(keys), word_key(keys):
+                self.assertCommandFails("unregister-as-word.cmd", "ne donne pas l'adaptateur COM")
+                before = read_registry()
+                after = self.read_without_adapter()
+                self.assertEqual(before, after | registered_keys(COMPILED_ADAPTER))
+
+    def test_removes_the_name_of_word_with_the_com_adapter(self):
+        before = read_registry()
+        with named_word():
+            after = self.read_without_adapter()
+        self.assertEqual(before, after | registered_keys(COMPILED_ADAPTER))
 
 
 class ClientProgramTest(ComTest):
@@ -1486,6 +1556,10 @@ class DocumentTest(FolderTest):
     def test_client_application_changed_by_one_line(self):
         client = write_changed_client(self.folder)
         self.assertEqual(self.run_client_application(client), self.expected_operations)
+
+    def test_client_application_unchanged(self):
+        with named_word():
+            self.assertEqual(self.run_client_application(CLIENT), self.expected_operations)
 
     def test_a_cut_changes_neither_the_answers_nor_the_documents(self):
         """Chaque demande est coupée avant, puis après son exécution. La troisième fois, elle passe."""

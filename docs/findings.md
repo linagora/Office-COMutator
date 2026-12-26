@@ -21,7 +21,7 @@ $ scripts/phase4.sh word
 | Aucun Word pendant l'exécution | **Oui** : la commande échoue si Word tourne pendant une série ou après un essai |
 | Erreurs explicites | **Oui** : [celles de Word](#pannes-et-erreurs-rejouées) quand il en a une, avec leur cause au journal |
 | Procédure de restauration testée | **Oui** : retrait de l'adaptateur COM, puis retour à un snapshot |
-| Aucun changement à l'application cliente | **Non** : une ligne change, le nom de l'objet demandé. L'écart est [voulu](adr/0004-nom-propre-a-l-adaptateur-com.md) : l'adaptateur COM ne prend jamais le nom de Word |
+| Aucun changement à l'application cliente | **Non** : une ligne change, le nom de l'objet demandé. Depuis, l'adaptateur COM peut [prendre le nom de Word](../README.md#répondre-au-nom-de-word), et l'application reste intacte. Dans les tests, elle reçoit alors les mêmes documents, d'un faux moteur |
 
 - **Durées** : une série de trois patients prend 2 à 4 s, à peu près autant avec ONLYOFFICE qu'avec Word, et un peu plus avec Euro-Office. Le Mac n'était pas au calme ([mesures et charge](#dix-séries-de-suite)).
 - **Aspect** : dans les PDF, chaque mot est à moins de 1 pt de sa place dans ceux de Word ([détail](#comparaison-avec-word)). Ce n'est vrai que du modèle de démonstration : avec d'autres, tout dépend des [polices](#modèles-publics).
@@ -40,7 +40,7 @@ $ scripts/phase4.sh word
 
 **Recommandation : Go pour essayer une première vraie application, avec ses modèles. No-Go pour remplacer Word sans cet essai.** Une application convient si :
 
-1. elle peut changer le nom qu'elle demande ;
+1. elle peut changer le nom qu'elle demande. Depuis, l'adaptateur COM peut aussi [prendre celui de Word](../README.md#répondre-au-nom-de-word) ;
 2. elle n'est pas compilée avec la bibliothèque de types de Word ;
 3. ses appels COM sont [pris en charge](compatibility-matrix.md#en-bref). [Une commande](../README.md#vérifier-ses-scripts) trouve ceux qui manquent dans un script. Sinon, le [journal](../README.md#lire-le-journal) de l'adaptateur COM les nomme ;
 4. [`scripts/try-templates.sh`](../README.md#essayer-ses-modèles) accepte ses modèles ;
@@ -51,7 +51,7 @@ Risques qui restent :
 - **Appels manquants** : une seule application écrite par d'autres a été essayée, [docx2pdf](#une-application-écrite-pour-word). Chaque moteur a converti 34 de ses 44 documents, et la cause des dix refus est au journal. Un [script AutoIt](#un-script-autoit) et une [macro enregistrée](#une-macro-enregistrée), faits pour l'essai, marchent aussi, mais trois instructions de plus changent dans la macro. Les signets, les champs, les tableaux et la saisie manquent encore.
 - **Vrais modèles** : aucun n'a été essayé. Sur quarante [modèles publics](#modèles-publics), six sont refusés, et sept autres ne sont rendus qu'en DOCX.
 - **Contenus jamais essayés** : les moteurs perdent ou dessinent mal certains contenus, sans erreur. Les cas trouvés sont refusés, comme certains [graphiques, symboles et images](#limites-constatées), ou corrigés, comme des cases à cocher imprimées « $ » ([#60](https://github.com/linagora/Office-COMutator/issues/60)). Cette liste vient d'essais, et les contrôles d'un PDF lisent son texte, pas ses dessins. Il faut donc relire les premiers documents tirés de chaque modèle.
-- **Applications compilées** avec la bibliothèque de types de Word : elles ne marchent pas. Essayé en C# : l'objet `Application` est créé, puis l'application reçoit l'erreur `0x80004002`, car les interfaces de l'adaptateur COM ont d'[autres identifiants](adr/0004-nom-propre-a-l-adaptateur-com.md). VB6 n'a pas été essayé.
+- **Applications compilées** avec la bibliothèque de types de Word : elles ne marchent pas. Essayé en C# : l'objet `Application` est créé, puis l'application reçoit l'erreur `0x80004002`, car les interfaces de l'adaptateur COM ont d'[autres identifiants](adr/0006-nom-de-word-sur-demande.md). VB6 n'a pas été essayé.
 - **Postes** : la VM est en ARM64. Sur x64, l'adaptateur COM n'a été essayé qu'avec un faux moteur. Il ne l'a été ni sous Windows 10, ni avec Smart App Control, qui peut bloquer un programme non signé.
 - **Charge** : jamais plus de six applications à la fois, sur un seul poste.
 - **Mise en production** : il manque le chiffrement du réseau, un jeton par poste, un programme d'installation et une signature.
@@ -99,7 +99,7 @@ documents produits en 10.0 s
 **Recommandation : Go pour la phase 4.** Risques qui restent :
 
 - Une seule application a été essayée avec les vrais moteurs, celle de démonstration, écrite avec pywin32. Depuis, [docx2pdf](#une-application-écrite-pour-word), un [script AutoIt](#un-script-autoit) et une [macro enregistrée](#une-macro-enregistrée), jouée en VBScript, l'ont été aussi. Une application compilée avec la bibliothèque de types de Word, en VB6 ou en .NET, peut l'appeler autrement. PowerShell n'a été essayé qu'avec un faux moteur. Tous l'ont été depuis, sauf VB6, à la [porte G4](#résultat-de-la-porte-g4).
-- L'application doit pouvoir changer le nom qu'elle demande. Le PRD veut « zéro changement au client » à la phase 4. Avec un [nom propre à l'adaptateur COM](adr/0004-nom-propre-a-l-adaptateur-com.md), une ligne change : cet écart est accepté.
+- L'application doit pouvoir changer le nom qu'elle demande. Le PRD veut « zéro changement au client » à la phase 4. Avec un [nom propre à l'adaptateur COM](adr/0004-nom-propre-a-l-adaptateur-com.md), une ligne change : cet écart est accepté. Depuis, il peut aussi [prendre celui de Word](../README.md#répondre-au-nom-de-word).
 - Aucun vrai modèle n'a été essayé, seulement des [modèles publics](#modèles-publics).
 - La VM est en ARM64. Sur un Windows x64, l'adaptateur COM n'a été essayé qu'avec un faux moteur.
 
@@ -219,7 +219,7 @@ Mesures sur le M4 Pro, un document et un moteur à la fois, avec les limites par
 
 ## Adaptateur COM
 
-Avec lui, l'application cliente de démonstration, changée d'une seule ligne, fait les mêmes 72 appels qu'avec Word, à un détail près : Word décrit le document ouvert comme un objet COM quelconque. Elle écrit six fichiers, dont le contenu est exactement celui que rend le proxy. Ses tests passent sur les machines gratuites de GitHub, à chaque PR, avec le vrai proxy devant un faux moteur. Les vrais moteurs ne sont essayés avec lui que dans la VM, aux portes [G3](#résultat-de-la-porte-g3) et [G4](#résultat-de-la-porte-g4).
+Avec lui, l'application cliente de démonstration, changée d'une seule ligne, ou inchangée s'il [répond au nom de Word](../README.md#répondre-au-nom-de-word), fait les mêmes 72 appels qu'avec Word, à un détail près : Word décrit le document ouvert comme un objet COM quelconque. Elle écrit six fichiers, dont le contenu est exactement celui que rend le proxy. Ses tests passent sur les machines gratuites de GitHub, à chaque PR, avec le vrai proxy devant un faux moteur. Les vrais moteurs ne sont essayés avec lui que dans la VM, aux portes [G3](#résultat-de-la-porte-g3) et [G4](#résultat-de-la-porte-g4).
 
 | | Windows Server 2025, x64 | Windows 11 25H2, ARM64 |
 |---|---|---|
