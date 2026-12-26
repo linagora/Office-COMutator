@@ -58,6 +58,17 @@ def refuse_if_installed():
         sys.exit(f"L'adaptateur COM est déjà installé pour ce compte. À retirer d'abord : {installed}")
 
 
+def refuse_if_named_word():
+    """Arrête le programme si le nom de Word donne l'adaptateur COM : il serait comparé à lui-même."""
+    try:
+        # Lu comme le fait COM : la clé du compte, sinon celle d'Office.
+        found = winreg.QueryValue(winreg.HKEY_CLASSES_ROOT, r"Word.Application\CLSID")
+    except OSError:
+        return
+    if found.upper() == CLSID:
+        sys.exit("Sous le nom de Word, c'est l'adaptateur COM qui répond. Lancer d'abord unregister-as-word.cmd.")
+
+
 def running_adapters():
     """Numéros des processus de l'adaptateur COM."""
     command = ["tasklist", "/fi", "imagename eq PocWord.exe", "/fo", "csv", "/nh"]

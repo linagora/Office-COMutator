@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pythoncom
 import win32com.client
+from installed_adapter import refuse_if_named_word
 from probe_word import code
 
 WD_ALERTS_NONE = 0
@@ -22,6 +23,7 @@ WD_STATISTIC_PAGES = 2
 
 
 def main(output, reference):
+    refuse_if_named_word()
     documents = {f"reference/{path.name}": path for path in sorted(reference.glob("*.docx"))}
     documents |= {path.relative_to(output).as_posix(): path for path in sorted(output.glob("serie-*/*.docx"))}
     read_by_word = output / "word"

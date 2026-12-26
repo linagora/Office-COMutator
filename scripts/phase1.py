@@ -42,6 +42,11 @@ def run(name, *command, stdout=None, timeout=TIMEOUT_SECONDS):
 
 
 def main():
+    # Importé ici : qualify.py lit aussi ce fichier, sur le Mac, où le registre de Windows n'existe pas.
+    sys.path.insert(0, str(REPO / "tests"))
+    from installed_adapter import refuse_if_named_word
+
+    refuse_if_named_word()
     # Le client s'attacherait à une instance déjà ouverte, puis la fermerait.
     if word_is_running():
         sys.exit("Fermer Word avant de lancer ce script.")
