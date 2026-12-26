@@ -59,7 +59,7 @@ from installed_adapter import (
     write_changed_client,
 )
 from probe_objects import OPEN
-from probe_word import EXECUTE, OMITTED
+from probe_word import OMITTED, execute_only
 from win32com.shell import shell, shellcon
 from word_answers import ACCOUNT, EMPTY, SAVE_METHODS, network_drive, through_drive, through_network
 
@@ -498,11 +498,6 @@ def read_answers(lines):
         answer.pop("seen", None)
         answers[answer.pop("case")] = answer
     return answers
-
-
-def execute_only(find, **arguments):
-    """Appelle Find.Execute avec ces seuls arguments. Les autres sont omis."""
-    return find.Execute(*(dict.fromkeys(EXECUTE, OMITTED) | arguments).values())
 
 
 def replace(document, text, value):

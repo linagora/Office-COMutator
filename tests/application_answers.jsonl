@@ -238,6 +238,107 @@
 {"case": "Selection.Find, document rouvert : réglages", "result": {"Text": "Patient", "MatchCase": true, "MatchWholeWord": false, "MatchWildcards": false, "MatchSoundsLike": false, "MatchAllWordForms": false, "Forward": true, "Wrap": 0, "Format": false, "Replacement.Text": "X", "Found": true}}
 {"case": "document caché, Selection", "result": false}
 {"case": "document caché puis activé, Selection", "result": true}
+{"case": "numéros de Selection.HomeKey", "result": {"HomeKey": 504, "Unit": 0, "Extend": 1}}
+{"case": "HomeKey(6)", "result": null, "seen": [-105, 0, 0]}
+{"case": "HomeKey(6, 0)", "result": null, "seen": [-105, 0, 0]}
+{"case": "HomeKey(6, 1)", "result": null, "seen": [-105, 0, 98]}
+{"case": "HomeKey(6, omis)", "result": null, "seen": [-105, 0, 0]}
+{"case": "HomeKey(6, nul)", "hresult": "0x80020009", "scode": "0x800A107A", "seen": [98, 105]}
+{"case": "HomeKey(6, vide)", "result": null, "seen": [-105, 0, 0]}
+{"case": "HomeKey(6, 'abc')", "hresult": "0x80020009", "scode": "0x800A107A", "seen": [98, 105]}
+{"case": "HomeKey(6.4)", "result": null, "seen": [-105, 0, 0]}
+{"case": "HomeKey('6')", "result": null, "seen": [-105, 0, 0]}
+{"case": "HomeKey()", "result": null, "seen": [-28, 77, 77]}
+{"case": "HomeKey(nul)", "hresult": "0x80020009", "scode": "0x800A107A", "seen": [98, 105]}
+{"case": "HomeKey(vide)", "hresult": "0x80020009", "scode": "0x800A1018", "seen": [98, 105]}
+{"case": "HomeKey('abc')", "hresult": "0x80020009", "scode": "0x800A107A", "seen": [98, 105]}
+{"case": "HomeKey(0)", "hresult": "0x80020009", "scode": "0x800A1018", "seen": [98, 105]}
+{"case": "HomeKey(5)", "result": null, "seen": [-28, 77, 77]}
+{"case": "HomeKey(99)", "hresult": "0x80020009", "scode": "0x800A1018", "seen": [98, 105]}
+{"case": "recherche, HomeKey", "result": null, "seen": [0, 0]}
+{"case": "recherche, HomeKey : réglages", "result": {"Text": "{{nom}}", "MatchCase": true, "MatchWholeWord": false, "MatchWildcards": false, "MatchSoundsLike": false, "MatchAllWordForms": false, "Forward": true, "Wrap": 1, "Format": false, "Replacement.Text": "Dupont", "Found": true}}
+{"case": "recherche, HomeKey : Saved", "result": true}
+{"case": "recherche, Execute()", "result": true, "seen": [98, 105]}
+{"case": "recherche, Execute() : réglages", "result": {"Text": "{{nom}}", "MatchCase": true, "MatchWholeWord": false, "MatchWildcards": false, "MatchSoundsLike": false, "MatchAllWordForms": false, "Forward": true, "Wrap": 0, "Format": false, "Replacement.Text": "Dupont", "Found": true}}
+{"case": "recherche, Execute() : Saved", "result": true}
+{"case": "recherche, Execute(ReplaceWith='X', Replace=0)", "result": true, "seen": [159, 166]}
+{"case": "recherche, Execute(ReplaceWith='X', Replace=0) : réglages", "result": {"Text": "{{nom}}", "MatchCase": true, "MatchWholeWord": false, "MatchWildcards": false, "MatchSoundsLike": false, "MatchAllWordForms": false, "Forward": true, "Wrap": 0, "Format": false, "Replacement.Text": "X", "Found": true}}
+{"case": "recherche, Execute(ReplaceWith='X', Replace=0) : Saved", "result": true}
+{"case": "recherche, HomeKey de nouveau", "result": null, "seen": [0, 0]}
+{"case": "recherche, HomeKey de nouveau : réglages", "result": {"Text": "{{nom}}", "MatchCase": true, "MatchWholeWord": false, "MatchWildcards": false, "MatchSoundsLike": false, "MatchAllWordForms": false, "Forward": true, "Wrap": 0, "Format": false, "Replacement.Text": "X", "Found": true}}
+{"case": "recherche, HomeKey de nouveau : Saved", "result": true}
+{"case": "recherche, Execute(FindText='{{absent}}', Wrap=1)", "result": false, "seen": [0, 0]}
+{"case": "recherche, Execute(FindText='{{absent}}', Wrap=1) : réglages", "result": {"Text": "{{absent}}", "MatchCase": true, "MatchWholeWord": false, "MatchWildcards": false, "MatchSoundsLike": false, "MatchAllWordForms": false, "Forward": true, "Wrap": 0, "Format": false, "Replacement.Text": "X", "Found": false}}
+{"case": "recherche, Execute(FindText='{{absent}}', Wrap=1) : Saved", "result": true}
+{"case": "recherche, Execute(FindText='{{nom}}', ReplaceWith='X')", "result": true, "seen": [98, 99, false]}
+{"case": "suite dans le titre", "result": "{{ville}} ou {{ville}}, {{rue}}, puis {{ville}} [[[\r"}
+{"case": "suite : {{ville}} | {{ville}} | {{ville}} | {{ville}} | {{ville}}", "result": [true, true, true, false, false], "seen": [38, 47]}
+{"case": "suite : {{ville}} | début | {{ville}} | {{ville}} | {{ville}} | {{ville}}", "result": [true, null, true, true, true, false], "seen": [38, 47]}
+{"case": "suite : {{ville}} | enregistrer | {{ville}} | {{ville}} | {{ville}}", "result": [true, null, true, true, false], "seen": [38, 47]}
+{"case": "suite : {{ville}} | {{rue}} | {{ville}} | {{ville}} | {{ville}}", "result": [true, false, true, true, false], "seen": [38, 47]}
+{"case": "suite : {{rue}} | {{ville}} | {{rue}}", "result": [true, false, false], "seen": [24, 31]}
+{"case": "suite : {{ville}} | ville | ville | ville | ville", "result": [true, true, true, true, false], "seen": [40, 45]}
+{"case": "suite : {{ville}} | {{ville}} ou | {{ville}}", "result": [true, false, true], "seen": [13, 22]}
+{"case": "suite : {{ville}} | sans la casse : {{VILLE}} | sans la casse : {{VILLE}} | sans la casse : {{VILLE}}", "result": [true, true, true, false], "seen": [38, 47]}
+{"case": "suite : [[ | [[", "result": [true, false], "seen": [48, 50]}
+{"case": "suite : [[ | [ | [ | [ | [", "result": [true, true, true, true, false], "seen": [50, 51]}
+{"case": "suite : {{ville}} | Content : {{absent}} | {{ville}} | {{ville}} | {{ville}}", "result": [true, false, true, true, false], "seen": [38, 47]}
+{"case": "suite : {{ville}} | Content : {{rue}} | {{ville}} | {{ville}} | {{ville}}", "result": [true, true, true, true, false], "seen": [37, 46]}
+{"case": "suite : Content : {{ville}} | Dupont | Dupont | Dupont | Dupont", "result": [true, true, true, true, false], "seen": [32, 38]}
+{"case": "suite : Selection : {{ville}} | Dupont | Dupont | Dupont | Dupont", "result": [true, true, true, true, false], "seen": [32, 38]}
+{"case": "suite : {{rue}} | Selection : {{ville}} | {{ville}}", "result": [true, false, false], "seen": [24, 31]}
+{"case": "suite : Wrap=1 : {{ville}} | {{ville}} | {{ville}} | {{ville}}", "result": [true, true, true, false], "seen": [38, 47]}
+{"case": "suite : {{rue}} | Wrap=1 : {{ville}} | {{ville}}", "result": [true, true, true], "seen": [0, 9]}
+{"case": "suite dans deux documents", "result": [true, true, true, true, true, false, true, false]}
+{"case": "trouvés dans template-emplacements.docx : {{titre}}", "result": 1, "seen": [10, 19]}
+{"case": "trouvés dans template-emplacements.docx : {{titre_milieu}}", "result": 1, "seen": [43, 59]}
+{"case": "trouvés dans template-emplacements.docx : {{debut}}", "result": 1, "seen": [76, 85]}
+{"case": "trouvés dans template-emplacements.docx : {{milieu}}", "result": 1, "seen": [109, 119]}
+{"case": "trouvés dans template-emplacements.docx : {{fin}}", "result": 1, "seen": [140, 147]}
+{"case": "trouvés dans template-emplacements.docx : {{seul}}", "result": 1, "seen": [157, 165]}
+{"case": "trouvés dans template-emplacements.docx : {{plusieurs}}", "result": 3, "seen": [218, 231]}
+{"case": "trouvés dans template-emplacements.docx : {{retrait}}", "result": 1, "seen": [256, 267]}
+{"case": "trouvés dans template-emplacements.docx : {{liste}}", "result": 1, "seen": [290, 299]}
+{"case": "trouvés dans template-emplacements.docx : {{cellule}}", "result": 2, "seen": [336, 347]}
+{"case": "trouvés dans template-emplacements.docx : {{gras}}", "result": 1, "seen": [364, 372]}
+{"case": "trouvés dans template-emplacements.docx : {{mise_en_forme}}", "result": 1, "seen": [403, 420]}
+{"case": "trouvés dans template-emplacements.docx : {{mises_en_forme}}", "result": 1, "seen": [452, 470]}
+{"case": "trouvés dans template-emplacements.docx : {{droite_a_gauche}}", "result": 1, "seen": [503, 522]}
+{"case": "trouvés dans template-emplacements.docx : {{correcteur}}", "result": 1, "seen": [550, 564]}
+{"case": "trouvés dans template-emplacements.docx : {{signet}}", "result": 1, "seen": [588, 598]}
+{"case": "trouvés dans template-emplacements.docx : {{saut_de_page}}", "result": 1, "seen": [628, 644]}
+{"case": "trouvés dans template-emplacements.docx : {{tabulation}}", "result": 1, "seen": [672, 686]}
+{"case": "trouvés dans template-emplacements.docx : {{trait-d-union}}", "result": 1, "seen": [717, 734]}
+{"case": "trouvés dans template-emplacements.docx : {{l'apostrophe}}", "result": 1, "seen": [764, 780]}
+{"case": "trouvés dans template-emplacements.docx : {{une espace}}", "result": 1, "seen": [808, 822]}
+{"case": "trouvés dans template-emplacements.docx : {{lien}}", "result": 1, "seen": [871, 879]}
+{"case": "trouvés dans template-emplacements.docx : {{bord_de_lien}}", "result": 1, "seen": [910, 960]}
+{"case": "trouvés dans template-emplacements.docx : {{champ}}", "result": 1, "seen": [987, 996]}
+{"case": "trouvés dans template-emplacements.docx : {{champ_simple}}", "result": 1, "seen": [1037, 1053]}
+{"case": "trouvés dans template-emplacements.docx : {{champ_au_milieu}}", "result": 0, "seen": [0, 0]}
+{"case": "trouvés dans template-emplacements.docx : {{code_de_champ}}", "result": 0, "seen": [0, 0]}
+{"case": "trouvés dans template-emplacements.docx : {{controle}}", "result": 1, "seen": [1207, 1219]}
+{"case": "trouvés dans template-emplacements.docx : {{controle_partiel}}", "result": 1, "seen": [1257, 1277]}
+{"case": "trouvés dans template-emplacements.docx : {{controle_bloc}}", "result": 1, "seen": [1306, 1323]}
+{"case": "trouvés dans template-emplacements.docx : {{controles_imbriques}}", "result": 1, "seen": [1359, 1382]}
+{"case": "trouvés dans template-emplacements.docx : {{bord_de_controle}}", "result": 1, "seen": [1420, 1441]}
+{"case": "trouvés dans template-emplacements.docx : {{texte_brut}}", "result": 1, "seen": [1473, 1487]}
+{"case": "trouvés dans template-emplacements.docx : {{date}}", "result": 1, "seen": [1511, 1519]}
+{"case": "trouvés dans template-emplacements.docx : {{liste_modifiable}}", "result": 1, "seen": [1555, 1575]}
+{"case": "trouvés dans template-emplacements.docx : {{liste_deroulante}}", "result": 1, "seen": [1611, 1631]}
+{"case": "trouvés dans template-emplacements.docx : {{texte_d_attente}}", "result": 1, "seen": [1666, 1685]}
+{"case": "trouvés dans template-emplacements.docx : {{controle_verrouille}}", "result": 1, "seen": [1724, 1747]}
+{"case": "trouvés dans template-emplacements.docx : {{insertion}}", "result": 1, "seen": [1775, 1788]}
+{"case": "trouvés dans template-emplacements.docx : {{suppression}}", "result": 1, "seen": [1817, 1832]}
+{"case": "trouvés dans template-emplacements.docx : {{insertion_partielle}}", "result": 1, "seen": [1869, 1892]}
+{"case": "trouvés dans template-emplacements.docx : {{insertion_surlignee}}", "result": 1, "seen": [1929, 1952]}
+{"case": "trouvés dans template-emplacements.docx : {{suppression_au_milieu}}", "result": 0, "seen": [0, 0]}
+{"case": "trouvés dans template-emplacements.docx : {{texte_masque}}", "result": 0, "seen": [0, 0]}
+{"case": "trouvés dans template-emplacements.docx : {{formule}}", "result": 0, "seen": [0, 0]}
+{"case": "trouvés dans template-emplacements.docx : {{apres_formule}}", "result": 1, "seen": [2146, 2163]}
+{"case": "trouvés dans template-emplacements.docx : {{zone_de_texte}}", "result": 0, "seen": [0, 0]}
+{"case": "trouvés dans template-emplacements.docx : {{dernier}}", "result": 1, "seen": [2208, 2219]}
+{"case": "trouvés dans template-limites.docx : {{nom}}", "result": 6, "seen": [160, 167]}
 {"case": "Range().Find dans template.docx, Wrap=0 : autres réponses", "result": [], "seen": true}
 {"case": "Selection.Find dans template.docx, Wrap=0 : autres réponses", "result": [], "seen": true}
 {"case": "Macro dans template.docx, Wrap=0 : autres réponses", "result": [], "seen": true}

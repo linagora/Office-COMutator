@@ -20,20 +20,21 @@ import pythoncom
 import win32api
 import win32com.client
 from check_same import content
-from damaged_docx import as_kind
+from damaged_docx import as_kind, damaged
 from docx_text import texts as read_texts
 from installed_adapter import refuse_if_named_word
 from probe_objects import cancel_windows
 from probe_word import (
     DEFAULT_FORMAT,
     DOCX,
-    EXECUTE,
     EXPORT,
     FIND_CONTINUE,
     FIND_STOP,
     OMITTED,
     PDF,
+    STORY,
     execute,
+    execute_only,
     replace,
 )
 from unsupported_docx import (
@@ -81,6 +82,28 @@ SEQUENCES = (
     "+a +b >a",
 )
 OPENINGS = {"+": (), "~": (*[OMITTED] * 8, False), "!": (*[OMITTED] * 3, True)}
+# Suites de gestes de la sélection, chacune depuis le début d'un document qui a ce titre. « début » y revient, et
+# « Content » ou « Selection » y remplacent un texte partout. Les autres textes sont cherchés, sans être remplacés.
+SEARCH_TITLE = "{{ville}} ou {{ville}}, {{rue}}, puis {{ville}} [[["
+SEARCHES = (
+    "{{ville}} | {{ville}} | {{ville}} | {{ville}} | {{ville}}",
+    "{{ville}} | début | {{ville}} | {{ville}} | {{ville}} | {{ville}}",
+    "{{ville}} | enregistrer | {{ville}} | {{ville}} | {{ville}}",
+    "{{ville}} | {{rue}} | {{ville}} | {{ville}} | {{ville}}",
+    "{{rue}} | {{ville}} | {{rue}}",
+    "{{ville}} | ville | ville | ville | ville",
+    "{{ville}} | {{ville}} ou | {{ville}}",
+    "{{ville}} | sans la casse : {{VILLE}} | sans la casse : {{VILLE}} | sans la casse : {{VILLE}}",
+    "[[ | [[",
+    "[[ | [ | [ | [ | [",
+    "{{ville}} | Content : {{absent}} | {{ville}} | {{ville}} | {{ville}}",
+    "{{ville}} | Content : {{rue}} | {{ville}} | {{ville}} | {{ville}}",
+    "Content : {{ville}} | Dupont | Dupont | Dupont | Dupont",
+    "Selection : {{ville}} | Dupont | Dupont | Dupont | Dupont",
+    "{{rue}} | Selection : {{ville}} | {{ville}}",
+    "Wrap=1 : {{ville}} | {{ville}} | {{ville}} | {{ville}}",
+    "{{rue}} | Wrap=1 : {{ville}} | {{ville}}",
+)
 INDEXES = {
     **{repr(value): value for value in (1, 2, 3, 4, 0, -1, 1.0, 1.5, 2.5, 2**40, True, "1", "")},
     **{repr(value): value for value in ("a.docx", "A.DOCX", "a", "absent.docx", "autre\\a.docx")},
@@ -120,7 +143,12 @@ def set_find(find, text, **values):
 
 def replace_with(find, **values):
     """Remplace partout, avec les réglages de cet objet et ces seuls arguments."""
-    return find.Execute(*(dict.fromkeys(EXECUTE, OMITTED) | values | {"Replace": 2}).values())
+    return execute_only(find, **values, Replace=2)
+
+
+def bounds(selection):
+    """Donne le début et la fin de la sélection."""
+    return [selection.Start, selection.End]
 
 
 def read_parts(path):
@@ -472,6 +500,132 @@ def ask_about_selection(program, folder):
     hidden.Activate()
     program.ask("document caché puis activé, Selection", lambda: application.Selection is not None)
     program.close_all()
+
+
+def ask_to_go_back(program, folder):
+    """Cherche par la sélection sans rien remplacer, puis revient au début par `HomeKey`."""
+    application = program.application
+    document = program.open(str(folder / "a.docx"), False, True)
+    selection = application.Selection
+
+    def go_back():
+        """Ne rend pas la réponse de Word, un nombre de caractères que l'adaptateur COM ne connaît pas."""
+        selection.HomeKey(STORY)
+
+    ask_for_numbers(program, "Selection", selection, ("HomeKey",))
+    for label, arguments in {
+        "6": (6,),
+        "6, 0": (6, 0),
+        "6, 1": (6, 1),
+        "6, omis": (6, OMITTED),
+        "6, nul": (6, None),
+        "6, vide": (6, EMPTY),
+        "6, 'abc'": (6, "abc"),
+        "6.4": (6.4,),
+        "'6'": ("6",),
+        "": (),
+        "nul": (None,),
+        "vide": (EMPTY,),
+        "'abc'": ("abc",),
+        "0": (0,),
+        "5": (5,),
+        "99": (99,),
+    }.items():
+        go_back()
+        execute_only(selection.Find, FindText="{{nom}}", MatchCase=True)
+        moves = []
+        program.ask(
+            f"HomeKey({label})",
+            lambda: moves.append(selection.HomeKey(*arguments)),
+            lambda: [*moves, *bounds(selection)],
+        )
+
+    def read():
+        return read_find(selection.Find) | {"Found": selection.Find.Found}
+
+    go_back()
+    set_find(selection.Find, "{{nom}}", MatchCase=True, Wrap=FIND_CONTINUE)
+    for step, act in {
+        "HomeKey": go_back,
+        "Execute()": lambda: execute_only(selection.Find),
+        "Execute(ReplaceWith='X', Replace=0)": lambda: execute_only(selection.Find, ReplaceWith="X", Replace=0),
+        "HomeKey de nouveau": go_back,
+        "Execute(FindText='{{absent}}', Wrap=1)": lambda: execute_only(
+            selection.Find, FindText="{{absent}}", Wrap=FIND_CONTINUE
+        ),
+    }.items():
+        program.ask(f"recherche, {step}", act, lambda: bounds(selection))
+        program.ask(f"recherche, {step} : réglages", read)
+        program.ask(f"recherche, {step} : Saved", lambda: document.Saved)
+    program.ask(
+        "recherche, Execute(FindText='{{nom}}', ReplaceWith='X')",
+        lambda: execute_only(selection.Find, FindText="{{nom}}", ReplaceWith="X"),
+        lambda: [*bounds(selection), document.Saved],
+    )
+    program.close_all()
+
+
+def ask_what_the_selection_finds(program, folder):
+    """Suit la sélection d'une recherche à l'autre, puis compte ce qu'elle trouve à chaque emplacement."""
+    application, path = program.application, folder / "recherche.docx"
+
+    def search(text, **arguments):
+        return execute_only(application.Selection.Find, FindText=text, MatchCase=True, **arguments)
+
+    def look():
+        return bounds(application.Selection)
+
+    def act(step, document):
+        """Fait un geste d'une suite de SEARCHES."""
+        match step.split(" : "):
+            case ["début"]:
+                application.Selection.HomeKey(STORY)
+            case ["enregistrer"]:
+                document.SaveAs2(str(folder / "rendu.docx"), DOCX)
+            case ["Content", text]:
+                return replace(document, text, "Dupont")
+            case ["Selection", text]:
+                return execute(application.Selection.Find, FindText=text, ReplaceWith="Dupont")
+            case ["sans la casse", text]:
+                return execute_only(application.Selection.Find, FindText=text, MatchCase=False)
+            case ["Wrap=1", text]:
+                return search(text, Wrap=FIND_CONTINUE)
+            case [text]:
+                return search(text)
+
+    title = "Compte rendu de consultation"
+    template = (folder / "a.docx").read_bytes()
+    path.write_bytes(
+        damaged(template, "word/document.xml", lambda part: part.replace(title.encode(), SEARCH_TITLE.encode()))
+    )
+    program.open(str(path), False, True)
+    program.ask("suite dans le titre", lambda: application.ActiveDocument.Paragraphs(1).Range.Text)
+    program.close_all()
+    for steps in SEARCHES:
+        document = program.open(str(path), False, True)
+        program.ask(f"suite : {steps}", lambda: [act(step, document) for step in steps.split(" | ")], look)
+        program.close_all()
+
+    def search_in(document):
+        document.Activate()
+        return search("{{nom}}")
+
+    first, second = (program.open(str(folder / f"{name}.docx"), False, True) for name in "ab")
+    order = first, second, first, second, second, second, first, first
+    program.ask("suite dans deux documents", lambda: [search_in(document) for document in order])
+    program.close_all()
+
+    def count(text):
+        """Cherche un texte depuis le début, jusqu'à ne plus le trouver. S'arrête à dix fois."""
+        application.Selection.HomeKey(STORY)
+        return len(list(itertools.takewhile(bool, (search(text) for _ in range(10)))))
+
+    places = [f"{{{{{place}}}}}" for place in describe(folder / "template-emplacements.docx")]
+    for name, texts in {"template-emplacements.docx": places, "template-limites.docx": ["{{nom}}"]}.items():
+        program.open(str(folder / name), False, True)
+        for text in texts:
+            program.ask(f"trouvés dans {name} : {text}", functools.partial(count, text), look)
+        program.close_all()
 
 
 def ask_where_others_replace(program, folder):
@@ -957,6 +1111,8 @@ SUBJECTS = {
     "proprietes": ask_about_state,
     "range": ask_about_range,
     "selection": ask_about_selection,
+    "debut": ask_to_go_back,
+    "recherche": ask_what_the_selection_finds,
     "emplacements": ask_where_others_replace,
     "save": ask_about_save,
     "fermer": ask_to_leave_otherwise,
