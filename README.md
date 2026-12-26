@@ -1,6 +1,6 @@
 # Office-COMutator
 
-Faire tourner **sans Word** une application Windows qui pilote Word par COM : un adaptateur COM local transmet les appels à un proxy, qui produit les documents avec un moteur libre. L'application ne change que le nom qu'elle demande, `PocWord.Application` au lieu de `Word.Application` ([pourquoi](docs/adr/0004-nom-propre-a-l-adaptateur-com.md)).
+Faire tourner **sans Word** une application Windows qui pilote Word par COM : un adaptateur COM local transmet les appels à un proxy, qui produit les documents avec un moteur libre. L'application demande `PocWord.Application` au lieu de `Word.Application`, et rien d'autre n'y change. Si on ne peut pas la modifier, l'adaptateur COM peut [prendre le nom de Word](#répondre-au-nom-de-word).
 
 **État : phase 4 terminée**, avec un [Go](docs/findings.md#résultat-de-la-porte-g4) pour essayer une première vraie application, avec ses modèles. Le proxy remplit un modèle et rend le DOCX et le PDF par son [API](docs/api.md), avec les deux moteurs. L'adaptateur COM fait de même pour l'application cliente de démonstration : dans une VM Windows, ses documents sont conformes à ceux de Word, qui ne démarre pas. C'est vrai dix fois de suite, avec cinq applications à la fois, et après une panne. Il ne connaît encore que [peu d'appels COM](docs/compatibility-matrix.md#en-bref). Trois programmes écrits pour Word ont été essayés : [docx2pdf](docs/findings.md#une-application-écrite-pour-word), un [script AutoIt](docs/findings.md#un-script-autoit) et une [macro enregistrée](docs/findings.md#une-macro-enregistrée). Cette macro a été récrite en VBScript, et trois de ses instructions changent aussi. Bilan, constats et licences : [docs/findings.md](docs/findings.md). Architecture : [docs/architecture.md](docs/architecture.md).
 
@@ -99,6 +99,20 @@ GitHub le compile aussi, pour chaque PR et à chaque changement de `main` ([où 
 L'application cliente peut alors demander `PocWord.Application`, qu'elle soit en 32 ou en 64 bits. `unregister.cmd` retire ces clés. Aucune clé d'Office n'est lue ni changée.
 
 Une application lancée par « Exécuter en tant qu'administrateur » pourrait ne pas trouver l'adaptateur COM : [d'après Microsoft](https://learn.microsoft.com/en-us/windows/win32/com/the-com-elevation-moniker), Windows ignore alors les clés du compte. Ce cas n'est pas essayé.
+
+### Répondre au nom de Word
+
+Une application qu'on ne peut pas modifier demande `Word.Application`. Pour qu'elle reçoive l'adaptateur COM, une fois celui-ci inscrit, lancer aussi `register-as-word.cmd`, dans le même dossier. Cette commande ajoute une clé de plus, pour ce compte seulement :
+
+```text
+HKEY_CURRENT_USER\Software\Classes\Word.Application
+```
+
+**Tous les programmes de ce compte qui demandent Word par son nom reçoivent alors l'adaptateur COM**, même ceux qui ont encore besoin du vrai Word. C'est pourquoi la commande est [à part](docs/adr/0006-nom-de-word-sur-demande.md). Elle refuse d'ajouter la clé si l'adaptateur COM n'est pas inscrit pour ce compte, ou si le compte a déjà une clé à ce nom.
+
+Pour revenir en arrière, lancer `unregister-as-word.cmd` : le vrai Word répond de nouveau. `unregister.cmd` retire aussi ce nom. Aucune des deux commandes ne touche à cette clé si elle mène à un autre programme.
+
+Une application lancée par « Exécuter en tant qu'administrateur » pourrait quand même recevoir le vrai Word, pour la raison dite plus haut.
 
 ## Lire le journal
 
@@ -204,7 +218,7 @@ scripts/test.sh euro-office
 
 Le script teste d'abord la commande qui [vérifie un script](#vérifier-ses-scripts), et les contrôles qui jugent les documents, les appels de plusieurs applications et les erreurs. Il démarre ensuite une installation séparée, sur un port libre, la teste par l'API du proxy, puis la supprime. Les deux moteurs peuvent être testés en même temps.
 
-L'adaptateur COM se teste sous Windows avec Python 3.13, une fois [compilé](#installer-ladaptateur-com). **Ces tests ajoutent ses clés de registre pour le compte courant, puis les retirent.** Ils refusent de démarrer s'il est déjà installé. Le compte Windows doit être réglé en français, comme lors du relevé des réponses de Word (`Set-Culture fr-FR`) : dates et nombres deviennent un texte selon ses réglages. Le proxy est le vrai, devant un faux moteur :
+L'adaptateur COM se teste sous Windows avec Python 3.13, une fois [compilé](#installer-ladaptateur-com). **Ces tests ajoutent ses clés de registre pour le compte courant, puis les retirent. Par moments, ils lui donnent aussi le nom de Word** : ne lancer alors aucun autre programme qui pilote Word. Ils refusent de démarrer s'il est déjà installé, ou si le compte a déjà une clé au nom de Word. Le compte Windows doit être réglé en français, comme lors du relevé des réponses de Word (`Set-Culture fr-FR`) : dates et nombres deviennent un texte selon ses réglages. Le proxy est le vrai, devant un faux moteur :
 
 ```powershell
 python -m pip install --no-deps --require-hashes -r client/requirements.txt
