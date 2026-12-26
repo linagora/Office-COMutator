@@ -139,6 +139,11 @@ public interface Selection
 {
     [DispId(262)]
     Find Find { get; }
+
+    // Word répond par le nombre de caractères parcourus. Le service ne les compte pas comme lui : aucune réponse vaut
+    // mieux qu'un nombre faux.
+    [DispId(504)]
+    void HomeKey([In, Optional] ref object Unit, [In, Optional] ref object Extend);
 }
 
 [Guid("0B57A645-23A0-402E-8E2F-3217D7A7CF11"), InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]

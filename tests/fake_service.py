@@ -41,8 +41,8 @@ def check_kind(template, method="Open", extension=None):
 def call_engine(method, path, deadline, content=b""):
     """Remplace l'appel au moteur : note chaque ordre sans l'exécuter.
 
-    Tous les repères sont trouvés, sauf {{absent}}. Le repère {{panne}} arrête le moteur, et {{erreur}} provoque dans
-    le proxy une erreur imprévue.
+    Tous les repères sont trouvés, sauf {{absent}}. Avec la sélection, ils le sont deux fois, puis plus du tout avant
+    un retour au début. Le repère {{panne}} arrête le moteur, et {{erreur}} provoque dans le proxy une erreur imprévue.
     """
     if method != "POST":
         return b""
@@ -63,16 +63,25 @@ def call_engine(method, path, deadline, content=b""):
                 parts = b"".join(map(template.read, template.namelist()))
             mode = re.search(rb'"compatibilityMode".*?w:val="(\d+)"', parts)
             return json.dumps(mode[1].decode() if mode else "12").encode()
+        case "home":
+            documents[document].append([action, None])
+            return b""
     order = json.loads(content)
     if action == "save":
         # Enregistrer deux fois donne deux fois le même document, comme avec un vrai moteur.
         return json.dumps([*documents[document], [action, order]]).encode() + EVERY_BYTE
     documents[document].append([action, order])
-    text = "".join(order["find"])
+    # Sans `MatchCase`, le proxy donne les deux casses de chaque lettre. La première est celle du texte cherché.
+    text = "".join(forms[0] for forms in order["find"])
     if text == "{{panne}}":
         raise proxy.Refusal("engine-failure")
     if text == "{{erreur}}":
         raise RuntimeError
+    if action == "find":
+        orders = documents[document]
+        since = max((number for number, (name, _) in enumerate(orders) if name == "home"), default=0)
+        searched = [one["find"] for name, one in orders[since:] if name == "find"]
+        return json.dumps(text != "{{absent}}" and searched.count(order["find"]) <= 2).encode()
     return b"0" if text == "{{absent}}" else b"1"
 
 
