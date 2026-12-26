@@ -170,9 +170,9 @@
     return new RegExp(`(?=[^]{0,${find.length - 1}}${mark})${orDate.join("")}`).test(marked);
   };
 
-  /* Remplace, dans le corps, chaque texte dont les caractères sont, position par position, parmi ceux de `find`.
-     Renvoie le nombre d'occurrences, ou la raison de n'avoir rien remplacé. */
-  const replace = (find, paragraphs, reusesText, marker) => {
+  /* Cherche, dans le corps, chaque texte dont les caractères sont, position par position, parmi ceux de `find`.
+     Renvoie de quoi écrire la valeur à leur place, ou la raison de ne pas le faire. */
+  const locate = (find, paragraphs, reusesText) => {
     const positions = find.map((characters) => `(?:${Array.from(characters, escaped).join("|")})`);
     const pattern = new RegExp(positions.join(""), "g");
     const before = bodyText();
@@ -204,10 +204,16 @@
       return "un repère se trouve dans une formule ou dans un contrôle de contenu verrouillé";
     }
     const reason = obstacle(found, (text) => (text.match(pattern) || []).length, paragraphs, reusesText);
-    if (reason) {
-      return reason;
-    }
+    return reason || {before, pattern, matches, variants, search};
+  };
 
+  /* Remplace tout ce que trouve `locate`. Renvoie le nombre d'occurrences, ou la raison de n'avoir rien remplacé. */
+  const replace = (find, paragraphs, reusesText, marker) => {
+    const located = locate(find, paragraphs, reusesText);
+    if (typeof located === "string") {
+      return located;
+    }
+    const {before, pattern, matches, variants, search} = located;
     /* EnterText altère les apostrophes, les espaces et la mise en forme. Seul SearchAndReplace écrit donc la valeur,
        à la place des repères du corps, qu'un marqueur distingue de ceux des en-têtes, des pieds et des notes. */
     const end = marker + "E";
