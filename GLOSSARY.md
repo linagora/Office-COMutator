@@ -50,6 +50,10 @@ _Éviter_ : champ, balise, placeholder
 **Emplacement** :
 L'endroit d'un modèle où se trouve un repère : corps, lien, champ, note… Ce que Word fait d'une valeur en dépend.
 
+**Sélection** :
+L'endroit d'un document où se tient l'application cliente : le texte qu'elle vient de trouver, ou le point où elle écrira.
+_Éviter_ : curseur, point d'insertion
+
 **Champ** :
 Un élément que Word calcule lui-même : date, numéro de page, publipostage. Ce n'est jamais un repère.
 

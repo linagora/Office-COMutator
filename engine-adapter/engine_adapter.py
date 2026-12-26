@@ -1,9 +1,9 @@
 """Adaptateur moteur : garde un docbuilder allumé pour chaque document ouvert.
 
-Il reçoit du proxy des ordres littéraux : ouvrir, remplacer dans le corps, dire le mode de compatibilité, contrôler
-avant d'imprimer, enregistrer, fermer. Les règles de Word restent dans le proxy. Seul à lire les documents,
-l'adaptateur moteur refuse ceux que le moteur ne rendrait pas comme Word. Son conteneur n'a pas de réseau : il écoute en
-HTTP sur un socket Unix.
+Il reçoit du proxy des ordres littéraux : ouvrir, remplacer dans le corps, ramener la sélection au début, chercher à
+partir d'elle, dire le mode de compatibilité, contrôler avant d'imprimer, enregistrer, fermer. Les règles de Word
+restent dans le proxy. Seul à lire les documents, l'adaptateur moteur refuse ceux que le moteur ne rendrait pas comme
+Word. Son conteneur n'a pas de réseau : il écoute en HTTP sur un socket Unix.
 """
 
 import contextlib
@@ -148,13 +148,26 @@ class Document:
         draft.rename(self.folder / f"{self.commands}.json")
         return read_answer(self.process)
 
-    def replace(self, find, paragraphs, reuses_text):
+    def replace(self, find, paragraphs, reuses_text, from_selection):
         """Remplace dans le corps, et renvoie le nombre d'occurrences.
 
         `find` donne, pour chaque position, les caractères acceptés. `reuses_text` dit que la valeur reprend le texte
-        trouvé. Si le moteur ne sait pas donner le même document que Word, il ne touche à rien et dit pourquoi.
+        trouvé, et `from_selection` que la sélection doit être au début du corps. Si le moteur ne sait pas donner le
+        même document que Word, il ne touche à rien et dit pourquoi.
         """
-        return self.ask("replace", find, paragraphs, reuses_text, secrets.token_hex(16).upper())
+        marker = secrets.token_hex(16).upper()
+        return self.ask("replace", find, paragraphs, reuses_text, from_selection, marker)
+
+    def go_to_start(self):
+        """Ramène la sélection au début du corps."""
+        self.ask("goToStart")
+
+    def find(self, find, wraps):
+        """Cherche un texte à partir de la sélection, et dit s'il est trouvé : il devient alors la sélection.
+
+        `wraps` demande de reprendre au début du corps une fois la fin atteinte.
+        """
+        return self.ask("findNext", find, wraps)
 
     def check_printing(self):
         """Lève `Unsupported` si le PDF ne serait pas celui de Word. Renvoie les polices qui lui manqueront."""
@@ -325,6 +338,10 @@ class Handler(BaseHTTPRequestHandler):
                 open_document(name, content, **arguments)
             case "replace":
                 return json.dumps(document.replace(**json.loads(content))).encode()
+            case "home":
+                document.go_to_start()
+            case "find":
+                return json.dumps(document.find(**json.loads(content))).encode()
             case "compatibility-mode":
                 # Aucun remplacement ne le change.
                 return json.dumps(read_compatibility_mode(document.template)).encode()
