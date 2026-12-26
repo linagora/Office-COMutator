@@ -22,6 +22,7 @@ import win32com.client
 from check_same import content
 from damaged_docx import as_kind
 from docx_text import texts as read_texts
+from installed_adapter import refuse_if_named_word
 from probe_objects import cancel_windows
 from probe_word import (
     DEFAULT_FORMAT,
@@ -49,6 +50,7 @@ from word_answers import (
     EMPTY,
     NETWORK_DRIVE,
     VALUES,
+    WORD,
     Program,
     ask_for_numbers,
     ask_to_leave,
@@ -970,6 +972,8 @@ SUBJECTS = {
 
 
 def main(name, fixtures, *subjects):
+    if name == WORD:
+        refuse_if_named_word()
     folder, titles = Path(fixtures).resolve(), []
     (folder / "autre").mkdir(exist_ok=True)
     for one in ("a", "b", "c", "d", "autre/a"):

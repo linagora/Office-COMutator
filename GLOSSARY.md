@@ -1,6 +1,6 @@
 # Office-COMutator
 
-Faire produire des documents par un moteur libre à des logiciels Windows écrits pour piloter Word, sans y changer autre chose que le nom demandé à Windows.
+Faire produire des documents par un moteur libre à des logiciels Windows écrits pour piloter Word, sans rien y changer, ou seulement le nom demandé à Windows.
 
 ## Langage
 
@@ -9,7 +9,7 @@ Les termes à éviter le sont dans les textes. Dans le code, les identifiants so
 ### Côté Windows
 
 **Application cliente** :
-Le logiciel Windows qui croit piloter Word. On n'y change que le nom qu'il demande à Windows.
+Le logiciel Windows qui croit piloter Word. On n'y change rien, ou seulement le nom qu'il demande à Windows.
 _Éviter_ : client, application métier
 
 **Adaptateur COM** :

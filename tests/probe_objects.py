@@ -23,6 +23,7 @@ import win32con
 import win32gui
 import win32process
 from check_same import content
+from installed_adapter import refuse_if_named_word
 from probe_word import DEFAULT_FORMAT, DOCX, FIND_CONTINUE, FIND_STOP, OMITTED, PDF, execute, replace, report
 from win32com.shell import shell, shellcon
 from word_layout import VALUES, describe
@@ -294,6 +295,7 @@ def probe_relative_names(word, fixtures):
 
 
 def main(fixtures):
+    refuse_if_named_word()
     fixtures = Path(fixtures).resolve()
     threading.Thread(target=cancel_windows, args=([],), daemon=True).start()
     probe_instances(fixtures)

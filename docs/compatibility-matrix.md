@@ -17,7 +17,7 @@ L'adaptateur COM sert les applications qui ouvrent un modèle ou en tirent un no
 
 | Appel COM | Pris en charge | Écarts avec Word | Détail |
 |---|---|---|---|
-| Demande de l'objet `Application` | Sous le nom `PocWord.Application` | Un nouvel objet à chaque demande, jamais celui d'une autre application | [Demande](#demande-de-wordapplication) |
+| Demande de l'objet `Application` | Sous le nom `PocWord.Application` et, [sur demande](../README.md#répondre-au-nom-de-word), sous celui de Word | Un nouvel objet à chaque demande, jamais celui d'une autre application | [Demande](#demande-de-wordapplication) |
 | `Application.Visible`, `DisplayAlerts` | Lecture et écriture | Aucune fenêtre ne s'affiche | [Appels](#appels-de-lapplication-cliente) |
 | `Application.Version`, `ActiveDocument` | Lecture | Aucun | [Documents ouverts](#documents-ouverts) |
 | `Documents.Open` | DOCX et DOTX, avec les 16 arguments à leurs valeurs courantes | Certains modèles sont refusés, comme ceux d'un autre format | [Ouverture](#ouverture), [modèles refusés](#modèles-refusés-à-louverture) |
@@ -64,7 +64,7 @@ pywin32 trouve ces numéros dans la bibliothèque de types de Word, sans jamais 
 
 `EnsureDispatch`, aussi dans pywin32, veut une bibliothèque de types inscrite dans le registre. Celle de l'adaptateur COM ne l'est pas : l'appel échoue avec `TypeError`. Employer `Dispatch`.
 
-Les interfaces de l'adaptateur COM ont d'[autres identifiants](adr/0004-nom-propre-a-l-adaptateur-com.md) que celles de Word :
+Les interfaces de l'adaptateur COM ont d'[autres identifiants](adr/0006-nom-de-word-sur-demande.md) que celles de Word :
 
 | Interface de Word | IID |
 |---|---|

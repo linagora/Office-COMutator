@@ -22,10 +22,20 @@ from phase3 import ClientApplication, com_adapter, produce, wait_without_word
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tests"))
 from check_documents import FOUR, KILLED, SHORT  # noqa: E402
-from installed_adapter import PATIENTS, ROOT, TEMPLATE, check_adapters_stopped, wait_until  # noqa: E402
+from installed_adapter import (  # noqa: E402
+    CLIENT,
+    PATIENTS,
+    ROOT,
+    TEMPLATE,
+    check_adapters_stopped,
+    refuse_if_named_word,
+    wait_until,
+)
 
 
 def main(output, program, count):
+    # Word fait les séries, ou lit celles d'un moteur.
+    refuse_if_named_word()
     series = [f"serie-{number}" for number in range(1, count + 1)]
     if program == "word":
         prepare, trials = word, dict.fromkeys(series, produce_with_word)
@@ -74,9 +84,8 @@ def word(output):
 def produce_with_word(folder, output):
     """Fait la même chose que `produce`, avec Word et l'application cliente d'origine."""
     template, patients = shutil.copy(TEMPLATE, folder), shutil.copy(PATIENTS, folder)
-    trace, client = ROOT / "tests" / "trace_com.py", ROOT / "client" / "generate.py"
-    arguments = output / "appels-com.jsonl", client, template, patients, folder / "documents"
-    return run_and_keep_documents(folder, output, trace, *arguments)
+    arguments = output / "appels-com.jsonl", CLIENT, template, patients, folder / "documents"
+    return run_and_keep_documents(folder, output, ROOT / "tests" / "trace_com.py", *arguments)
 
 
 def replay_errors(folder, output, trial="fautes"):
