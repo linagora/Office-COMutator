@@ -21,6 +21,7 @@ import win32con
 import win32file
 import winerror
 from damaged_docx import damaged_templates
+from installed_adapter import refuse_if_named_word
 from unsupported_docx import PREFIXES, unsupported_templates, with_every_prefix, with_other_prefix, with_properties
 from word_layout import VALUES as LAYOUT_VALUES
 from word_layout import describe
@@ -253,6 +254,7 @@ OMISSIONS += tuple(
 
 
 def main(fixtures, output):
+    refuse_if_named_word()
     fixtures, output = Path(fixtures).resolve(), Path(output).resolve()
     locked = output / "verrouille.docx"
     word = win32com.client.Dispatch("Word.Application")
