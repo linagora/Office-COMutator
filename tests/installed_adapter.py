@@ -10,6 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE, PATIENTS = ROOT / "fixtures" / "template.docx", ROOT / "fixtures" / "patients.csv"
+CLIENT = ROOT / "client" / "generate.py"
 COMPILED_ADAPTER = ROOT / "artifacts" / "com-adapter"
 PROG_ID = "PocWord.Application"
 CLSID = "{1762140F-8029-4FD8-AB7F-DADEFFE8C068}"
@@ -86,18 +87,23 @@ def check_adapters_stopped():
         sys.exit("Un adaptateur COM tourne encore, alors qu'il devait s'arrêter.")
 
 
-def prepare_client_application(folder, calls, output, template=TEMPLATE, patients=PATIENTS):
+def write_changed_client(folder):
     """Écrit dans ce dossier l'application cliente, où seul change le nom de l'objet qu'elle demande à Windows.
 
-    Renvoie la commande qui la lance et qui note ses appels COM.
+    Renvoie ce fichier.
     """
-    original = (ROOT / "client" / "generate.py").read_bytes()
+    original = CLIENT.read_bytes()
     changed = original.replace(b'"Word.Application"', f'"{PROG_ID}"'.encode())
     lines = zip(original.splitlines(), changed.splitlines(), strict=True)
     if sum(before != after for before, after in lines) != 1:
         sys.exit("client/generate.py doit nommer Word.Application sur une seule ligne.")
-    client = folder / "generate.py"
+    client = folder / CLIENT.name
     client.write_bytes(changed)
+    return client
+
+
+def traced_command(client, calls, output, template=TEMPLATE, patients=PATIENTS):
+    """La commande qui lance cette application cliente et qui note ses appels COM."""
     trace = ROOT / "tests" / "trace_com.py"
     return [sys.executable, "-B", "-X", "utf8", trace, calls, client, template, patients, output]
 
