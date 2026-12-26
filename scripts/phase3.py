@@ -24,13 +24,14 @@ from installed_adapter import (  # noqa: E402
     PATIENTS,
     SETTINGS,
     TEMPLATE,
-    prepare_client_application,
     read_registry,
     refuse_if_installed,
     registered_keys,
     stop_adapters,
+    traced_command,
     wait_until,
     word_calls,
+    write_changed_client,
 )
 
 
@@ -117,7 +118,8 @@ class ClientApplication:
         self.signal = signal
         # Comme à la phase 1, elle ne lit et n'écrit que sur le disque de la VM.
         template, patients = shutil.copy(TEMPLATE, folder), shutil.copy(patients, folder)
-        command = prepare_client_application(folder, self.calls, self.documents, template, patients)
+        client = write_changed_client(folder)
+        command = traced_command(client, self.calls, self.documents, template, patients)
         self.program = subprocess.Popen(command, env=os.environ | ({"START_SIGNAL": str(signal)} if signal else {}))
 
     def __enter__(self):

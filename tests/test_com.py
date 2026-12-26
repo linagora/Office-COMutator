@@ -45,14 +45,15 @@ from installed_adapter import (
     ROOT,
     SETTINGS,
     TEMPLATE,
-    prepare_client_application,
     read_registry,
     refuse_if_installed,
     registered_keys,
     running_adapters,
     stop_adapters,
+    traced_command,
     wait_until,
     word_calls,
+    write_changed_client,
 )
 from probe_objects import OPEN
 from probe_word import EXECUTE, OMITTED
@@ -1469,27 +1470,28 @@ class DocumentTest(FolderTest):
             run(*example, TEMPLATE, PATIENTS, folder, env=environment)
             cls.expected = read_files(folder)
 
-    def run_client_application(self):
-        """Lance l'application cliente, changée d'une seule ligne, et relève ce que fait le proxy.
+    def run_client_application(self, client):
+        """Lance l'application cliente, et relève ce que fait le proxy.
 
         Elle doit faire les mêmes appels qu'à Word, et recevoir les documents que rend le proxy.
         """
         calls, output = self.folder / "calls.jsonl", self.folder / "documents"
         with SERVICE.operations() as operations:
-            run(*prepare_client_application(self.folder, calls, output))
+            run(*traced_command(client, calls, output))
         self.assertEqual(calls.read_text(encoding="utf-8"), word_calls())
         self.assertEqual(len(self.expected), 6)
         self.assertEqual(read_files(output), self.expected)
         return operations
 
     def test_client_application_changed_by_one_line(self):
-        self.assertEqual(self.run_client_application(), self.expected_operations)
+        client = write_changed_client(self.folder)
+        self.assertEqual(self.run_client_application(client), self.expected_operations)
 
     def test_a_cut_changes_neither_the_answers_nor_the_documents(self):
         """Chaque demande est coupée avant, puis après son exécution. La troisième fois, elle passe."""
         faults = "demande perdue", "réponse perdue", None, "demande coupée", "réponse coupée", None
         relay = self.add_relay(faults=itertools.cycle(faults))
-        operations = self.run_client_application()
+        operations = self.run_client_application(write_changed_client(self.folder))
         self.assertEqual(len(relay.requests), 3 * len(self.expected_operations))
         # Le proxy note deux fois la création de la session. La seconde est sans effet.
         done = [one for one in operations if one["operation"] != "create"]
