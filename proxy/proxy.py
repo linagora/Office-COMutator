@@ -55,7 +55,10 @@ CREATE = {"application": ["word"]}
 OPEN = {"method": [None, "Open", "Add"], "extension": [None, "docx", "dotx", "docm", "dotm"]}
 # Ni code « ^ », ni caractère de contrôle, ni caractère interdit en XML.
 TEXT = r"[^\^\x00-\x1f\ud800-\udfff\ufffe\uffff]"
-REPLACE = {
+# `Selection.HomeKey` : 6 est le document entier, et 0 déplace la sélection sans l'étendre.
+HOME = {"Unit": [6], "Extend": [None, 0]}
+# `Selection.Find.Execute`, sans remplacement.
+FIND = {
     # Lettres latines et ponctuation : pour elles seules, on sait ce que Word trouve d'autre. Exclus : « ^ », les
     # guillemets droits, dont la recherche varie selon leur voisinage, et U+2011, que le moteur prend pour « - ».
     "FindText": [re.compile("[ !#-\\]_-~\u00a0-\u017f\u2010\u2012-\u2027\u2030-\u205e€]{1,255}")],
@@ -65,9 +68,14 @@ REPLACE = {
     "MatchSoundsLike": [None, False],
     "MatchAllWordForms": [None, False],
     "Forward": [None, True],
-    # 1 poursuit la recherche au-delà de la plage. Ici, la plage est tout le corps du document : rien ne reste au-delà.
+    # 1 poursuit la recherche au-delà de la plage. Rien ne reste au-delà de tout le corps, ni avant une sélection placée
+    # au début. Ailleurs, l'adaptateur moteur refuse.
     "Wrap": [None, 0, 1],
     "Format": [None, False],
+}
+REPLACE = FIND | {
+    # L'objet de Word dont vient `Find`. Omis, c'est `Content`.
+    "object": [None, "Content", "Selection"],
     # Codes « ^ », tabulation, \n, \v (saut de ligne de Word) et \r n'ont été comparés que dans la valeur.
     "ReplaceWith": [None, re.compile(rf"(?:{TEXT}|[\^\t\n\v\r])*")],
     # Omis, Word ne remplace que la première occurrence.
@@ -116,6 +124,7 @@ EXPORT = {
 }
 # Rien n'est enregistré : les deux derniers arguments sont sans effet.
 CLOSE = {"SaveChanges": [0], "OriginalFormat": [None, 0, 1, 2], "RouteDocument": [None, False, True]}
+DOCUMENT_OPERATIONS = ("replace", "home", "find", "save", "close")
 
 # Code « ^ » d'une valeur, avec le caractère qui le précise. Seul en fin de valeur, il n'en a pas.
 CODE = re.compile(r"\^.?")
@@ -247,18 +256,27 @@ def check(arguments, compared):
     return arguments
 
 
-def translate(arguments):
-    """Traduit les arguments de `Find.Execute` en ordre littéral pour le moteur, selon les règles de Word.
+def translate_search(arguments):
+    """Renvoie, pour chaque position du texte cherché, les caractères que Word y trouve.
 
-    Omis, `MatchCase` vaut False et `ReplaceWith` une valeur vide.
+    Omis, `MatchCase` vaut False.
     """
-    text, value, match_case = arguments["FindText"], arguments.get("ReplaceWith") or "", arguments.get("MatchCase")
+    text, match_case = arguments["FindText"], arguments.get("MatchCase")
     if not match_case and not CASELESS.fullmatch(text):
         raise Refusal("not-compared", "MatchCase")
+    return [found_by(character, match_case) for character in text]
+
+
+def translate(arguments):
+    """Traduit les arguments d'un remplacement en ordre littéral pour le moteur, selon les règles de Word.
+
+    Omis, `ReplaceWith` est une valeur vide.
+    """
+    text, value, match_case = arguments["FindText"], arguments.get("ReplaceWith") or "", arguments.get("MatchCase")
+    find = translate_search(arguments)
     # Word mesure la valeur en UTF-16, avant de l'interpréter : un emoji compte pour deux caractères.
     if len(value.encode("utf-16-le")) > 2 * 255:
         raise Refusal("value-too-long")
-    find = [found_by(character, match_case) for character in text]
     codes = {"^p": "\r", "^^": "^"}
     # « ^& » reprend le texte trouvé, pas le texte cherché : « - » trouve aussi le trait d'union insécable de Word.
     if match_case and max(map(len, find)) == 1 and "-" not in text:
@@ -266,8 +284,12 @@ def translate(arguments):
     used = CODE.findall(value)
     if not set(used) <= set(codes):
         raise Refusal("not-compared", "ReplaceWith")
-    paragraphs = CODE.sub(lambda code: codes[code[0]], value).split("\r")
-    return {"find": find, "paragraphs": paragraphs, "reuses_text": "^&" in used}
+    return {
+        "find": find,
+        "paragraphs": CODE.sub(lambda code: codes[code[0]], value).split("\r"),
+        "reuses_text": "^&" in used,
+        "from_selection": arguments.get("object") == "Selection",
+    }
 
 
 def found_by(character, match_case):
@@ -375,11 +397,17 @@ class Session:
         return document
 
     def replace(self, document, arguments):
-        """Remplace dans le corps du document seulement, comme `Document.Content.Find` dans Word.
-
-        Renvoie le nombre d'occurrences.
-        """
+        """Remplace dans tout le corps du document, et là seulement, comme Word. Renvoie le nombre d'occurrences."""
         return json.loads(self.order(document, "replace", json.dumps(translate(arguments))))
+
+    def go_to_start(self, document):
+        """Ramène la sélection au début du document."""
+        self.order(document, "home")
+
+    def find(self, document, arguments):
+        """Cherche un texte à partir de la sélection, comme `Selection.Find` dans Word, et dit s'il est trouvé."""
+        order = {"find": translate_search(arguments), "wraps": arguments.get("Wrap") == 1}
+        return json.loads(self.order(document, "find", json.dumps(order)))
 
     def check_compatibility_mode(self, document, mode):
         """Refuse un mode de compatibilité autre que celui du modèle : Word y ferait passer le document."""
@@ -597,6 +625,12 @@ class Handler(BaseHTTPRequestHandler):
                 count = session.replace(document, check(read_arguments(content), REPLACE))
                 self.entry["count"] = count
                 return {"found": count > 0, "count": count}
+            case "home":
+                check(read_arguments(content), HOME)
+                session.go_to_start(document)
+                return {}
+            case "find":
+                return {"found": session.find(document, check(read_arguments(content), FIND))}
             case "save":
                 arguments = read_arguments(content)
                 extension = read_format(arguments)
@@ -651,7 +685,7 @@ class Handler(BaseHTTPRequestHandler):
             case "POST", ["v1", "sessions", _, resource] if resource.partition("?")[0] == "documents":
                 self.entry["bytes"] = int(self.headers["Content-Length"])
                 return self.apply_once("open", session, None, content)
-            case "POST", ["v1", "sessions", _, "documents", document, ("replace" | "save" | "close") as operation]:
+            case "POST", ["v1", "sessions", _, "documents", document, operation] if operation in DOCUMENT_OPERATIONS:
                 return self.apply_once(operation, session, document, content)
             case "POST", ["v1", "sessions", _, "quit"]:
                 return self.apply_once("quit", session, None, content)

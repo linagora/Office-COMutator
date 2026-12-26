@@ -30,6 +30,8 @@ Les tests lancent cette commande avec chaque moteur.
 | [Créer une session](#créer-une-session) | `PUT /v1/sessions/{session}` | non |
 | [Ouvrir un document](#ouvrir-un-document) | `POST /v1/sessions/{session}/documents` | oui |
 | [Remplacer](#remplacer) | `POST /v1/sessions/{session}/documents/{document}/replace` | oui |
+| [Revenir au début](#revenir-au-début) | `POST /v1/sessions/{session}/documents/{document}/home` | oui |
+| [Chercher](#chercher) | `POST /v1/sessions/{session}/documents/{document}/find` | oui |
 | [Enregistrer](#enregistrer) | `POST /v1/sessions/{session}/documents/{document}/save` | oui |
 | [Fermer un document](#fermer-un-document) | `POST /v1/sessions/{session}/documents/{document}/close` | oui |
 | [Quitter](#quitter) | `POST /v1/sessions/{session}/quit` | oui |
@@ -63,7 +65,7 @@ Deux arguments peuvent suivre l'adresse, comme `/v1/sessions/{session}/documents
 
 ### Remplacer
 
-Les arguments sont ceux de `Find.Execute`, pour une recherche dans `Document.Content` :
+Remplace un texte dans tout le corps du document. Les arguments sont ceux de `Find.Execute` :
 
 ```json
 {"FindText": "{{nom}}", "MatchCase": true, "ReplaceWith": "Dupont", "Replace": 2}
@@ -84,6 +86,38 @@ Les arguments sont ceux de `Find.Execute`, pour une recherche dans `Document.Con
 | `Wrap` | `0`, ou `1`, qui donne [le même résultat](compatibility-matrix.md#selon-wrap) | oui, vaut `0` |
 | `ReplaceWith` | 255 caractères au plus, [codes `^p`, `^^` et `^&`](compatibility-matrix.md#selon-la-valeur) compris | oui, supprime le texte trouvé |
 | `Replace` | `2` | non |
+| `object` : l'objet de Word dont vient `Find` | `"Content"`, ou `"Selection"` si la [sélection](#chercher) est au début du document | oui, vaut `"Content"` |
+
+### Revenir au début
+
+Ramène la sélection au début du document, comme `Selection.HomeKey`. Elle y est déjà à l'ouverture.
+
+```json
+{"Unit": 6}
+```
+
+Réponse : `{}`. `6`, le document entier, est la seule valeur acceptée. `Extend` peut s'y ajouter, s'il vaut `0`.
+
+### Chercher
+
+Cherche un texte vers l'avant, à partir de la sélection, sans rien changer au document. Les arguments sont ceux de `Selection.Find.Execute` :
+
+```json
+{"FindText": "{{nom}}", "MatchCase": true}
+```
+
+```json
+{"found": true}
+```
+
+Un texte trouvé devient la sélection. Sinon, elle ne bouge pas. Ensuite, comme dans Word :
+
+- la recherche du texte sélectionné part de sa fin : la répéter donne l'occurrence suivante, puis `false` après la dernière ;
+- celle d'un autre texte se limite au texte sélectionné. Pour chercher dans tout le document, revenir d'abord au début.
+
+Arguments et valeurs acceptées sont ceux d'un [remplacement](#remplacer), sans `ReplaceWith`, `Replace` ni `object`. `Wrap` ne peut valoir `1` que si la sélection est au début du document. Un repère qu'aucune valeur simple ne pourrait [remplacer](compatibility-matrix.md#selon-lemplacement-du-repère) est refusé aussi.
+
+Si la sélection n'est plus au début, un remplacement qui change le document la fait oublier. Toute recherche est alors refusée jusqu'au prochain retour au début.
 
 ### Enregistrer
 

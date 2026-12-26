@@ -106,6 +106,12 @@ REFUSED_VALUES = {
     }.items()
     for place in places.split(", ")
 }
+# Suites de recherches refusées en cours de route : nombre de gestes acceptés, puis raison.
+REFUSED_SEARCHES = {
+    "{{rue}} | Wrap=1 : {{ville}} | {{ville}}": (1, "la sélection n'est pas au début"),
+    "{{rue}} | Selection : {{ville}} | {{ville}}": (1, "la sélection n'est pas au début"),
+    "{{ville}} | Content : {{rue}} | {{ville}} | {{ville}} | {{ville}}": (2, "un remplacement"),
+}
 # Nom que le moteur choisi inscrit dans les propriétés de chaque document.
 PRODUCER = {"onlyoffice": b">ONLYOFFICE/", "euro-office": b">Euro Office/"}[os.environ["COMUTATOR_ENGINE"]]
 TOKEN = os.environ["COMUTATOR_TOKEN"]
@@ -389,6 +395,14 @@ class Document:
         }
         return self.send("replace", {**compared, **arguments}, wait=wait)
 
+    def home(self, **arguments):
+        """Ramène la sélection au début, comme `HomeKey`."""
+        return self.send("home", {"Unit": 6, **arguments})
+
+    def find(self, text, wait=True, **arguments):
+        """Cherche un texte à partir de la sélection, sans rien remplacer."""
+        return self.send("find", {"FindText": text, "MatchCase": True, **arguments}, wait=wait)
+
     def save(self, **arguments):
         return self.send("save", {"method": "SaveAs2", "FileFormat": 12, **arguments})
 
@@ -407,6 +421,32 @@ class Document:
 
     def close(self, **arguments):
         return self.send("close", {"SaveChanges": 0, **arguments})
+
+
+def word_results(start):
+    """Réponses de Word aux questions qui commencent ainsi : {suite de la question: réponse}."""
+    return {
+        case.removeprefix(start): answer["result"] for case, answer in WORD_ANSWERS.items() if case.startswith(start)
+    }
+
+
+def act(document, step):
+    """Fait un geste d'une suite de tests/application_answers.py. Renvoie si un texte a été trouvé."""
+    answer = {}
+    match step.split(" : "):
+        case ["début"]:
+            answer = document.home()
+        case ["enregistrer"]:
+            document.save()
+        case ["Content" | "Selection" as start, text]:
+            answer = document.replace(text, "Dupont", object=start)
+        case ["sans la casse", text]:
+            answer = document.find(text, MatchCase=False)
+        case ["Wrap=1", text]:
+            answer = document.find(text, Wrap=1)
+        case [text]:
+            answer = document.find(text)
+    return answer.get("found")
 
 
 class ServiceTest(unittest.TestCase):
@@ -569,6 +609,79 @@ class ApiTest(ServiceTest):
         self.assertEqual(document.replace("{{nom}}", "Dupont"), {"found": True, "count": 3})
         self.assertEqual(document.replace("{{absent}}", "x"), {"found": False, "count": 0})
         self.assertEqual(document.text().count("Dupont"), 3)
+
+    def test_tells_whether_a_text_exists_and_changes_nothing(self):
+        document = self.session().open()
+        before = document.text()
+        self.assertEqual(document.home(), {})
+        self.assertEqual(document.find("{{nom}}"), {"found": True})
+        self.assertEqual(document.home(), {})
+        self.assertEqual(document.find("{{absent}}"), {"found": False})
+        self.assertEqual(document.text(), before)
+
+    def test_searches_from_the_selection_like_word(self):
+        """Suites de gestes de tests/application_answers.py, dans le même titre."""
+        session, title = self.session(), WORD_ANSWERS["suite dans le titre"]["result"].rstrip("\r")
+        sequences = word_results("suite : ")
+        self.assertLess(REFUSED_SEARCHES.keys(), sequences.keys())
+        for sequence, expected in sequences.items():
+            with self.subTest(sequence):
+                document, steps = session.open(with_title(title)), sequence.split(" | ")
+                accepted, reason = REFUSED_SEARCHES.get(sequence, (len(steps), None))
+                self.assertEqual([act(document, step) for step in steps[:accepted]], expected[:accepted])
+                if reason:
+                    with self.assertRefused("not-compared", reason):
+                        act(document, steps[accepted])
+                    document.home()
+                    self.assertTrue(act(document, steps[accepted]))
+                document.close()
+
+    def test_finds_a_placeholder_as_often_as_word(self):
+        session = self.session()
+        for name, template in {"template-emplacements.docx": PLACES, "template-limites.docx": HARD_CASES}.items():
+            document = session.open(template)
+            before = document.text()
+            for text, count in word_results(f"trouvés dans {name} : ").items():
+                with self.subTest(text, template=name):
+                    document.home()
+                    if REFUSED_VALUES.get(text.strip("{}")) == {*VALUES}:
+                        with self.assertRefused("not-compared"):
+                            document.find(text)
+                    else:
+                        found = [document.find(text)["found"] for _ in range(count + 1)]
+                        self.assertEqual(found, [True] * count + [False])
+            self.assertEqual(document.text(), before)
+
+    def test_each_document_has_its_own_selection_like_word(self):
+        session = self.session()
+        first, second = session.open(), session.open()
+        order = first, second, first, second, second, second, first, first
+        found = [document.find("{{nom}}")["found"] for document in order]
+        self.assertEqual(found, WORD_ANSWERS["suite dans deux documents"]["result"])
+
+    def test_refuses_any_other_search_or_move(self):
+        document = self.session().open()
+        document.find("{{nom}}")
+        for argument, value in (
+            *((name, True) for name in ("MatchWholeWord", "MatchWildcards", "MatchSoundsLike", "MatchAllWordForms")),
+            ("Forward", False),
+            ("Wrap", 2),
+            ("Format", True),
+            ("FindText", ""),
+            ("FindText", "^p"),
+            # Un remplacement a sa propre opération.
+            ("ReplaceWith", "Dupont"),
+            ("Replace", 2),
+        ):
+            with self.subTest(argument, value=value), self.assertRefused("not-compared", argument):
+                document.send("find", {"FindText": "{{nom}}", "MatchCase": True, argument: value})
+        with self.assertRefused("not-compared", "MatchCase"):
+            document.find("nom", MatchCase=False)
+        for argument, value in (("Unit", None), ("Unit", 5), ("Unit", True), ("Extend", 1)):
+            with self.subTest(argument, value=value), self.assertRefused("not-compared", argument):
+                document.home(**{argument: value})
+        # Un refus ne déplace pas la sélection.
+        self.assertEqual([document.find("{{nom}}")["found"] for _ in range(3)], [True, True, False])
 
     def test_replacements_apply_in_order(self):
         document = self.session().open()
@@ -1525,6 +1638,13 @@ class ApiTest(ServiceTest):
         self.assertEqual(session.repeat(), {"found": True, "count": 3})
         self.assertIn("Nous avons reçu {{prenom}} <{{nom}}> ", document.text())
 
+    def test_a_search_sent_again_after_a_cut_connection_moves_only_once(self):
+        session = self.session()
+        document = session.open()
+        document.find("{{nom}}", wait=False)
+        self.assertEqual(session.repeat(), {"found": True})
+        self.assertEqual([document.find("{{nom}}")["found"] for _ in range(3)], [True, True, False])
+
     def test_every_operation_sent_again_gets_the_same_answer(self):
         session = Session()
         document = session.open()
@@ -1630,6 +1750,7 @@ class ApiTest(ServiceTest):
             ("Format", True),
             ("Replace", 1),
             ("Replace", None),
+            ("object", "Range"),
             ("MatchPrefix", True),
             ("FindText", ""),
             ("FindText", "^p"),
@@ -1860,6 +1981,8 @@ class ApiTest(ServiceTest):
         document.replace("{{nom}}", "Dupont")
         session.repeat()
         document.replace("{{absent}}", "Martin")
+        document.home()
+        document.find("{{prenom}}")
         docx = document.save()
         same_docx = session.repeat()
         with self.assertRefused("not-compared"):
@@ -1899,6 +2022,8 @@ class ApiTest(ServiceTest):
             ("replace", 1, 1, None, 3, None, "ok"),
             ("replace", 1, 1, None, None, True, "ok"),
             ("replace", 1, 1, None, 0, None, "ok"),
+            ("home", 1, 1, None, None, None, "ok"),
+            ("find", 1, 1, None, None, None, "ok"),
             ("save", 1, 1, len(docx), None, None, "ok"),
             ("save", 1, 1, len(same_docx), None, True, "ok"),
             ("replace", 1, 1, None, None, None, "not-compared"),

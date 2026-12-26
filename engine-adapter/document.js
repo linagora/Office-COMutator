@@ -207,8 +207,21 @@
     return reason || {before, pattern, matches, variants, search};
   };
 
+  /* La sélection : ses deux bords dans `bodyText`, ou null si un remplacement a pu la déplacer. */
+  let selection;
+  const goToStart = () => {
+    selection = {start: 0, end: 0};
+    return true;
+  };
+  goToStart();
+  const isAtStart = () => Boolean(selection) && selection.end === 0;
+  const notAtStart = "la sélection n'est pas au début du document";
+
   /* Remplace tout ce que trouve `locate`. Renvoie le nombre d'occurrences, ou la raison de n'avoir rien remplacé. */
-  const replace = (find, paragraphs, reusesText, marker) => {
+  const replace = (find, paragraphs, reusesText, fromSelection, marker) => {
+    if (fromSelection && !isAtStart()) {
+      return notAtStart;
+    }
     const located = locate(find, paragraphs, reusesText);
     if (typeof located === "string") {
       return located;
@@ -258,7 +271,38 @@
     if (sixteenBits(bodyText()) !== sixteenBits(expected) || doc.Search(marker, true).length) {
       throw new Error("Le moteur a écrit un autre texte que la valeur demandée.");
     }
+    if (matches.length && !isAtStart()) {
+      selection = null;
+    }
     return matches.length;
+  };
+
+  /* Cherche un texte vers l'avant, à partir de la sélection, et le sélectionne. `wraps` demande de reprendre au début
+     du corps une fois la fin atteinte. Renvoie s'il est trouvé, ou la raison de ne pas le chercher. */
+  const findNext = (find, wraps) => {
+    if (!selection) {
+      return "un remplacement a changé le texte depuis la dernière recherche : revenir d'abord au début du document";
+    }
+    if (wraps && !isAtStart()) {
+      return notAtStart;
+    }
+    /* Mêmes emplacements refusés que pour un remplacement par une valeur simple, ici « x ». */
+    const located = locate(find, ["x"], false);
+    if (typeof located === "string") {
+      return located;
+    }
+    const {before, pattern} = located;
+    const selected = before.slice(selection.start, selection.end);
+    /* Comme Word, part de la fin du texte sélectionné si c'est le texte cherché. Sinon, ne cherche que dedans. */
+    const isMatch = selected.length === find.length && selected.search(pattern) === 0;
+    const start = isMatch ? selection.end : selection.start;
+    const end = selected && !isMatch ? selection.end : before.length;
+    const index = before.slice(start, end).search(pattern);
+    if (index < 0) {
+      return false;
+    }
+    selection = {start: start + index, end: start + index + find.length};
+    return true;
   };
 
   /* Morceaux de texte d'un paragraphe, d'un lien ou d'un contrôle de contenu, y compris l'un dans l'autre. Un contrôle
@@ -371,7 +415,7 @@
     core.SetCreated(new Date());
     core.SetRevision("0");
   }
-  const actions = {replace, charactersByFont, save};
+  const actions = {replace, goToStart, findNext, charactersByFont, save};
   answer(true);
   for (let number = 1; ; number++) {
     let command;

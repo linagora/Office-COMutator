@@ -40,7 +40,7 @@ flowchart LR
 | `com-adapter/Program.cs`, `Settings.cs`, `Journal.cs` | Démarrage et arrêt, réglages, journal |
 | `proxy/proxy.py` | API, sessions, règles de Word, journal |
 | `engine-adapter/engine_adapter.py` | Ordres du proxy, démarrage et arrêt des moteurs |
-| `engine-adapter/document.js` | Travail dans le moteur : remplacer, relever les caractères à imprimer, enregistrer |
+| `engine-adapter/document.js` | Travail dans le moteur : remplacer, chercher à partir de la sélection, relever les caractères à imprimer, enregistrer |
 | `engine-adapter/checks.py` | Contrôle du modèle à l'ouverture, et de chaque document avant de le rendre |
 | `engine-adapter/fields.py` | Champs simples récrits avant l'ouverture, pour que les moteurs gardent leur code ; dates du corps et champs d'un nouveau document, que Word met à jour |
 | `engine-adapter/xml_data.py` | Données XML placées à côté du texte, comme celles de SharePoint : mises de côté à l'ouverture, puis rendues intactes dans le DOCX |
@@ -60,6 +60,8 @@ flowchart LR
 4. L'adaptateur moteur écrit l'ordre dans le dossier du document, où `docbuilder` l'attend.
 5. `document.js` cherche les occurrences dans le corps. Si Word donnait un autre résultat à l'un de ces emplacements, il refuse sans rien changer. Sinon il remplace, puis relit tout le corps.
 6. Le nombre d'occurrences remonte jusqu'à l'adaptateur COM. Le proxy garde la réponse, au cas où la demande serait renvoyée.
+
+Une recherche à partir de la sélection suit le même trajet, avec les mêmes refus, et ne change rien au document. `document.js` retient où se trouve la sélection, et en part comme Word : de la fin du texte sélectionné si c'est lui qu'on cherche encore, ou à l'intérieur seulement si c'en est un autre. Il oublie cette place après un remplacement, qui a pu la déplacer, sauf si c'est le début du document.
 
 ## Durées de vie
 
