@@ -207,26 +207,9 @@
     return reason || {before, pattern, matches, variants, search};
   };
 
-  /* La sélection : ses deux bords dans `bodyText`, ou null si un remplacement a pu la déplacer. */
-  let selection;
-  const goToStart = () => {
-    selection = {start: 0, end: 0};
-    return true;
-  };
-  goToStart();
-  const isAtStart = () => Boolean(selection) && selection.end === 0;
-  const notAtStart = "la sélection n'est pas au début du document";
-
-  /* Remplace tout ce que trouve `locate`. Renvoie le nombre d'occurrences, ou la raison de n'avoir rien remplacé. */
-  const replace = (find, paragraphs, reusesText, fromSelection, marker) => {
-    if (fromSelection && !isAtStart()) {
-      return notAtStart;
-    }
-    const located = locate(find, paragraphs, reusesText);
-    if (typeof located === "string") {
-      return located;
-    }
-    const {before, pattern, matches, variants, search} = located;
+  /* Écrit une valeur à la place de chaque plage que `search` donne pour ces variantes d'un texte. `expected` est le
+     texte que doit alors avoir le corps. */
+  const write = (variants, search, paragraphs, marker, expected) => {
     /* EnterText altère les apostrophes, les espaces et la mise en forme. Seul SearchAndReplace écrit donc la valeur,
        à la place des repères du corps, qu'un marqueur distingue de ceux des en-têtes, des pieds et des notes. */
     const end = marker + "E";
@@ -267,10 +250,32 @@
     for (const mark of new Set(marks)) {
       swap(mark, paragraphs[marks.indexOf(mark)]);
     }
-    const expected = before.replace(pattern, () => paragraphs.join("\r"));
     if (sixteenBits(bodyText()) !== sixteenBits(expected) || doc.Search(marker, true).length) {
       throw new Error("Le moteur a écrit un autre texte que la valeur demandée.");
     }
+  };
+
+  /* La sélection : ses deux bords dans `bodyText`, ou null si un remplacement a pu la déplacer. */
+  let selection;
+  const goToStart = () => {
+    selection = {start: 0, end: 0};
+    return true;
+  };
+  goToStart();
+  const isAtStart = () => Boolean(selection) && selection.end === 0;
+  const notAtStart = "la sélection n'est pas au début du document";
+
+  /* Remplace tout ce que trouve `locate`. Renvoie le nombre d'occurrences, ou la raison de n'avoir rien remplacé. */
+  const replace = (find, paragraphs, reusesText, fromSelection, marker) => {
+    if (fromSelection && !isAtStart()) {
+      return notAtStart;
+    }
+    const located = locate(find, paragraphs, reusesText);
+    if (typeof located === "string") {
+      return located;
+    }
+    const {before, pattern, matches, variants, search} = located;
+    write(variants, search, paragraphs, marker, before.replace(pattern, () => paragraphs.join("\r")));
     if (matches.length && !isAtStart()) {
       selection = null;
     }
