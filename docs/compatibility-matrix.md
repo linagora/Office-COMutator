@@ -687,7 +687,7 @@ Les autres modèles qui affichent la date du jour sont acceptés, mais ne sont r
 
 Relevé en ouvrant puis en enregistrant une propriété à la fois, avec chacune de ses valeurs. Le proxy accepte ces modèles, car leur texte est intact.
 
-- **Traits** : une bordure pointillée, double ou ondulée devient une ligne simple, de même épaisseur et de même couleur, sans ombre. Un soulignement devient simple aussi, et perd sa couleur.
+- **Traits** : une bordure pointillée, double ou ondulée devient une ligne simple, de même épaisseur et de même couleur, sans ombre. Un soulignement devient simple aussi, et perd sa couleur. La « ligne horizontale » de Word (`o:hr`) devient un cadre fin avec ONLYOFFICE, et [disparaît avec Euro-Office](findings.md#un-logiciel-de-cabinet-médical).
 - **Caractères** : bordure, contour, ombre, relief, gravure, animation, halo, reflet, effet 3D, point d'accentuation, largeur imposée ou étirée, crénage, variantes des lettres et des chiffres.
 - **Paragraphes** : coupure de mots interdite, retraits en miroir, justification répartie ou arabe, alignement vertical dans la ligne, sens du texte, barre verticale, réglages propres aux langues d'Asie.
 - **Listes** : une puce en image devient la puce ordinaire du même niveau.

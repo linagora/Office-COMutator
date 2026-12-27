@@ -48,7 +48,7 @@ $ scripts/phase4.sh word
 
 Risques qui restent :
 
-- **Appels manquants** : deux applications écrites par d'autres ont été essayées, [docx2pdf](#une-application-écrite-pour-word) et [Teamworks](#un-logiciel-de-gestion-déquipes). Avec docx2pdf, chaque moteur a converti 34 documents sur 44, et la cause des dix refus est au journal. Teamworks remplit et enregistre ses modèles, mais n'imprime pas. Un [script AutoIt](#un-script-autoit) et une [macro enregistrée](#une-macro-enregistrée), faits pour l'essai, marchent aussi, mais trois instructions de plus changent dans la macro. Les signets, les champs, les tableaux et l'impression manquent encore.
+- **Appels manquants** : trois applications écrites par d'autres ont été essayées, [docx2pdf](#une-application-écrite-pour-word), [Elexis](#un-logiciel-de-cabinet-médical) et [Teamworks](#un-logiciel-de-gestion-déquipes). Les deux premières ouvrent un document et l'enregistrent en PDF, sans rien y remplacer. Avec docx2pdf, chaque moteur a converti 34 documents sur 44, et la cause des dix refus est au journal. Teamworks remplit et enregistre ses modèles, mais n'imprime pas. Un [script AutoIt](#un-script-autoit) et une [macro enregistrée](#une-macro-enregistrée), faits pour l'essai, marchent aussi, mais trois instructions de plus changent dans la macro. Les signets, les champs, les tableaux et l'impression manquent encore.
 - **Vrais modèles** : seuls les neuf exemples de Teamworks ont été essayés, et aucun modèle d'une organisation. Sur quarante [modèles publics](#modèles-publics), six sont refusés, et sept autres ne sont rendus qu'en DOCX.
 - **Contenus jamais essayés** : les moteurs perdent ou dessinent mal certains contenus, sans erreur. Les cas trouvés sont refusés, comme certains [graphiques, symboles et images](#limites-constatées), ou corrigés, comme des cases à cocher imprimées « $ » ([#60](https://github.com/linagora/Office-COMutator/issues/60)). Cette liste vient d'essais, et les contrôles d'un PDF lisent son texte, pas ses dessins. Il faut donc relire les premiers documents tirés de chaque modèle.
 - **Applications compilées** avec la bibliothèque de types de Word : elles ne marchent pas. Essayé en C# : l'objet `Application` est créé, puis l'application reçoit l'erreur `0x80004002`, car les interfaces de l'adaptateur COM ont d'[autres identifiants](adr/0006-nom-de-word-sur-demande.md). VB6 n'a pas été essayé.
@@ -98,7 +98,7 @@ documents produits en 10.0 s
 
 **Recommandation : Go pour la phase 4.** Risques qui restent :
 
-- Une seule application a été essayée avec les vrais moteurs, celle de démonstration, écrite avec pywin32. Depuis, [docx2pdf](#une-application-écrite-pour-word), un [script AutoIt](#un-script-autoit), une [macro enregistrée](#une-macro-enregistrée), jouée en VBScript, et [Teamworks](#un-logiciel-de-gestion-déquipes) l'ont été aussi. Une application compilée avec la bibliothèque de types de Word, en VB6 ou en .NET, peut l'appeler autrement. PowerShell n'a été essayé qu'avec un faux moteur. Tous l'ont été depuis, sauf VB6, à la [porte G4](#résultat-de-la-porte-g4).
+- Une seule application a été essayée avec les vrais moteurs, celle de démonstration, écrite avec pywin32. Depuis, [docx2pdf](#une-application-écrite-pour-word), un [script AutoIt](#un-script-autoit), une [macro enregistrée](#une-macro-enregistrée), jouée en VBScript, [Elexis](#un-logiciel-de-cabinet-médical) et [Teamworks](#un-logiciel-de-gestion-déquipes) l'ont été aussi. Une application compilée avec la bibliothèque de types de Word, en VB6 ou en .NET, peut l'appeler autrement. PowerShell n'a été essayé qu'avec un faux moteur. Tous l'ont été depuis, sauf VB6, à la [porte G4](#résultat-de-la-porte-g4).
 - L'application doit pouvoir changer le nom qu'elle demande. Le PRD veut « zéro changement au client » à la phase 4. Avec un [nom propre à l'adaptateur COM](adr/0004-nom-propre-a-l-adaptateur-com.md), une ligne change : cet écart est accepté. Depuis, il peut aussi [prendre celui de Word](../README.md#répondre-au-nom-de-word).
 - Aucun vrai modèle n'a été essayé, seulement des [modèles publics](#modèles-publics). Depuis, les neuf exemples de [Teamworks](#un-logiciel-de-gestion-déquipes) l'ont été aussi.
 - La VM est en ARM64. Sur un Windows x64, l'adaptateur COM n'a été essayé qu'avec un faux moteur.
@@ -457,6 +457,27 @@ Une macro s'exécute dans Word : il fallait donc la sortir de Word. VBScript veu
 - **Modèle de Word 2007** : en l'enregistrant, Word propose de le convertir. La case « Maintain compatibility with previous versions of Word » a été cochée : la macro contient alors `CompatibilityMode:=12`, le mode du modèle. Un [autre mode](compatibility-matrix.md#save-et-arguments-courants), comme `15`, est refusé.
 - La [commande qui cherche les membres manquants](../README.md#vérifier-ses-scripts) trouve `ChangeFileOpenDirectory` et `ActiveWindow` dans une macro exportée, mais ne lit pas la valeur d'un argument.
 
+## Un logiciel de cabinet médical
+
+**[Elexis](https://github.com/elexis/elexis-3-core), un logiciel libre de cabinet médical écrit pour Word, fait les PDF de ses documents avec chacun des deux moteurs, sans qu'aucune de ses lignes change.** L'adaptateur COM répond alors au nom `Word.Application`, et Word ne démarre pas. Avec ONLYOFFICE, les PDF ont tous les mots de Word, à 2,6 pt au plus de leur place, et une ligne horizontale est dessinée autrement. Euro-Office perd cette ligne.
+
+Essai du 26 décembre 2026 dans la VM, avec Elexis 3.12 en 64 bits, sa base de démonstration et un patient fictif. Elexis remplit lui-même un DOCX, puis lance un [script PowerShell](https://github.com/elexis/elexis-3-core/blob/3.12/bundles/at.medevit.elexis.text.docx/rsc/script/win/doc2sumatraprint.ps1) qui demande `Word.Application`, ouvre le DOCX, l'enregistre en PDF et l'affiche. Les documents sont une lettre de deux pages et une feuille de laboratoire d'une page, faites avec les modèles des tests d'Elexis.
+
+Seule l'inscription change : une clé de registre de plus, pour ce compte, donne à `Word.Application` le CLSID de l'adaptateur COM. Elle a été retirée après chaque passage. `register-as-word.cmd` ajoute [la même clé](../README.md#répondre-au-nom-de-word).
+
+| | Word | ONLYOFFICE Docs Community | Euro-Office |
+|---|---|---|---|
+| PDF produits | 2/2 | 2/2 | 2/2 |
+| Mots de Word | référence | tous | tous |
+| Mots sur une autre page que dans Word | | aucun | 5 sur 165 dans la lettre |
+| Haut de chaque mot, écart le plus grand | | 0,5 pt | 42,7 pt dans la lettre, 0,5 pt dans la feuille |
+| Lignes horizontales | trait plein | cadre fin | absentes |
+
+- **La « ligne horizontale » de Word (`o:hr`) est la seule cause d'écart avec Euro-Office.** Il lui donne une largeur nulle : elle n'est ni dans le PDF, ni dans le DOCX rendu quand Word l'ouvre. Dans le PDF, chaque ligne prend aussi environ 2 pt de hauteur en moins. Trois lignes de la lettre restent ainsi en page 1. ONLYOFFICE l'a ajoutée en [mars](https://github.com/ONLYOFFICE/core/commit/52096d1b0) et [avril 2026](https://github.com/ONLYOFFICE/core/commit/91701ed58) ; Euro-Office la reprend dans une [PR encore ouverte](https://github.com/Euro-Office/core/pull/570).
+- **En largeur**, un mot de la feuille est à 2,6 pt de sa place avec les deux moteurs : ils perdent le [crénage](compatibility-matrix.md#mise-en-forme-perdue-par-les-moteurs).
+- **Durées** : non comparées. D'autres travaux saturaient le Mac pendant l'essai.
+- **Ce que l'essai ne dit pas** : la base est une copie de démonstration sans tarifs ni articles, et l'impression sur papier n'a pas été demandée.
+
 ## Un logiciel de gestion d'équipes
 
 **[Teamworks](https://www.teamworks.ovh), un logiciel libre de gestion d'équipes écrit pour Word, remplit et enregistre ses neuf modèles avec chacun des deux moteurs, sans que rien n'y change.** L'adaptateur COM répond alors au nom de Word, et Word ne démarre pas. Chaque document a le texte de la référence, à une ligne vide près, et autant de pages, de tableaux et d'images. En revanche, l'adaptateur COM refuse d'imprimer et n'a pas de fenêtre : depuis Teamworks, ni impression, ni aperçu, ni création ou modification d'un modèle.
@@ -505,7 +526,6 @@ Faits d'un coup, trois documents ne mêlent pas leurs valeurs : chacun n'a que c
 **Moteur conseillé : ONLYOFFICE.** Les documents sont les mêmes, et il est plus rapide.
 
 **Recommandation : Go pour remplir et enregistrer les documents de Teamworks. No-Go si l'on y imprime, ou si l'on y prépare ses modèles.**
-
 ## Moteur retenu
 
 `docbuilder`, l'outil en ligne de commande livré dans les deux images. Ni serveur, ni réseau, ni navigateur. Il est fait pour exécuter un script puis s'arrêter, mais le service le garde allumé tant que le document est ouvert ([ADR 0002](adr/0002-un-moteur-allume-par-document.md)).
