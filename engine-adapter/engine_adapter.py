@@ -9,9 +9,11 @@ rendrait pas comme Word. Son conteneur n'a pas de réseau : il écoute en HTTP s
 import contextlib
 import datetime
 import functools
+import io
 import json
 import os
 import re
+import resource
 import secrets
 import shutil
 import signal
@@ -30,6 +32,7 @@ from drawings import read_drawings
 from fields import NOT_IN_DATES, body_dates, check_new_document, expand_simple_fields
 from fonts import SYMBOL_FONTS, check_characters, read_index
 from groups import grouped_text
+from old_format import check_conversion, is_old_format, read_original, refuse_other_formats
 from parts import as_docx, with_parts
 from printing import check_template
 from settings import read_compatibility_mode
@@ -45,7 +48,7 @@ def read_number(name):
     return int(value)
 
 
-DOCBUILDER = "/opt/engine/server/FileConverter/bin/docbuilder"
+PROGRAMS = "/opt/engine/server/FileConverter/bin"
 BLANK_TEMPLATE = Path("/opt/engine/new.docx")
 FONT_INDEX = Path("/run/fonts")
 SOCKET = Path("/run/comutator/engine.sock")
@@ -58,6 +61,10 @@ documents = {}
 documents_lock = threading.Lock()
 # Un second moteur pour chaque document ouvert ne tiendrait pas en mémoire.
 second_engines = threading.Semaphore(4)
+# Un `.doc` ordinaire prend moins de 0,6 Go d'adresses au convertisseur, et 1,3 Go s'il a 3 Mo de texte. Un `.doc` piégé
+# de 10 Ko prendrait toute la mémoire, et Linux arrêterait d'autres documents. Un seul est donc converti à la fois.
+MAX_CONVERTER_MEMORY = 1536 * 2**20
+conversion_lock = threading.Lock()
 installed_fonts = {}
 
 
@@ -77,6 +84,10 @@ class WrongExtension(Exception):
     """L'extension du modèle annonce autre chose que ce qu'il contient."""
 
 
+class OldFormat(Exception):
+    """L'extension du modèle annonce un format récent, mais il est dans l'ancien."""
+
+
 class EngineFailure(Exception):
     """Le moteur s'est arrêté ou n'a pas pu enregistrer."""
 
@@ -88,15 +99,32 @@ def launch(docx, *parameters, process_group=0):
     """
     script, parameters = docx.with_name("script"), ", ".join(map(json.dumps, (sorted(SYMBOL_FONTS), *parameters)))
     script.write_text(f'builder.OpenFile("{docx}", "");\n{LOOP}({parameters});\n', encoding="utf-8")
+    return start("docbuilder", script, output=subprocess.PIPE, process_group=process_group)
+
+
+def start(program, *files, output=subprocess.DEVNULL, process_group=0):
+    """Lance un programme du moteur dans le dossier du premier de ces fichiers."""
+    folder = files[0].parent
     return subprocess.Popen(
-        [DOCBUILDER, script],
-        cwd=docx.parent,
-        env={"TMPDIR": str(docx.parent)},
+        [f"{PROGRAMS}/{program}", *files],
+        cwd=folder,
+        env={"TMPDIR": str(folder)},
         stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
+        stdout=output,
         stderr=subprocess.DEVNULL,
         process_group=process_group,
     )
+
+
+def used_space(folder):
+    """Place que prennent les fichiers d'un dossier, pendant qu'un programme en crée et en efface."""
+    space = 0
+    for path, _, names in folder.walk():
+        for name in names:
+            with contextlib.suppress(FileNotFoundError):
+                # Même vide, un fichier en prend.
+                space += 4096 + (path / name).lstat().st_size
+    return space
 
 
 def read_answer(process):
@@ -130,6 +158,30 @@ class Document:
         self.process = None
         self.process_lock = threading.Lock()
         self.commands = 0
+
+    def convert(self, doc):
+        """Convertit un modèle dans l'ancien format de Word, et renvoie le contenu du DOCX."""
+        original = self.folder / "template.doc"
+        original.write_bytes(doc)
+        with self.process_lock:
+            # Sans x2t.sh, qui arrête celui qui l'a lancé.
+            self.process = start("x2t.bin", original, self.template)
+            resource.prlimit(self.process.pid, resource.RLIMIT_AS, (MAX_CONVERTER_MEMORY,) * 2)
+        while self.process.poll() is None:
+            # Il copie une image autant de fois que le modèle la montre. Ses fichiers aussi sont en mémoire.
+            if used_space(self.folder) > MAX_UNPACKED_SIZE:
+                raise TooLarge
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                self.process.wait(0.1)
+        original.unlink()
+        if status := self.process.returncode:
+            if status == -signal.SIGKILL:
+                # Arrêté avec le document, qui a été fermé.
+                raise EngineFailure
+            if status > 0:
+                raise CorruptedTemplate
+            raise Unsupported("le modèle est abîmé, ou trop long pour être converti")
+        return self.template.read_bytes()
 
     def open(self, template, is_new=False):
         self.drawings = read_drawings(template)
@@ -253,9 +305,24 @@ def open_document(name, template, method="Open", extension=None):
         if len(documents) >= MAX_DOCUMENTS:
             raise TooManyDocuments
         documents[name] = document = Document()
+    text = None
+    if is_old_format(template):
+        if extension:
+            raise OldFormat
+        if method != "Add":
+            raise Unsupported("Documents.Open d'un modèle dans l'ancien format de Word (.doc)")
+        with conversion_lock:
+            text = read_original(template)
+            if text is None:
+                raise CorruptedTemplate
+            template = document.convert(template)
+    elif not extension:
+        refuse_other_formats(template)
     kind = read_kind(template, MAX_UNPACKED_SIZE)
     if not kind:
         raise CorruptedTemplate
+    if text is not None:
+        check_conversion(text, io.BytesIO(template))
     if extension not in (kind, None):
         raise WrongExtension
     if kind in ("docm", "dotm"):
@@ -317,6 +384,8 @@ class Handler(BaseHTTPRequestHandler):
             answer = self.act(name, action, dict(urllib.parse.parse_qsl(query)), content)
         except UnknownDocument:
             status = 404
+        except OldFormat:
+            status = 409
         except TooLarge:
             status = 413
         except WrongExtension:

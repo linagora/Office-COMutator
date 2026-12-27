@@ -37,7 +37,7 @@ _Éviter_ : adaptateur (seul)
 ### Documents
 
 **Modèle** :
-Le document que l'application cliente ouvre pour le remplir, ou d'après lequel elle en crée un : un DOCX ou un DOTX.
+Le document que l'application cliente ouvre pour le remplir, ou d'après lequel elle en crée un : un DOCX, un DOTX ou un `.doc`.
 _Éviter_ : template, gabarit
 
 **Nouveau document** :

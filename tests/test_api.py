@@ -10,6 +10,7 @@ import os
 import re
 import secrets
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -26,6 +27,7 @@ import check_documents
 import check_same
 from damaged_docx import as_kind, damaged, damaged_templates, with_zeros
 from docx_text import STRICT, TRANSITIONAL, W, paragraph_text, parse, texts, xml_data
+from old_doc import damaged_docs, old_doc
 from sample_pictures import KEPT, LOST
 from unsupported_docx import (
     CELL_LABELS,
@@ -35,6 +37,7 @@ from unsupported_docx import (
     FIELDS,
     OLD_DATE,
     PREFIXES,
+    RECALCULATED,
     SHAPE,
     TEXT_BOXES,
     control,
@@ -115,6 +118,7 @@ ERRORS = {
     "document-too-large": (413, "0x8007000E"),
     "corrupted-template": (422, "0x800A1401"),
     "wrong-extension": (422, "0x800A141F"),
+    "old-format": (422, "0x800A1898"),
     "value-too-long": (422, "0x800A16DE"),
     "unknown-save-format": (422, "0x800A1200"),
     "unknown-export-format": (422, "0x80070057"),
@@ -558,11 +562,11 @@ class TemplatesTest(unittest.TestCase):
             report,
             """\
 aucun document  autres/absent.docx : fichier illisible, No such file or directory
-aucun document  autres/ancien.doc : Le modèle est corrompu, ou n'est ni un DOCX ni un DOTX
+aucun document  autres/ancien.doc : Le modèle est corrompu, ou n'est ni un DOCX, ni un DOTX, ni un .doc
 DOCX et PDF     autres/lettre.dotx (textes remplacés : 3 sur 3)
 aucun document  autres/ligne masquée.docx : le modèle contient une ligne de tableau masquée
 aucun document  autres/macros.dotm : le modèle peut contenir des macros (DOCM ou DOTM)
-aucun document  autres/photo.DOCX : Le modèle est corrompu, ou n'est ni un DOCX ni un DOTX
+aucun document  autres/photo.DOCX : Le modèle est corrompu, ou n'est ni un DOCX, ni un DOTX, ni un .doc
 DOCX et PDF     autres/repères refusés.docx (textes remplacés : 2 sur 4) : « [consigne consigne consigne consigne \
 consign… », le texte dépasse 255 caractères, ou contient un signe jamais comparé à Word ; « {{nom}} », un repère \
 chevauche le bord d'un lien ou d'un contrôle de contenu
@@ -578,7 +582,7 @@ Modèles :
    5  aucun document
 
 Modèles par cause de refus :
-   2  Le modèle est corrompu, ou n'est ni un DOCX ni un DOTX
+   2  Le modèle est corrompu, ou n'est ni un DOCX, ni un DOTX, ni un .doc
    1  PDF d'un modèle qui contient un texte masqué
    1  fichier illisible, No such file or directory
    1  le modèle contient une ligne de tableau masquée
@@ -2584,6 +2588,102 @@ with socket.socket(socket.AF_UNIX) as fake:
                 self.assertNotRegex(failure.stderr, "Traceback|x{31}|é{32}")
 
 
+class OldFormatTest(ServiceTest):
+    """Les modèles dans l'ancien format de Word, des `.doc` qu'écrit tests/old_doc.py."""
+
+    def test_fills_and_renders_a_template(self):
+        body = (
+            "Convention de {{nom}}\r\x01\rNom\x07Ville\x07\x07{{nom}}\x07{{ville}}\x07\x07"
+            'Voir \x13 HYPERLINK "https://example.org/" \x14le site\x15 de {{ville}}\r'
+        )
+        template = old_doc(body, header="Dossier {{nom}}", pictures=[KEPT["PNG"]], state=0x8C)
+        document = self.session().open(template, method="Add")
+        self.assertEqual(document.replace("{{nom}}", "Dupont")["count"], 2)
+        self.assertEqual(document.replace("{{ville}}", "Lyon")["count"], 2)
+        self.assertEqual(document.body(), "Convention de Dupont\r\rNom\rVille\rDupont\rLyon\rVoir le site de Lyon")
+        self.assertIn("Dossier {{nom}}", document.text())
+        with zipfile.ZipFile(io.BytesIO(document.save())) as saved:
+            pictures = [saved.read(name) for name in saved.namelist() if name.startswith("word/media/")]
+        self.assertEqual(pictures, [KEPT["PNG"]])
+        self.assertEqual(count_pages(document.export()), 1)
+
+    def test_goes_through_the_checks_of_a_docx(self):
+        """À l'ouverture, puis avant un PDF."""
+        session = self.session()
+        with self.assertRefused("not-compared", "un champ que Word met à jour à l'ouverture, comme SAVEDATE"):
+            session.open(old_doc("Le \x13 SAVEDATE \x1412 mars 2024\x15\r"), method="Add")
+        document = session.open(old_doc("Le \x13 DATE \x1412 mars 2024\x15\r"), method="Add")
+        self.assertEqual(document.body(), "Le 12 mars 2024")
+        with self.assertRefused("not-compared", f"PDF d'un modèle qui contient {RECALCULATED}, comme DATE"):
+            document.export()
+
+    def test_refuses_what_the_conversion_loses(self):
+        """Le moteur le perd sans le dire."""
+        session, drawing = self.session(), "une image ou un autre dessin"
+        for lost, template in (
+            ("du texte", old_doc("Fin de {{nom}} sans marque de paragraphe")),
+            ("du texte et une cellule de tableau", old_doc("Trois\x07cellules\x07{{nom}}\x07\x07Fin\r", columns=2)),
+            (drawing, old_doc("\x01\r", pictures=[b""])),
+            # Une zone de dessin, que Word met dans un champ verrouillé.
+            (drawing, old_doc("\x13 SHAPE \x14\x01\x15\r", pictures=[b""], state=0x9C)),
+            ("un trait d'union insécable", old_doc("Celui\x1eci\r")),
+            ("un trait d'union conditionnel", old_doc("Celui\x1fci\r")),
+        ):
+            reason = f"la conversion du modèle en DOCX perdrait {lost}."
+            with self.subTest(lost), self.assertRefused("not-compared", reason):
+                session.open(template, method="Add")
+        self.assertEqual(leftovers(), [])
+
+    def test_refuses_what_the_converted_document_would_not_show(self):
+        session, text = self.session(), "Bonjour {{nom}}, le \x13 DATE \x141er mars 2020\x15.\r"
+        for template, reason in (
+            (old_doc(text, storages=["Macros"]), "contient des macros"),
+            (old_doc(text, flags=0x100), "est protégé par un mot de passe"),
+            # Un mot de passe pour modifier le document, et non pour l'ouvrir.
+            (old_doc(text, flags=0x800), "est protégé par un mot de passe"),
+            (old_doc(text, flags=1), "est un modèle de l'ancien format, un .dot"),
+            (old_doc(text, settings=0x8000), "contient le suivi des modifications activé"),
+            (old_doc(text, settings=0x2000000), "contient une protection contre les modifications"),
+            (old_doc(text, tables={54: bytes(16)}), "contient un sous-document"),
+            (old_doc(text, tables={138: bytes(16)}), "contient un balisage XML personnalisé"),
+            (old_doc(text, tables={166: bytes(16)}), "contient un déplacement suivi"),
+            (old_doc(text, state=0x90), "contient un champ verrouillé"),
+            (
+                old_doc("Dossier \x13 docproperty Dossier \x1412\x15\r"),
+                "contient un champ DOCPROPERTY, dont la conversion perdrait la propriété",
+            ),
+            (old_doc(text, modifier=0x1AB), "contient des mises en forme d'un enregistrement rapide"),
+            (old_doc("Nom\x07Dupont\x06Lyon\x06\x06\x07\x07Fin\r"), "contient un tableau dans un tableau"),
+            (old_doc(text).replace(b"\xec\xa5\xc1\0", b"\xdc\xa5\x65\0"), "est dans un format d'avant Word 97"),
+            (b"\xdb\xa5\x2d\0" + bytes(1000), "est dans un format d'avant Word 97"),
+            (rb"{\rtf1\ansi Bonjour {{nom}}.\par}", "est au format RTF"),
+            (b"<html><body><p>Bonjour {{nom}}.</p></body></html>", "est une page HTML ou un fichier XML"),
+        ):
+            with self.subTest(reason), self.assertRefused("not-compared", f"le modèle {reason}."):
+                session.open(template, method="Add")
+
+    def test_refuses_a_damaged_or_hostile_file_and_goes_on(self):
+        session = self.session()
+        other = session.open()
+        # Au-delà de 7 Mo, la place des secteurs demande elle-même des secteurs. Il y en a deux ici.
+        large = old_doc("Bonjour {{nom}}\r", tables={92: bytes(16_000_000)})
+        self.assertEqual(session.open(large, method="Add").replace("{{nom}}", "Dupont")["count"], 1)
+        first = 512 * (struct.unpack_from("<I", large, 68)[0] + 1)
+        looping = large[: first + 508] + large[68:72] + large[first + 512 :]
+        # Un dernier secteur de 4 octets : son propre numéro, sans aucune place.
+        number = struct.pack("<I", len(large) // 512 - 1)
+        endless = large[:68] + number + large[72:] + number
+        damaged_files = damaged_docs(old_doc("Bonjour {{nom}}\r")) | {
+            "places qui tournent en rond": looping,
+            "places qui ne finissent jamais": endless,
+        }
+        for damage, template in damaged_files.items():
+            with self.subTest(damage), self.assertRefused("corrupted-template"):
+                session.open(template, method="Add")
+        self.assertEqual(other.replace("{{nom}}", "Dupont")["count"], 3)
+        self.assertNothingSensitiveInLogs()
+
+
 class LimitsTest(ServiceTest):
     """Le service, avec des limites basses pour les atteindre vite."""
 
@@ -2661,8 +2761,41 @@ class LimitsTest(ServiceTest):
         }.items():
             with self.subTest(case), self.assertRefused("corrupted-template"):
                 session.open(template)
+        # Une fois converti, cet ancien modèle de 0,2 Mo en fait 7.
+        with self.assertRefused("document-too-large", "COMUTATOR_MAX_UNPACKED_SIZE_MB"):
+            session.open(old_doc("\v" * 200_000 + "\r"), method="Add")
         self.assertEqual(leftovers(), [])
         session.open(with_zeros(TEMPLATE, room))
+
+    def test_a_hostile_old_template_cannot_take_all_the_memory(self):
+        """Pour en trouver, Linux arrêterait des programmes du moteur, et d'autres documents avec eux."""
+        session = self.session()
+        other = session.open()
+        bookmarks = bytearray(old_doc("Bonjour {{nom}}\r"))
+        # Le convertisseur croit cette taille, celle de la table des signets.
+        struct.pack_into("<I", bookmarks, bookmarks.index(b"\xec\xa5\xc1\0") + 154 + 8 * 23 + 4, 2**31 - 1)
+        for excess, template, *error in (
+            ("signets", bytes(bookmarks), "not-compared", "abîmé, ou trop long pour être converti."),
+            ("texte", old_doc("x" * 900_000 + "\r", copies=4700), "corrupted-template"),
+        ):
+            with self.subTest(excess), self.assertRefused(*error):
+                session.open(template, method="Add")
+        self.assertIn("\noom_kill 0\n", run_in("engine", "cat", "/sys/fs/cgroup/memory.events"))
+        self.assertEqual(other.replace("{{nom}}", "Dupont")["count"], 3)
+
+    def test_stops_the_conversion_of_an_old_template_that_takes_too_much_space(self):
+        """Le convertisseur copie une image autant de fois qu'un `.doc` la montre."""
+        session = self.session()
+        with ThreadPoolExecutor() as pool:
+            suspending = pool.submit(suspend_next, "x2t")
+            # Le temps que Docker lance cette commande.
+            time.sleep(1)
+            opening = pool.submit(session.open, old_doc("Bonjour {{nom}}\r"), method="Add")
+            suspending.result()
+            in_engine("head -c 6000000 /dev/zero > $(ls -d /tmp/*)/image")
+            with self.assertRefused("document-too-large", "COMUTATOR_MAX_UNPACKED_SIZE_MB"):
+                opening.result()
+        self.assertEqual(leftovers(), [])
 
     def test_invites_to_send_only_a_template_that_it_will_read(self):
         for length, token, status in ((len(TEMPLATE), "", b" 401 "), (2**20 + 1, TOKEN, b" 413 ")):
@@ -2702,10 +2835,10 @@ class DeadlineTest(ServiceTest):
             self.assertAlmostEqual(time.monotonic() - started, self.limit, delta=2)
             wait_until(lambda: leftovers() == [])
 
-    def assertStopsNextEngine(self, operation):
+    def assertStopsNextEngine(self, operation, program="docbuilder"):
         """Suspend le moteur que lance cette opération, et vérifie qu'il n'en reste rien ensuite."""
         with ThreadPoolExecutor() as pool:
-            suspending = pool.submit(suspend_next, "docbuilder")
+            suspending = pool.submit(suspend_next, program)
             # Le temps que Docker lance cette commande.
             time.sleep(1)
             with self.assertRefused("operation-timeout"):
@@ -2716,6 +2849,21 @@ class DeadlineTest(ServiceTest):
     def test_stops_an_opening_that_takes_too_long(self):
         """Le document n'a pas encore d'identifiant pour l'appelant, mais son moteur tourne déjà."""
         self.assertStopsNextEngine(self.session().open)
+
+    def test_stops_the_conversion_of_an_old_template_that_takes_too_long(self):
+        """Une seule tourne à la fois : celle-ci ne doit pas bloquer les suivantes."""
+        session, template = self.session(), old_doc("Bonjour {{nom}}\r")
+
+        def convert():
+            return session.open(template, method="Add")
+
+        def converts():
+            # La première conversion menée à bien est lente : sur une machine chargée, elle dépasse aussi la limite.
+            with contextlib.suppress(Refused):
+                return convert()
+
+        self.assertStopsNextEngine(convert, "x2t")
+        wait_until(converts)
 
     def test_also_stops_the_engine_that_reads_the_groups_of_a_document(self):
         """Oublié, ce second moteur garderait pour lui la mémoire d'un autre document."""

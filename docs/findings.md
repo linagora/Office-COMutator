@@ -1,6 +1,6 @@
 # Constats
 
-Relevés du 22 au 25 décembre 2026. Tout ce qui n'a pas été testé est signalé comme tel.
+Relevés du 22 au 27 décembre 2026. Tout ce qui n'a pas été testé est signalé comme tel.
 
 ## Résultat de la porte G4
 
@@ -501,7 +501,7 @@ L'ajout de ces polices ne change pas les 8 646 autres caractères essayés, dans
 
 - Cinq failles d'ONLYOFFICE Docs ont été publiées par Rapid7 et corrigées en 10.0. Euro-Office 9.3.10 corrige des points proches, mais le ticket [DocumentServer#646](https://github.com/Euro-Office/DocumentServer/issues/646), qui en demande le suivi, reste ouvert.
 - Elles passent par le serveur web ou par un script `docbuilder` fourni par l'attaquant. Notre image ne contient pas ce serveur, et le script est écrit par l'adaptateur moteur : les valeurs lui arrivent en JSON, jamais comme du code (testé).
-- Risque restant : un DOCX piégé lu par le moteur natif. Le conteneur tourne donc sans réseau, sans privilège et en lecture seule.
+- Risque restant : un DOCX ou un `.doc` piégé lu par le moteur natif. Le conteneur tourne donc sans réseau, sans privilège et en lecture seule.
 
 ## Limites constatées
 
@@ -510,6 +510,8 @@ L'ajout de ces polices ne change pas les 8 646 autres caractères essayés, dans
 - **Les deux moteurs reconnaissent un élément XML à son préfixe**, et non à son espace de noms comme Word. Avec un autre préfixe que `w`, ils perdent sans erreur les tableaux et les en-têtes, et avec un autre que `dgm`, tout le SmartArt. Avec un autre que `v`, Euro-Office se bloque. L'adaptateur moteur refuse donc ces modèles. Aucun des documents produits ici par Word ou par les moteurs n'est concerné.
 - **Les deux moteurs annoncent un enregistrement réussi quand la mémoire temporaire est pleine**, avec un fichier vide ou tronqué. L'adaptateur moteur vérifie donc aussi chaque document avant de le rendre, et répond par une erreur de panne s'il est abîmé. Ouvrir un modèle dans ces conditions échoue ou réussit entièrement (testé de 0 à 900 Ko libres).
 - **`docbuilder` ne voit pas que `x2t` a été tué**, ce que Linux fait quand la mémoire manque. Il lit alors le fichier que `x2t` a laissé tronqué, et ouvre un document vide, sans erreur. Un relais placé devant `x2t` arrête `docbuilder` dans ce cas, et l'appelant reçoit une erreur de panne. Essai avec ONLYOFFICE et trop peu de mémoire : sur 60 documents, 31 pannes, 29 documents justes, aucun faux.
+- **En convertissant un `.doc` en DOCX, `x2t` perd certains contenus sans erreur** : un trait d'union insécable, certains dessins, une image illisible, ou des mises en forme ajoutées par un enregistrement rapide. L'adaptateur moteur lit donc aussi l'original, et le compare au DOCX ([ADR 0007](adr/0007-modeles-doc-lus-par-le-moteur.md)).
+- **Un `.doc` piégé de 10 Ko suffit à faire prendre à `x2t` toute la mémoire du conteneur.** Linux arrête alors un programme, parfois celui d'un autre document. `x2t` n'a donc droit qu'à 1,5 Go d'adresses, et ne convertit qu'un `.doc` à la fois. Avec le fichier piégé, il s'arrête en 5 à 8 s, et le modèle est refusé. Un modèle ordinaire demande moins de 0,6 Go, et un autre de 3 Mo de texte, 1,3 Go. `x2t` copie aussi une image autant de fois que le modèle la montre : avec 1 350 fois la même, un `.doc` de 0,7 Mo faisait prendre 2,7 Go au conteneur (essai avec ONLYOFFICE). L'adaptateur moteur l'arrête donc dès que ses fichiers dépassent `COMUTATOR_MAX_UNPACKED_SIZE_MB`.
 - **Les deux moteurs impriment le document tel qu'il est enregistré**, texte masqué compris, alors que Word recalcule certains champs. L'adaptateur moteur refuse donc le PDF des modèles concernés ([liste](compatibility-matrix.md#pdf)).
 - **Les deux moteurs impriment une zone de texte placée dans un groupe de dessins, mais n'en donnent pas le texte aux scripts.** C'est vrai aussi d'un groupe dans un autre, d'une zone de dessin et d'un groupe de l'ancien format VML. Un symbole absent de nos polices y sortait faux, sans erreur, alors que Word l'imprime. Avant un PDF, l'adaptateur moteur recopie donc ce texte dans un document à part, qu'un second `docbuilder` lit pour le contrôler. `Ungroup` et `ToJSON`, essayés d'abord, échouent sur certains groupes ou en perdent les styles.
 - Aucun des [modèles publics](#modèles-publics) n'a de texte groupé. En revanche, 57 des blocs livrés avec Word en ont, dont 32 de ses 114 numéros de page et 7 de ses 16 pages de garde. Avec chaque moteur, 43 donnent le texte de Word, et les 14 autres sont refusés pour une autre raison.

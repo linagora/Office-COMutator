@@ -39,7 +39,7 @@ La commande rend la main quand le service est prêt, sur `http://127.0.0.1:9673`
 | `COMUTATOR_FONTS` | `./fonts` : le dossier des [polices du site](#ajouter-des-polices) |
 | `COMUTATOR_MAX_DOCUMENTS` | `20` documents ouverts à la fois, toutes sessions confondues |
 | `COMUTATOR_MAX_SIZE_MB` | `50` Mo par modèle |
-| `COMUTATOR_MAX_UNPACKED_SIZE_MB` | `500` Mo par modèle, une fois décompressé |
+| `COMUTATOR_MAX_UNPACKED_SIZE_MB` | `500` Mo par modèle, une fois décompressé, ou converti pour un `.doc` |
 | `COMUTATOR_MAX_OPERATION_SECONDS` | `60` secondes par opération, avant d'arrêter le moteur de ce document |
 | `COMUTATOR_MAX_SILENCE_SECONDS` | `600` secondes sans demande avant de supprimer une session. Au moins `120` avec l'adaptateur COM, qui donne signe de vie chaque minute |
 | `COMUTATOR_ENGINE_MEMORY` | `4g` pour le moteur, documents ouverts et fichiers temporaires compris ([mesures](docs/findings.md#gros-documents)) |
