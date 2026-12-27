@@ -91,11 +91,15 @@ LATIN, BULLET = '<a:latin typeface="%s"/>', '<a:buFont typeface="Wingdings"/><a:
 ABSENT = ...
 OMITTED = (None, ABSENT)
 
-# Suites de recherches refusées en cours de route : nombre de gestes acceptés, puis raison.
-REFUSED_SEARCHES = {
+# Suites de gestes refusées en cours de route : nombre de gestes acceptés, puis raison.
+REFUSED_SEQUENCES = {
     "{{rue}} | Wrap=1 : {{ville}} | {{ville}}": (1, "la sélection n'est pas au début"),
     "{{rue}} | Selection : {{ville}} | {{ville}}": (1, "la sélection n'est pas au début"),
     "{{ville}} | Content : {{rue}} | {{ville}} | {{ville}} | {{ville}}": (2, "un remplacement"),
+    "{{ville}} | Content : {{rue}} | taper : Lyon | {{ville}}": (2, "un remplacement"),
+    "taper : Lyon | {{ville}}": (0, "aucun texte trouvé"),
+    "{{ville}} | taper : Ly | taper : on | {{ville}}": (2, "aucun texte trouvé"),
+    "{{ville}} | taper : Lyon | Selection : {{ville}} | {{ville}}": (2, "la sélection n'est pas au début"),
 }
 # Nom que le moteur choisi inscrit dans les propriétés de chaque document.
 PRODUCER = {"onlyoffice": b">ONLYOFFICE/", "euro-office": b">Euro Office/"}[os.environ["COMUTATOR_ENGINE"]]
@@ -388,6 +392,10 @@ class Document:
         """Cherche un texte à partir de la sélection, sans rien remplacer."""
         return self.send("find", {"FindText": text, "MatchCase": True, **arguments}, wait=wait)
 
+    def type(self, text, wait=True):
+        """Tape un texte à la place de celui qu'une recherche vient de trouver, comme `TypeText`."""
+        return self.send("type", {"Text": text}, wait=wait)
+
     def save(self, **arguments):
         return self.send("save", {"method": "SaveAs2", "FileFormat": 12, **arguments})
 
@@ -423,6 +431,10 @@ def act(document, step):
             answer = document.home()
         case ["enregistrer"]:
             document.save()
+        case ["taper", text]:
+            document.type(text)
+        case ["ne rien taper"]:
+            document.type("")
         case ["Content" | "Selection" as start, text]:
             answer = document.replace(text, "Dupont", object=start)
         case ["sans la casse", text]:
@@ -432,6 +444,15 @@ def act(document, step):
         case [text]:
             answer = document.find(text)
     return answer.get("found")
+
+
+def fill_by_typing(document, text, value):
+    """Tape une valeur à la place de chaque occurrence d'un texte. Renvoie combien ont été trouvées."""
+    document.home()
+    for count in itertools.count():
+        if not document.find(text)["found"]:
+            return count
+        document.type(value)
 
 
 class ServiceTest(unittest.TestCase):
@@ -604,21 +625,29 @@ class ApiTest(ServiceTest):
         self.assertEqual(document.find("{{absent}}"), {"found": False})
         self.assertEqual(document.text(), before)
 
-    def test_searches_from_the_selection_like_word(self):
-        """Suites de gestes de tests/application_answers.py, dans le même titre."""
+    def test_searches_and_types_from_the_selection_like_word(self):
+        """Suites de gestes de tests/application_answers.py, dans le même titre, dont Word a donné le texte à la fin."""
         session, title = self.session(), WORD_ANSWERS["suite dans le titre"]["result"].rstrip("\r")
-        sequences = word_results("suite : ")
-        self.assertLess(REFUSED_SEARCHES.keys(), sequences.keys())
-        for sequence, expected in sequences.items():
+        sequences = {
+            case.partition(" : ")[2]: answer
+            for case, answer in WORD_ANSWERS.items()
+            if case.startswith(("suite : ", "saisies : "))
+        }
+        self.assertLess(REFUSED_SEQUENCES.keys(), sequences.keys())
+        for sequence, answer in sequences.items():
             with self.subTest(sequence):
                 document, steps = session.open(with_title(title)), sequence.split(" | ")
-                accepted, reason = REFUSED_SEARCHES.get(sequence, (len(steps), None))
-                self.assertEqual([act(document, step) for step in steps[:accepted]], expected[:accepted])
+                accepted, reason = REFUSED_SEQUENCES.get(sequence, (len(steps), None))
+                self.assertEqual([act(document, step) for step in steps[:accepted]], answer["result"][:accepted])
                 if reason:
+                    before = document.body()
                     with self.assertRefused("not-compared", reason):
                         act(document, steps[accepted])
+                    self.assertEqual(document.body(), before)
                     document.home()
-                    self.assertTrue(act(document, steps[accepted]))
+                    self.assertEqual(document.find("{{ville}}"), {"found": True})
+                elif "taper" in sequence:
+                    self.assertEqual(document.body().partition("\rClinique")[0], answer["seen"][2])
                 document.close()
 
     def test_finds_a_placeholder_as_often_as_word(self):
@@ -668,6 +697,16 @@ class ApiTest(ServiceTest):
         # Un refus ne déplace pas la sélection.
         self.assertEqual([document.find("{{nom}}")["found"] for _ in range(3)], [True, True, False])
 
+    def test_fills_a_template_by_typing_in_place_of_each_placeholder(self):
+        """Comme une application qui remplit par la sélection. Une valeur qui contient le repère ne la retient pas."""
+        document = self.session().open()
+        for placeholder, value in {"{{nom}}": "<{{nom}}>", "{{prenom}}": "Marie"}.items():
+            self.assertEqual(fill_by_typing(document, placeholder, value), 3)
+        self.assertIn("Nous avons reçu Marie <{{nom}}> en consultation.", document.text())
+        document.home()
+        document.find("{{telephone}}")
+        self.assertEqual(document.type("01 02 03 04 05"), {})
+
     def test_replacements_apply_in_order(self):
         document = self.session().open()
         self.assertEqual(document.replace("{{nom}}", "{{prenom}}")["count"], 3)
@@ -690,32 +729,91 @@ class ApiTest(ServiceTest):
             with self.subTest(value):
                 document = self.session().open()
                 self.assertEqual(document.replace("{{nom}}", value)["count"], 3)
-                self.assertEqual(document.text().count(value), 3)
-                self.assertEqual(document.replace("{{telephone}}", "06")["count"], 3)
+                self.assertEqual(fill_by_typing(document, "{{telephone}}", value), 3)
+                self.assertEqual(document.text().count(value), 6)
 
-    def test_fills_every_place_like_word(self):
-        """Contenu relevé dans Word pour chaque valeur à chaque emplacement : tests/word_layout.jsonl."""
-        session, untouched = self.session(), describe(io.BytesIO(PLACES))
+    def test_refuses_to_type_more_text_than_word_writes(self):
+        """Au-delà de 32 767 caractères, Word n'écrit rien, sans le dire. Un emoji compte ici pour deux."""
+        document = self.session().open()
+        document.find("{{nom}}")
+        for value in "a" * 32768, "\U0001f600" * 16384:
+            with self.subTest(value[0]), self.assertRefused("not-compared", "32 767"):
+                document.type(value)
+        document.type("a" * 32767)
+        self.assertEqual(document.text().count("a" * 32767), 1)
+
+    def test_refuses_to_type_anything_but_a_text(self):
+        document = self.session().open()
+        document.find("{{nom}}")
+        for value in None, 12, True, ["Dupont"], "\0", "\a", "\f", "\x1f", "\ud800":
+            with self.subTest(value), self.assertRefused("not-compared", "Text"):
+                document.type(value)
+        with self.assertRefused("not-compared", "Texte"):
+            document.send("type", {"Text": "Dupont", "Texte": "Dupont"})
+        # Un refus ne change ni le document, ni la sélection.
+        document.type("Dupont")
+        self.assertEqual(document.body().count("Dupont"), 1)
+        self.assertEqual(document.body().count("{{nom}}"), 2)
+
+    def assertEveryPlaceLikeWord(self, value, fill, refused_values):
+        """Compare le contenu de chaque emplacement à celui relevé dans Word pour cette valeur.
+
+        `fill` la met à la place de chaque occurrence d'un texte, et les compte.
+        """
+        untouched, expected = describe(io.BytesIO(PLACES)), {}
         references = [json.loads(line) for line in LAYOUT.read_text(encoding="utf-8").splitlines()]
         self.assertEqual(len(references), len(VALUES) * len(untouched))
+        document = self.session().open(PLACES)
+        for reference in references:
+            if reference["value"] != value:
+                continue
+            place = reference["place"]
+            with self.subTest(place, value=value):
+                if value in refused_values.get(place, ()):
+                    expected[place] = untouched[place]
+                    with self.assertRefused("not-compared"):
+                        fill(document, "{{%s}}" % place)
+                else:
+                    expected[place] = reference["content"]
+                    self.assertEqual(fill(document, "{{%s}}" % place) > 0, reference["found"])
+        for place, content in describe(io.BytesIO(document.save())).items():
+            with self.subTest(place, value=value):
+                self.assertEqual(content, expected[place])
+
+    def test_fills_every_place_like_word(self):
         for value in VALUES:
-            document, expected = session.open(PLACES), {}
-            for reference in references:
-                if reference["value"] != value:
-                    continue
-                place = reference["place"]
-                with self.subTest(place, value=value):
-                    if value in REFUSED_VALUES.get(place, ()):
-                        expected[place] = untouched[place]
-                        with self.assertRefused("not-compared"):
-                            document.replace("{{%s}}" % place, value)
-                    else:
-                        expected[place] = reference["content"]
-                        self.assertEqual(document.replace("{{%s}}" % place, value)["found"], reference["found"])
-            for place, content in describe(io.BytesIO(document.save())).items():
-                with self.subTest(place, value=value):
-                    self.assertEqual(content, expected[place])
-            document.close()
+            self.assertEveryPlaceLikeWord(
+                value, lambda document, text: document.replace(text, value)["count"], REFUSED_VALUES
+            )
+
+    def test_types_at_every_place_like_word(self):
+        """Word y tape une valeur comme il la remplace, sauf dans un texte écrit de droite à gauche."""
+        refused_values = REFUSED_VALUES | {"droite_a_gauche": {*VALUES}}
+        for value in "Dupont", "un^pdeux", "^p", "un^p^pdeux":
+            typed = value.replace("^p", "\n")
+            self.assertTrue(WORD_ANSWERS[f"taper {typed!r}, autres emplacements : même document"]["result"])
+            self.assertEveryPlaceLikeWord(
+                value, lambda document, text: fill_by_typing(document, text, typed), refused_values
+            )
+
+    def test_refuses_to_type_where_word_would_lose_a_setting(self):
+        """Word garde ces réglages quand il remplace un repère, et les retire du texte tapé à sa place."""
+        lost = WORD_ANSWERS["taper 'Dupont', mises en forme : autres documents"]["result"]
+        # Les moteurs perdent fitText, même sans rien écrire. Le test suivant porte sur webHidden.
+        seen = [setting for setting in lost if not re.search("fitText|webHidden", setting)]
+        self.assertEqual(len(seen), len(lost) - 2)
+        runs = "".join(
+            f"<w:p><w:r><w:rPr>{setting}</w:rPr><w:t>{{{{{number}}}}}</w:t></w:r></w:p>"
+            for number, setting in enumerate(seen)
+        )
+        document = self.session().open(with_body(TEMPLATE, runs))
+        for number, setting in enumerate(seen):
+            with self.subTest(setting):
+                document.home()
+                self.assertTrue(document.find(f"{{{{{number}}}}}")["found"])
+                with self.assertRefused("not-compared", "un réglage"):
+                    document.type("Dupont")
+                self.assertEqual(document.replace(f"{{{{{number}}}}}", "Dupont")["count"], 1)
 
     def test_refuses_to_find_a_text_hidden_in_the_web_layout(self):
         """Word ne l'y trouve pas avec la sélection, et le moteur ne connaît pas ce réglage."""
@@ -734,6 +832,29 @@ class ApiTest(ServiceTest):
         styled = self.session().open(with_style(TEMPLATE, "character", "Web", "<w:rPr><w:webHidden/></w:rPr>"))
         with self.assertRefused("not-compared", "affichage Web"):
             styled.find("{{nom}}")
+
+    def test_types_after_a_value_of_several_paragraphs(self):
+        """Dès qu'un paragraphe est ajouté, le moteur ne donne plus les occurrences dans l'ordre du texte."""
+        typed, replaced = self.session().open(), self.session().open()
+        for placeholder, value in {"{{prenom}}": "Anne\nMarie", "{{nom}}": "Dupont"}.items():
+            self.assertEqual(fill_by_typing(typed, placeholder, value), 3)
+            replaced.replace(placeholder, value.replace("\n", "^p"))
+        self.assertEqual(typed.body(), replaced.body())
+        self.assertIn("Nous avons reçu Anne\rMarie Dupont en consultation.", typed.body())
+
+    def test_types_in_place_of_every_kind_of_space(self):
+        """Word trouve aussi ces espaces quand il cherche une espace simple."""
+        document = self.session().open(with_title("{{une\u2005ville}} {{une ville}} {{une\u00a0ville}}"))
+        self.assertEqual(fill_by_typing(document, "{{une ville}}", "Lyon"), 3)
+        self.assertEqual(document.body().partition("\r")[0], "Lyon Lyon Lyon")
+
+    def test_refuses_to_find_a_text_that_overlaps_another(self):
+        """Le moteur ne sait pas désigner le second « [[ » de « [[[ »."""
+        document = self.session().open(with_title("[[["))
+        document.find("[")
+        document.type("[")
+        with self.assertRefused("not-compared", "chevauche"):
+            document.find("[[")
 
     def test_gives_back_what_it_does_not_replace(self):
         document = self.session().open(PLACES)
@@ -807,6 +928,15 @@ class ApiTest(ServiceTest):
         with self.assertRefused("not-compared", "une formule"):
             document.replace("{{ville}}", "Lyon")
         self.assertEqual(document.replace("{{nom}}", "Dupont")["count"], 3)
+
+    def test_types_even_if_the_placeholder_is_also_in_a_formula(self):
+        """Word ne trouve pas celui de la formule, et une saisie ne touche pas au paragraphe de cette formule."""
+        lines = f"<w:p>{formula('<m:t>{{ville}}</m:t>')}</w:p><w:p>{text_in('Arial', '{{ville}}')}</w:p>"
+        document = self.session().open(with_body(TEMPLATE, lines))
+        with self.assertRefused("not-compared", "une formule"):
+            document.replace("{{ville}}", "Lyon")
+        self.assertEqual(fill_by_typing(document, "{{ville}}", "Lyon"), 1)
+        self.assertTrue(document.body().endswith("Lyon"))
 
     def test_fills_a_control_that_contains_a_simple_field(self):
         """Euro-Office ne sait pas décrire un tel contrôle de contenu, donc dire si c'est une liste déroulante."""
@@ -1648,6 +1778,15 @@ class ApiTest(ServiceTest):
         self.assertEqual(session.repeat(), {"found": True})
         self.assertEqual([document.find("{{nom}}")["found"] for _ in range(3)], [True, True, False])
 
+    def test_a_value_sent_again_after_a_cut_connection_is_typed_only_once(self):
+        session = self.session()
+        document = session.open()
+        document.find("{{nom}}")
+        document.type("<{{nom}}>", wait=False)
+        self.assertEqual(session.repeat(), {})
+        self.assertEqual([document.find("{{nom}}")["found"] for _ in range(3)], [True, True, False])
+        self.assertIn("Patient : {{prenom}} <{{nom}}>\r", document.body())
+
     def test_every_operation_sent_again_gets_the_same_answer(self):
         session = Session()
         document = session.open()
@@ -1986,6 +2125,9 @@ class ApiTest(ServiceTest):
         document.replace("{{absent}}", "Martin")
         document.home()
         document.find("{{prenom}}")
+        document.type("Durand")
+        with self.assertRefused("not-compared"):
+            document.type("Durand")
         docx = document.save()
         same_docx = session.repeat()
         with self.assertRefused("not-compared"):
@@ -2027,6 +2169,8 @@ class ApiTest(ServiceTest):
             ("replace", 1, 1, None, 0, None, "ok"),
             ("home", 1, 1, None, None, None, "ok"),
             ("find", 1, 1, None, None, None, "ok"),
+            ("type", 1, 1, None, None, None, "ok"),
+            ("type", 1, 1, None, None, None, "not-compared"),
             ("save", 1, 1, len(docx), None, None, "ok"),
             ("save", 1, 1, len(same_docx), None, True, "ok"),
             ("replace", 1, 1, None, None, None, "not-compared"),
