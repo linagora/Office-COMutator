@@ -8,6 +8,7 @@ Word. Son conteneur n'a pas de réseau : il écoute en HTTP sur un socket Unix.
 
 import contextlib
 import datetime
+import functools
 import json
 import os
 import re
@@ -32,6 +33,7 @@ from groups import grouped_text
 from parts import as_docx, with_parts
 from printing import check_template
 from settings import read_compatibility_mode
+from web_hidden import check_web_hidden, read_web_hidden
 from xml_data import put_back, set_aside
 
 
@@ -140,6 +142,10 @@ class Document:
                 raise CorruptedTemplate from None
             raise
 
+    @functools.cached_property
+    def web_hidden(self):
+        return read_web_hidden(self.template)
+
     def ask(self, *command):
         """Envoie une commande, écrite puis renommée pour que le moteur ne la lise jamais à moitié."""
         self.commands += 1
@@ -155,6 +161,8 @@ class Document:
         trouvé, et `from_selection` que la sélection doit être au début du corps. Si le moteur ne sait pas donner le
         même document que Word, il ne touche à rien et dit pourquoi.
         """
+        if from_selection:
+            check_web_hidden(self.web_hidden, find)
         marker = secrets.token_hex(16).upper()
         return self.ask("replace", find, paragraphs, reuses_text, from_selection, marker)
 
@@ -167,6 +175,7 @@ class Document:
 
         `wraps` demande de reprendre au début du corps une fois la fin atteinte.
         """
+        check_web_hidden(self.web_hidden, find)
         return self.ask("findNext", find, wraps)
 
     def check_printing(self):

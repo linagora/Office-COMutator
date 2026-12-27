@@ -45,6 +45,7 @@ flowchart LR
 | `engine-adapter/fields.py` | Champs simples récrits avant l'ouverture, pour que les moteurs gardent leur code ; dates du corps et champs d'un nouveau document, que Word met à jour |
 | `engine-adapter/xml_data.py` | Données XML placées à côté du texte, comme celles de SharePoint : mises de côté à l'ouverture, puis rendues intactes dans le DOCX |
 | `engine-adapter/settings.py` | Mode de compatibilité du modèle |
+| `engine-adapter/web_hidden.py` | Texte masqué dans le seul affichage Web, que Word ne trouve pas avec la sélection |
 | `engine-adapter/parts.py` | Récriture de quelques parties d'un DOCX ; DOTX changé en DOCX |
 | `engine-adapter/printing.py`, `fonts.py` | Contrôles avant un PDF : champs, texte masqué, révisions, graphiques, polices |
 | `engine-adapter/groups.py` | Texte des groupes de dessins, recopié à part pour ces contrôles |
