@@ -400,11 +400,11 @@ class Session:
             raise
 
     def open(self, template, arguments):
-        """Ouvre un document et renvoie son identifiant."""
+        """Ouvre un document. Renvoie son identifiant, et dit si l'original est dans l'ancien format de Word."""
         document = secrets.token_hex(16)
-        self.order(document, f"open?{urllib.parse.urlencode(arguments)}", template)
+        is_old_format = json.loads(self.order(document, f"open?{urllib.parse.urlencode(arguments)}", template))
         self.document_numbers[document] = next(self.document_counter)
-        return document
+        return document, is_old_format
 
     def replace(self, document, arguments):
         """Remplace dans tout le corps du document, et là seulement, comme Word. Renvoie le nombre d'occurrences."""
@@ -639,9 +639,9 @@ class Handler(BaseHTTPRequestHandler):
         match operation:
             case "open":
                 arguments = dict(urllib.parse.parse_qsl(self.path.partition("?")[2], keep_blank_values=True))
-                document = session.open(content, check(arguments, OPEN))
+                document, is_old_format = session.open(content, check(arguments, OPEN))
                 self.entry["document"] = session.document_numbers[document]
-                return {"document": document}
+                return {"document": document, "old_format": is_old_format}
             case "replace":
                 count = session.replace(document, check(read_arguments(content), REPLACE))
                 self.entry["count"] = count

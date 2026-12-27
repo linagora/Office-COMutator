@@ -30,15 +30,16 @@ sealed class Session
     }
 
     /// <summary>
-    /// Ouvre un document avec le contenu d'un modèle, par cette méthode de Documents, et renvoie son identifiant. Du
-    /// nom du modèle, le proxy ne reçoit que l'extension, et seulement si elle annonce une sorte de document Word.
+    /// Ouvre un document avec le contenu d'un modèle, par cette méthode de Documents. Renvoie son identifiant, et dit
+    /// si l'original est dans l'ancien format de Word. Du nom du modèle, le proxy ne reçoit que l'extension, et
+    /// seulement si elle annonce une sorte de document Word.
     /// </summary>
-    public string Open(string method, string path, byte[] template)
+    public (string Identifier, bool IsOldFormat) Open(string method, string path, byte[] template)
     {
         string extension = Path.GetExtension(path).TrimStart('.').ToLowerInvariant();
         string announced = extension is "docx" or "dotx" or "docm" or "dotm" ? "&extension=" + extension : "";
-        byte[] answer = Perform("documents?method=" + method + announced, template);
-        return Json.Read<Dictionary<string, string>>(answer)["document"];
+        var answer = Json.Read<Dictionary<string, object>>(Perform("documents?method=" + method + announced, template));
+        return ((string)answer["document"], (bool)answer["old_format"]);
     }
 
     /// <summary>Remplace dans le corps d'un document, et dit si le texte cherché a été trouvé.</summary>

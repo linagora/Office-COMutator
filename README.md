@@ -104,6 +104,8 @@ Une application lancée par « Exécuter en tant qu'administrateur » pourrait n
 
 **Un nom en `.doc` donne un DOCX**, comme avec Word quand aucun format n'est demandé. Un Word d'avant 2007, ou un logiciel qui attend l'ancien format, ne lira pas ce fichier.
 
+**Un `.doc` ouvert n'est jamais remplacé.** Si aucun format n'est demandé, Word garde l'ancien, que le service n'écrit pas. L'application cliente doit donc donner un autre nom et demander un DOCX ou un PDF ; sinon, l'enregistrement est refusé ([détail](docs/compatibility-matrix.md#doc-ouvert)).
+
 ### Répondre au nom de Word
 
 Une application qu'on ne peut pas modifier demande `Word.Application`. Pour qu'elle reçoive l'adaptateur COM, une fois celui-ci inscrit, lancer aussi `register-as-word.cmd`, dans le même dossier. Cette commande ajoute une clé de plus, pour ce compte seulement :
@@ -173,7 +175,7 @@ DOCX seulement  lettres/rappel.docx (textes remplacés : 3 sur 3) : PDF d'un mod
 aucun document  lettres/relance.docx : le modèle contient une ligne de tableau masquée
 ```
 
-Un DOCX est essayé comme avec `Documents.Open`, un DOTX comme avec `Documents.Add`, qui [refuse plus de champs](docs/compatibility-matrix.md#modèles-refusés-à-louverture). Un `.doc` l'est aussi avec `Documents.Add`, seul à l'accepter.
+Un DOCX est essayé comme avec `Documents.Open`, un DOTX comme avec `Documents.Add`, qui [refuse plus de champs](docs/compatibility-matrix.md#modèles-refusés-à-louverture). Un `.doc` a les mêmes refus avec les deux.
 
 Le relevé finit par le nombre de modèles pour chaque cause de refus, à chercher dans la [matrice de compatibilité](docs/compatibility-matrix.md). Le service s'arrête à la première cause : une fois celle-ci corrigée, repasser le modèle peut en montrer une autre.
 
