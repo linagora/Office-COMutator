@@ -279,11 +279,23 @@ Avec un moteur, le script prépare et retire tout comme à la phase 3. Avec le m
 
 Il compare les documents des dix séries à la référence, texte et place de chaque mot, et les fait ouvrir par Word. Il vérifie que les autres ne contiennent que les valeurs de leur application, et compare les erreurs à celles de Word. Le relevé est dans `artifacts/phase4/` ([détail](docs/windows-setup.md#5-qualifier-les-deux-moteurs)).
 
+## Rejouer les appels de Teamworks
+
+Dans la même VM et avec le même programme compilé que la phase 3, Word fermé. Mettre d'abord les modèles et leurs valeurs, fictives, dans `artifacts/replay/modeles/` ([préparation](docs/windows-setup.md#6-rejouer-les-appels-de-teamworks)).
+
+```bash
+scripts/replay-teamworks.sh word
+scripts/replay-teamworks.sh onlyoffice
+scripts/replay-teamworks.sh euro-office
+```
+
+Un petit programme remplit chaque modèle avec les mêmes appels que [Teamworks](https://github.com/Noethys/Teamworks), un logiciel libre de gestion d'équipes, mais sans imprimer. La première commande le lance avec Word. Les deux autres le lancent avec l'adaptateur COM, puis comparent ses documents à ceux de Word. Le relevé est dans `artifacts/replay/`.
+
 ## Contenu
 
 | Dossier | Rôle |
 |---|---|
-| `client/` | Application cliente de démonstration, qui pilote Word par COM |
+| `client/` | Applications clientes d'essai, qui pilotent Word par COM : celle de démonstration, et celle qui fait les appels de Teamworks |
 | `com-adapter/` | Adaptateur COM : le programme Windows qui répond à la place de Word, et ses commandes d'installation |
 | `proxy/` | Proxy : API, sessions et règles de Word |
 | `engine-adapter/` | Adaptateur moteur : pilote `docbuilder`, de la même façon pour les deux moteurs |

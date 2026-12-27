@@ -1,6 +1,6 @@
 # Préparer la VM Windows
 
-Pour produire la référence avec Word (phase 1), puis les mêmes documents avec l'adaptateur COM (phases 3 et 4). Office n'est pas modifié. Seules les phases 3 et 4 ajoutent des clés de registre, et elles les retirent à la fin.
+Pour produire la référence avec Word (phase 1), puis les mêmes documents avec l'adaptateur COM (phases 3 et 4), et pour [rejouer les appels de Teamworks](#6-rejouer-les-appels-de-teamworks). Office n'est pas modifié. Seuls les essais de l'adaptateur COM ajoutent des clés de registre, et ils les retirent à la fin.
 
 Il faut une VM Parallels avec Windows 11 et Word pour Windows, et le dossier personnel du Mac partagé avec la VM (`\\Mac\Home`). Le nom de la VM est ici `Windows 11`.
 
@@ -145,7 +145,7 @@ Une fois l'adaptateur COM retiré, Word ouvre chaque DOCX des dix séries et en 
 La commande va au bout même si un essai échoue. Elle échoue ensuite si, une seule fois :
 
 - le texte d'un document n'est pas celui du modèle rempli pour un patient de la même application, ou une partie manque dans un DOCX ;
-- Word n'ouvre pas un DOCX des séries, ou n'y lit pas le même texte et le même nombre de pages que dans la référence ;
+- Word n'ouvre pas un DOCX des séries, affiche un message en l'ouvrant, ou n'y lit pas le même texte et le même nombre de pages, de tableaux et d'images que dans la référence ;
 - dans le PDF d'une série, ou dans celui que Word tire du DOCX, un mot n'est pas à la même page et à la même place que dans la référence, à 1 point près (0,35 mm) ;
 - un essai échoue pour l'une des autres raisons de la phase 3 ;
 - les applications lancées à la fois n'ont jamais quatre appels en cours au même moment, ou aucun document n'est ouvert quand la première quitte ;
@@ -176,10 +176,45 @@ Les durées sont prises dans l'application cliente, autour de chaque appel COM. 
 
 Les objets `Application` demandés en même temps sont créés l'un après l'autre. Les applications lancées à la fois attendent donc que toutes aient le leur, puis commencent à 0,2 s d'écart. Leur ralentissement est la durée du travail qui suit, divisée par la médiane des dix séries.
 
+## 6. Rejouer les appels de Teamworks
+
+[Teamworks](https://github.com/Noethys/Teamworks) remplit ses modèles autrement que l'application cliente de démonstration : il cherche chaque repère avec la sélection, puis tape la valeur à sa place. `client/type_values.py`, écrit pour ce projet, fait les mêmes appels dans le même ordre, sauf l'impression. **Ne pas lancer Teamworks lui-même avec le vrai Word : il imprimerait sur l'imprimante par défaut.**
+
+Mettre les modèles dans `artifacts/replay/modeles/`, que Git ignore. Ceux de Teamworks sont dans son dépôt, sous `teamworks/Static/Documents/`. Y ajouter `valeurs.json`, qui donne pour chaque modèle ses repères, dans l'ordre où les remplir, et leurs valeurs, **fictives** :
+
+```json
+{"Lettre.doc": {"{NOM}": "Dupont", "{ADRESSE}": "1, rue du Lac\n69000 Lyon"}}
+```
+
+Prendre le même snapshot et le même programme compilé que pour la phase 3, fermer Word dans la VM, puis :
+
+```bash
+scripts/replay-teamworks.sh word
+scripts/replay-teamworks.sh onlyoffice
+scripts/replay-teamworks.sh euro-office
+```
+
+La première commande produit la référence avec Word, sans que rien ne touche au registre. Les deux autres préparent et retirent tout comme à la phase 3, puis Word ouvre chaque document de l'adaptateur COM. Elles échouent si, pour un seul modèle de `valeurs.json` :
+
+- il n'y a pas de document, ou pas de référence ;
+- Word n'ouvre pas le document, ou affiche un message en l'ouvrant ;
+- Word n'y lit pas le même texte et le même nombre de pages, de tableaux et d'images que dans la référence ;
+- les mots du PDF que Word en tire ne sont pas ceux de la référence, dans le même ordre et aux mêmes pages.
+
+Elles notent, sans échouer, les mots déplacés de plus de 1 point et la perte de la [ligne vide de la fin](compatibility-matrix.md#mise-en-forme-perdue-par-les-moteurs). Résultat dans `artifacts/replay/`, un dossier par moteur et un pour Word :
+
+| Fichier | Contenu |
+|---|---|
+| `releve.md` | Pages, tableaux, images, mots déplacés et plus grand écart de chaque document |
+| `*.doc`, `*.pdf` | Les documents, enregistrés par l'application cliente, et le PDF que Word tire de chacun |
+| `lectures.jsonl` | Ce que Word lit dans chaque document |
+| `appels-com.jsonl`, `durees.jsonl` | Appels de l'application cliente, sans chemin ni valeur, et leur durée |
+| `adapter.log`, `journal.jsonl` | Journaux de l'adaptateur COM et du proxy |
+
 ## Retour arrière
 
 - **Complet** : `prlctl snapshot-list "Windows 11"` donne l'identifiant, puis `prlctl snapshot-switch "Windows 11" --id <identifiant>`. Attention, tout ce qui a changé dans la VM depuis le snapshot est perdu.
-- **Limité à l'adaptateur COM** : `scripts/phase3.sh` et `scripts/phase4.sh` le retirent eux-mêmes. Après une interruption nette, ils refusent de repartir et disent ce qui reste. Le retirer alors dans la VM :
+- **Limité à l'adaptateur COM** : `scripts/phase3.sh`, `scripts/phase4.sh` et `scripts/replay-teamworks.sh` le retirent eux-mêmes. Après une interruption nette, ils refusent de repartir et disent ce qui reste. Le retirer alors dans la VM :
 
   ```bat
   reg delete "HKCU\Software\Classes\PocWord.Application" /f
