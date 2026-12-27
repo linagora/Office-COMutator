@@ -22,6 +22,15 @@ A4_HEIGHT = 842
 WORDS = (("Patient : Marie Dupont", 71, 133), ("Nom", 71, 233), ("Dupont", 296, 233))
 DIFFERENT_WORDS = "les mots, leur ordre ou leur page ne sont pas ceux de la référence"
 DIFFERENT_PAGES = "le nombre ou la taille des pages n'est pas celui de la référence"
+READING = {"text": "Patient : Marie Dupont\r", "pages": 1, "tables": 1, "pictures": 0, "messages": []}
+OTHER_READINGS = {
+    "Word ne l'ouvre pas : 0x800A1401": {"error": "0x800A1401"},
+    "Word affiche un message en l'ouvrant : Microsoft Word": {"messages": ["Microsoft Word"]},
+    "Word y lit un autre texte que dans la référence": {"text": "Patient : Marie Durand\r"},
+    "pages comptées par Word : 2 au lieu de 1": {"pages": 2},
+    "tableaux comptés par Word : 0 au lieu de 1": {"tables": 0},
+    "images comptées par Word : 1 au lieu de 0": {"pictures": 1},
+}
 
 
 def filled(row):
@@ -177,7 +186,7 @@ class ComparisonTest(FolderTest):
             folder.mkdir(parents=True)
             (folder / "Dupont_Marie.docx").touch()
             (folder / "Dupont_Marie.pdf").write_bytes(pdf(WORDS))
-        self.readings = {name: {"text": "Patient : Marie Dupont\r", "pages": 1} for name in (self.REFERENCE, self.DOCX)}
+        self.readings = dict.fromkeys((self.REFERENCE, self.DOCX), READING)
 
     def defects(self):
         with open(self.output / "word" / "lectures.jsonl", "w", encoding="utf-8") as file:
@@ -218,24 +227,20 @@ class ComparisonTest(FolderTest):
         self.assertEqual(self.defects(), dict.fromkeys((self.PDF, self.DOCX), ["PDF absent ou illisible"]))
 
     def test_refuses_a_docx_that_word_reads_otherwise(self):
-        for defect, reading in {
-            "Word ne l'ouvre pas : 0x800A1401": {"error": "0x800A1401"},
-            "Word y lit un autre texte que dans la référence": {"text": "Patient : Marie Durand\r", "pages": 1},
-            "pages comptées par Word : 2 au lieu de 1": {"text": "Patient : Marie Dupont\r", "pages": 2},
-        }.items():
+        for defect, change in OTHER_READINGS.items():
             with self.subTest(defect):
-                self.readings[self.DOCX] = reading
+                self.readings[self.DOCX] = READING | change
                 self.assertEqual(self.defects(), {self.DOCX: [defect]})
         del self.readings[self.DOCX]
         self.assertEqual(self.defects(), {self.DOCX: ["Word ne l'a pas lu"]})
 
     def test_accepts_nothing_without_a_reference(self):
         self.readings[self.REFERENCE] = {"error": "0x800A1401"}
-        self.assertEqual(self.defects(), {self.DOCX: ["Word n'a pas lu le DOCX de la référence"]})
+        self.assertEqual(self.defects(), {self.DOCX: ["Word n'a pas lu le document de la référence"]})
         del self.readings[self.REFERENCE]
-        self.assertEqual(self.defects(), {self.DOCX: ["Word n'a pas lu le DOCX de la référence"]})
+        self.assertEqual(self.defects(), {self.DOCX: ["Word n'a pas lu le document de la référence"]})
 
-        self.readings[self.REFERENCE] = self.readings[self.DOCX]
+        self.readings[self.REFERENCE] = READING
         without_pdf = dict.fromkeys((self.PDF, self.DOCX), ["PDF de la référence absent ou illisible"])
         (self.reference / "Dupont_Marie.pdf").write_bytes(b"pas un PDF")
         self.assertEqual(self.defects(), without_pdf)

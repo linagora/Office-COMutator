@@ -47,6 +47,7 @@ from installed_adapter import (
     ROOT,
     SETTINGS,
     TEMPLATE,
+    TYPING_CLIENT,
     WORD_KEY,
     read_registry,
     refuse_if_installed,
@@ -1825,6 +1826,43 @@ class DocumentTest(FolderTest):
             with self.subTest(system=system, extension=extension):
                 self.assertEqual(answer, [])
                 self.assertEqual(files, self.expected)
+
+    def test_types_the_values_of_several_documents(self):
+        """Avec les appels de Teamworks : un document après l'autre, dans la même application."""
+        templates, output = self.folder / "modeles", self.folder / "documents"
+        templates.mkdir()
+        output.mkdir()
+        shutil.copy(TEMPLATE, templates / "lettre.docx")
+        (templates / "fiche.doc").write_bytes(old_doc("Bonjour {{nom}}\r"))
+        # Un DOCX sous un nom de l'ancien format, comme ceux que le service écrit.
+        shutil.copy(TEMPLATE, templates / "contrat.doc")
+        values = {
+            "lettre.docx": {"{{nom}}": "Dupont", "{{absent}}": "Lyon"},
+            "fiche.doc": {"{{nom}}": "1, rue du Lac\n69000 Lyon"},
+            "contrat.doc": {"{{prenom}}": "", "{{nom}}": "Dupont, dit {{nom}}"},
+        }
+        (templates / "valeurs.json").write_text(json.dumps(values), encoding="utf-8")
+        with SERVICE.operations() as operations:
+            run(sys.executable, "-B", TYPING_CLIENT, PROG_ID, templates, output)
+        steps = [one["operation"] for one in operations if one["operation"] in ("create", "open", "close", "quit")]
+        self.assertEqual(steps, ["create", *("open", "close") * 3, "quit"])
+        # Chaque valeur tapée, et le nom des autres ordres.
+        received = {
+            file.name: [order["paragraphs"] if action == "type" else action for action, order in read_orders(file)]
+            for file in output.iterdir()
+        }
+        address, itself = ["1, rue du Lac", "69000 Lyon"], ["Dupont, dit {{nom}}"]
+        self.assertEqual(
+            received,
+            {
+                "lettre.docx": ["open", "home", "find", ["Dupont"], "find", ["Dupont"], "find", "home", "find", "save"],
+                "fiche.doc": ["open", "home", "find", address, "find", address, "find", "save"],
+                "contrat.doc": [
+                    *("open", "home", "find", "find", "find"),
+                    *("home", "find", itself, "find", itself, "find", "save"),
+                ],
+            },
+        )
 
     def test_says_whether_the_placeholder_was_found(self):
         document = self.open()

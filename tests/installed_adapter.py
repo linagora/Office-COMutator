@@ -11,6 +11,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE, PATIENTS = ROOT / "fixtures" / "template.docx", ROOT / "fixtures" / "patients.csv"
 CLIENT = ROOT / "client" / "generate.py"
+# Une autre application cliente, qui fait les appels de Teamworks.
+TYPING_CLIENT = ROOT / "client" / "type_values.py"
 COMPILED_ADAPTER = ROOT / "artifacts" / "com-adapter"
 PROG_ID = "PocWord.Application"
 CLSID = "{1762140F-8029-4FD8-AB7F-DADEFFE8C068}"

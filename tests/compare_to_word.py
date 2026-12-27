@@ -10,6 +10,7 @@ SIDE_BY_SIDE = Path(__file__).with_name("side_by_side.js")
 ENGINES = {"onlyoffice": "ONLYOFFICE", "euro-office": "Euro-Office"}
 # Soit 0,35 mm. Avec les deux moteurs, aucun mot n'est à plus de 0,72 pt de sa place dans la référence.
 TOLERANCE_POINTS = 1
+COUNTS = {"pages": "pages comptées", "tables": "tableaux comptés", "pictures": "images comptées"}
 
 
 def compare(output, reference, with_docx):
@@ -24,8 +25,7 @@ def compare(output, reference, with_docx):
         for path in sorted(output.glob("serie-*/*.docx")):
             name = path.relative_to(output)
             pdfs[name.as_posix()] = output / "word" / name.with_suffix(".pdf")
-        if (file := output / "word" / "lectures.jsonl").exists():
-            readings = {one["document"]: one for one in map(json.loads, file.read_text(encoding="utf-8").splitlines())}
+        readings = read_readings(output / "word")
     contents = read_pdfs(path for path in {*pdfs.values(), *reference.glob("*.pdf")} if path.exists())
 
     compared = {}
@@ -39,19 +39,29 @@ def compare(output, reference, with_docx):
     return compared
 
 
+def read_readings(folder):
+    """Donne ce que Word a lu dans chaque document, d'après le fichier qu'écrit read_with_word.py."""
+    if not (file := folder / "lectures.jsonl").exists():
+        return {}
+    return {one["document"]: one for one in map(json.loads, file.read_text(encoding="utf-8").splitlines())}
+
+
 def reading_problems(reading, reference):
-    """Compare ce que Word a lu dans un DOCX à ce qu'il a lu dans celui de la référence."""
+    """Compare ce que Word a lu dans un document à ce qu'il a lu dans celui de la référence."""
     if reading is None:
         yield "Word ne l'a pas lu"
     elif "error" in reading:
         yield f"Word ne l'ouvre pas : {reading['error']}"
     elif reference is None or "error" in reference:
-        yield "Word n'a pas lu le DOCX de la référence"
+        yield "Word n'a pas lu le document de la référence"
     else:
+        for message in reading["messages"]:
+            yield f"Word affiche un message en l'ouvrant : {message}"
         if reading["text"] != reference["text"]:
             yield "Word y lit un autre texte que dans la référence"
-        if reading["pages"] != reference["pages"]:
-            yield f"pages comptées par Word : {reading['pages']} au lieu de {reference['pages']}"
+        for count, title in COUNTS.items():
+            if reading[count] != reference[count]:
+                yield f"{title} par Word : {reading[count]} au lieu de {reference[count]}"
 
 
 def compare_layout(pdf, reference):
