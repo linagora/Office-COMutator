@@ -51,7 +51,7 @@ Réponse : `{}`. `word` est la seule application imitée. Créer de nouveau une 
 
 ### Ouvrir un document
 
-Le contenu de la demande est celui du modèle, un DOCX ou un DOTX. Ni son chemin ni son nom ne sont envoyés, sauf l'extension.
+Le contenu de la demande est celui du modèle : un DOCX, un DOTX ou, avec `method=Add`, un `.doc` (Word 97 à 2003). Ni son chemin ni son nom ne sont envoyés, sauf l'extension.
 
 ```json
 {"document": "9f2c41d07b6e4a5f8c3d1e0a72b59c64"}
@@ -62,7 +62,7 @@ Cet identifiant ne vaut que dans la session. Un modèle abîmé, ou que le moteu
 Deux arguments peuvent suivre l'adresse, comme `/v1/sessions/{session}/documents?method=Add&extension=dotx` :
 
 - `method` : `Open`, comme `Documents.Open`, ou `Add`, comme `Documents.Add`. Omis, il vaut `Open`. Avec `Add`, le document est nouveau : sans auteur, créé à l'instant, et à sa première révision.
-- `extension` : celle du nom du modèle, sans point ni majuscules, si c'est `docx`, `dotx`, `docm` ou `dotm`. Sinon, l'omettre. Word refuse un modèle dont l'extension annonce un autre contenu que le sien, et le proxy aussi. Un DOTX sans son extension n'est accepté qu'avec `Add`.
+- `extension` : celle du nom du modèle, sans point ni majuscules, si c'est `docx`, `dotx`, `docm` ou `dotm`. Sinon, l'omettre, même pour un `.doc` : le service le reconnaît à son contenu. Word refuse un modèle dont l'extension annonce un autre contenu que le sien, et le proxy aussi. Un DOTX sans son extension n'est accepté qu'avec `Add`.
 
 ### Remplacer
 
@@ -209,9 +209,10 @@ Seule opération sans jeton. Réponse en cinq secondes au plus : `{"ready": true
 | `unknown-session` | 404 | `0x800706BA` | Session jamais créée, quittée, supprimée après un silence, ou perdue au redémarrage du proxy |
 | `unknown-document` | 404 | `0x80010108` | Document jamais ouvert, fermé, ou perdu après une panne |
 | `unexpected-number` | 409 | `0x80004005` | Numéro absent ou inattendu, ou demande différente avec le dernier numéro ; le message donne le bon |
-| `document-too-large` | 413 | `0x8007000E` | Modèle trop gros, tel quel ou une fois décompressé ; le message nomme le réglage |
-| `corrupted-template` | 422 | `0x800A1401` | Modèle abîmé, ou qui n'est ni un DOCX ni un DOTX |
+| `document-too-large` | 413 | `0x8007000E` | Modèle trop gros, tel quel ou une fois décompressé ou converti ; le message nomme le réglage |
+| `corrupted-template` | 422 | `0x800A1401` | Modèle abîmé, ou qui n'est ni un DOCX, ni un DOTX, ni un `.doc` |
 | `wrong-extension` | 422 | `0x800A141F` | Modèle dont l'`extension` donnée annonce un autre contenu, comme `dotx` pour un DOCX |
+| `old-format` | 422 | `0x800A1898` | Modèle dans l'ancien format de Word (`.doc`), alors que l'`extension` donnée en annonce un récent |
 | `value-too-long` | 422 | `0x800A16DE` | `ReplaceWith` de plus de 255 caractères. Un `FindText` trop long, que Word accepterait, reçoit `not-compared` |
 | `unknown-save-format` | 422 | `0x800A1200` | Format que `SaveAs2` ne connaît pas |
 | `unknown-export-format` | 422 | `0x80070057` | Format qu'`ExportAsFixedFormat` ne connaît pas |

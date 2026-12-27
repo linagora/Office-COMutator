@@ -1,6 +1,6 @@
 # Matrice de compatibilité
 
-Ce que l'application cliente demande à Word, ce que Word répond, et ce que font à sa place l'adaptateur COM et le proxy. Relevé du 22 au 26 décembre 2026 avec Word 16.0.20625 et pywin32 312.
+Ce que l'application cliente demande à Word, ce que Word répond, et ce que font à sa place l'adaptateur COM et le proxy. Relevé du 22 au 27 décembre 2026 avec Word 16.0.20625 et pywin32 312.
 
 « Comme Word » veut dire que l'application cliente reçoit la même réponse, ou la même erreur. « Refusé » veut dire qu'elle reçoit l'erreur `0x80004001`, sans effet sur le document. C'est le sort de toute demande dont le résultat n'est pas garanti identique à celui de Word, à sept exceptions près :
 
@@ -22,7 +22,7 @@ L'adaptateur COM sert les applications qui ouvrent un modèle ou en tirent un no
 | `Application.Visible`, `DisplayAlerts` | Lecture et écriture | Aucune fenêtre ne s'affiche | [Appels](#appels-de-lapplication-cliente) |
 | `Application.Version`, `ActiveDocument` | Lecture | Aucun | [Documents ouverts](#documents-ouverts) |
 | `Documents.Open` | DOCX et DOTX, avec les 16 arguments à leurs valeurs courantes | Certains modèles sont refusés, comme ceux d'un autre format | [Ouverture](#ouverture), [modèles refusés](#modèles-refusés-à-louverture) |
-| `Documents.Add` | Nouveau document d'après un DOCX ou un DOTX | Refusé sans modèle, avec `NewTemplate=True`, et d'après un DOTX dont Word recalculerait un champ | [Nouveau document](#nouveau-document) |
+| `Documents.Add` | Nouveau document d'après un DOCX, un DOTX ou un `.doc` | Refusé sans modèle, avec `NewTemplate=True`, d'après un DOTX dont Word recalculerait un champ, et d'après un `.doc` que la conversion en DOCX ne rendrait pas en entier | [Nouveau document](#nouveau-document), [modèles refusés](#modèles-refusés-à-louverture) |
 | `Documents.Count`, `Item` et `For Each` ; `Document.Activate`, `Name`, `Path`, `FullName`, `ReadOnly`, `Saved` | Les documents que l'application cliente a ouverts ou créés | Un fichier ouvert sous son nom court prend son nom long | [Documents ouverts](#documents-ouverts) |
 | `Find` de `Document.Content`, de `Document.Range()` ou de `Application.Selection`, ses propriétés et `Execute` | Remplacement de toutes les occurrences (`Replace=2`) d'un texte du corps | Aucune mise en forme à chercher ou à mettre. Parmi les options de recherche, seul `MatchCase` peut valoir `True` : ni mot entier, ni caractères génériques, ni recherche vers l'arrière. Un mot ordinaire demande `MatchCase` | [Remplacement](#remplacement), [plage et sélection](#plage-et-sélection) |
 | `Selection.HomeKey`, `Selection.Find.Execute` sans remplacement, et `Selection.TypeText` | Retour au début du document (`Unit=6`), recherche d'un texte, une occurrence après l'autre, et saisie à sa place | `HomeKey` ne dit pas de combien la sélection a bougé. Après un remplacement, il faut souvent revenir au début. `TypeText` n'écrit qu'à la place d'un texte trouvé. `Content` et `Range()` ne cherchent pas sans remplacer | [Plage et sélection](#plage-et-sélection) |
@@ -260,7 +260,7 @@ Avec la sélection, il diffère de Word sur ces points :
 | `SaveAs2`, `CompatibilityMode` | même DOCX avec `0` ou avec le mode du modèle, un autre sinon |
 | `ExportAsFixedFormat`, `IncludeDocProps` | avec `True`, le PDF garde le titre, le sujet, l'auteur et les mots-clés, comme avec `SaveAs2` ; avec `False`, il n'en a aucun |
 
-Le mode de compatibilité d'un modèle qui n'en dit rien est `12`, celui de Word 2007. `65535` vaut `15`, celui de Word 2013 et des suivants. Essayé avec les modes 11, 12, 14 et 15, et avec `FileFormat` à `12` et à `16`.
+Le mode de compatibilité d'un modèle qui n'en dit rien est `12`, celui de Word 2007. Celui d'un `.doc` est `11`. `65535` vaut `15`, celui de Word 2013 et des suivants. Essayé avec les modes 11, 12, 14 et 15, et avec `FileFormat` à `12` et à `16`.
 
 L'adaptateur COM répond de même, mais sans ouvrir de fenêtre : en lecture seule, `Save` donne aussitôt l'erreur `0x800A1423`. `Save` ne touche au fichier qu'une fois le document reçu en entier : si le service s'arrête pendant l'appel, le fichier reste tel qu'il était. Sont refusés :
 
@@ -270,11 +270,11 @@ L'adaptateur COM répond de même, mais sans ouvrir de fenêtre : en lecture seu
 
 ### Nouveau document
 
-`Documents.Add` (14) crée un document d'après un DOTX ou un DOCX. `Documents.Open` d'un DOTX, lui, ouvre le DOTX lui-même, sous son nom.
+`Documents.Add` (14) crée un document d'après un DOTX, un DOCX ou un `.doc`, l'ancien format de Word (97 à 2003). `Documents.Open` d'un DOTX, lui, ouvre le DOTX lui-même, sous son nom.
 
 - **Nom** : « Document1 », puis « Document2 », etc., dans `Name` comme dans `FullName`. Une erreur ne prend pas de numéro.
 - **Fichier** : aucun. `Path` est vide, `ReadOnly` vaut `False` et `Saved` vaut `True`.
-- **Après `SaveAs2` en DOCX** : c'est un document comme un autre, avec son fichier. Word en fait un document, et non un modèle, même sans `FileFormat`.
+- **Après `SaveAs2` en DOCX** : c'est un document comme un autre, avec son fichier. Word en fait un document, et non un modèle, même sans `FileFormat`. D'après un `.doc` aussi, il écrit un DOCX.
 - **Après un PDF** : un document encore sans fichier perd son nom. `Name` et `FullName` sont vides, et `Documents("")` donne l'erreur `0x800A1040`.
 - **Modèle protégé** : tant que le document est ouvert, même enregistré ailleurs, ni lui ni un autre ne peut écrire un DOCX ou un PDF dans son DOTX. L'erreur est celle du fichier d'un [autre document ouvert](#erreurs).
 
@@ -296,6 +296,7 @@ L'adaptateur COM répond de même, sauf dans ces cas :
 | Enregistrer dans le DOCX d'où vient le document | accepté | erreur `0x800A1421`, comme pour un DOTX |
 | `Documents.Open` de ce DOTX ou de ce DOCX, tant que le document est ouvert | non demandé | refusé |
 | Sur un DOTX ouvert, `SaveAs2` sans `FileFormat`, ou `Save` après un changement | enregistre un DOTX | refusé ; DOCX avec `FileFormat=12` ou `16`, comme Word, même dans ce DOTX |
+| `Documents.Open` d'un `.doc` | l'ouvre ; `Save`, ou `SaveAs2` sans `FileFormat`, garde l'ancien format | refusé |
 
 Rempli puis enregistré en DOCX, un nouveau document a le même texte que son modèle rempli avec `Documents.Open`. Il en va de même pour un DOTX ouvert et le DOCX de même contenu. Seuls changent :
 
@@ -313,10 +314,12 @@ Rempli puis enregistré en DOCX, un nouveau document a le même texte que son mo
 | Modèle que ce compte n'a pas le droit de lire | `0x80020009` | `0x800A17AA` | comme Word |
 | `Documents.Open` d'un dossier | `0x80020009` | `0x800A154F` | comme Word |
 | `Documents.Add` d'un dossier | `0x80020009` | `0x800A1436` | refusé, comme tout modèle sans extension |
-| Modèle qui n'est ni un DOCX ni un DOTX, ou dont le corps est tronqué ou contient une DTD | `0x80020009` | `0x800A1401` | comme Word |
+| Modèle qui n'est ni un DOCX, ni un DOTX, ni un `.doc`, ou dont le corps est tronqué ou contient une DTD | `0x80020009` | `0x800A1401` | comme Word |
 | Classeur, archive tronquée, ou DOCX dont une partie est absente, illisible ou en double, ou dont les styles contiennent une DTD | `0x80020009` | `0x800A16A0` | `0x800A1401` |
 | `Documents.Add` d'un modèle abîmé | `0x80020009` | `0x800A13E9` | `0x800A1401` |
+| `Documents.Add` d'un `.doc` tronqué | `0x80020009` | `0x800A141F` | `0x800A1401` |
 | Modèle dont l'extension annonce un autre contenu : `.docx`, `.dotx`, `.docm` ou `.dotm` | `0x80020009` | `0x800A141F` | comme Word |
+| La même, sur un `.doc` | `0x80020009` | `0x800A1898` | comme Word |
 | Remplacement dans un document protégé contre les modifications | `0x80020009` | `0x800A11FD` | modèle refusé dès l'ouverture |
 | DOCX vers un dossier absent, ou sous un nom vide (`""`) ou avec `<`, `>`, `:`, `\|`, `?` ou `*` | `0x80020009` | `0x800A1420` | comme Word |
 | DOCX sous un nom réduit à une extension, comme `.docx`, ou avec un guillemet ou une tabulation | `0x80020009` | `0x800A1066` | `0x800A1420` |
@@ -633,8 +636,9 @@ Ces contrôles ne voient pas tout : des lettres accentuées qui n'ont pas la mê
 
 ## Modèles refusés à l'ouverture
 
-Sauf pour les deux premiers, les moteurs en perdent ou changent le contenu, ou n'y remplacent pas le texte et n'y mettent pas les champs à jour comme Word. Le message nomme ce qui est en cause. Word, lui, les ouvre tous. Certains ne lui ont pas été soumis :
+Sauf pour les quatre premiers, les moteurs en perdent ou changent le contenu, ou n'y remplacent pas le texte et n'y mettent pas les champs à jour comme Word. Le message nomme ce qui est en cause. Word, lui, les ouvre tous, sauf un modèle à mot de passe : il le demande à l'écran. Certains ne lui ont pas été soumis :
 
+- le `.doc` qui contient des macros, un sous-document, un déplacement suivi, un balisage XML personnalisé ou des millions de caractères, et celui d'avant Word 97 ;
 - le document importé, le sous-document et le contrôle de texte enrichi lié à des données ;
 - l'excès d'éléments XML imbriqués, et le préfixe inhabituel dans un SmartArt ;
 - le graphique d'un genre récent, en secteurs de secteur, en aires ou en surface 3D, ou aux étiquettes prises dans des cellules ;
@@ -643,7 +647,10 @@ Sauf pour les deux premiers, les moteurs en perdent ou changent le contenu, ou n
 La liste des modèles refusés :
 
 - **Macros** : DOCM et DOTM, qui peuvent en contenir. Rien n'y a été comparé à Word.
+- **RTF, HTML ou XML nommé `.doc`** : Word l'ouvre. Rien n'y a été comparé non plus.
 - **DOTX sans l'extension `.dotx`**, comme `modele.tmp`, avec `Documents.Open` : Word l'enregistre en DOTX si l'application cliente ne donne pas de format. `Documents.Add` l'accepte.
+- **`.doc` donné à `Documents.Open`** : de même, Word l'enregistre dans l'ancien format, que les moteurs n'écrivent pas. `Documents.Add` l'accepte.
+- **`.doc` donné à [`Documents.Add`](#nouveau-document)** : le service le [convertit en DOCX](adr/0007-modeles-doc-lus-par-le-moteur.md), auquel s'applique tout le reste de cette liste. Il le refuse si la conversion perd du texte, un trait d'union insécable, une cellule de tableau, une image ou un autre dessin. Il refuse aussi un champ verrouillé, un champ `DOCPROPERTY`, dont la conversion peut perdre la propriété, et des mises en forme ajoutées par un enregistrement rapide, qu'elle perd. Il refuse enfin des macros, un mot de passe, un tableau dans un tableau, un modèle `.dot`, un format d'avant Word 97 et un texte de plus de trois millions de caractères environ, trop long pour être converti.
 - **DOTX donné à [`Documents.Add`](#nouveau-document)** : tout champ que Word met alors à jour, comme `AUTHOR`, `CREATEDATE`, `IF`, `MERGEFIELD` ou `REF`. Sont acceptés ceux dont Word garde le résultat, comme `HYPERLINK`, `PAGE`, `TOC`, un calcul ou un champ de formulaire ([liste](../engine-adapter/fields.py)). `NUMPAGES` ne l'est que dans un en-tête ou un pied de page. `DATE` et `TIME` suivent la même règle que dans un DOCX.
 - **Suivi des modifications** : suivi activé, déplacement, cellule de tableau insérée ou supprimée, contrôle de contenu inséré ou supprimé.
 - **Contrôles de contenu** : groupe verrouillé, contrôle autour d'une ligne ou d'une cellule de tableau, contrôle lié à une propriété du document ou à des données XML. Word remplace aussi le repère dans la propriété ou dans les données ; les moteurs l'y laissent, et Word l'afficherait de nouveau à l'ouverture du document rendu.
@@ -676,6 +683,7 @@ Relevé en ouvrant puis en enregistrant une propriété à la fois, avec chacune
 - **Réglages** : impression en livret ou à deux pages par feuille, réglages fins de la ponctuation et des bordures de page, plupart des réglages de compatibilité avec d'anciennes versions de Word.
 - **Images** : un BMP devient un JPEG, un peu moins net, et la copie en PNG d'une image SVG est refaite. Euro-Office change aussi EMF et WMF en SVG, avec une copie en PNG. PNG, JPEG et GIF restent identiques. D'une image liée à un fichier, seule la copie est gardée, sans le lien.
 - **Écrits autrement** : un caractère spécial devient une lettre dans sa police, et un dessin VML, comme un filigrane, une forme plus récente.
+- **Modèles `.doc`** : la ligne vide de la fin, et les propriétés ajoutées au document. Une adresse placée à côté d'un logo reste d'un seul bloc, alors que Word en colle les premières lignes au logo : les moteurs perdent un réglage de compatibilité, `doNotSuppressIndentation`. À cela près, neuf modèles d'une application réelle, une fois remplis, ont avec chaque moteur le texte, les tableaux, les images et le nombre de pages de ceux de Word.
 
 ## Piège de pywin32
 

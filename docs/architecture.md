@@ -25,7 +25,7 @@ flowchart LR
 - **Adaptateur COM** : répond à l'application cliente comme Word, traduit les appels COM en demandes, lit et écrit les fichiers du poste. Les noms de fichiers ne quittent pas le poste, sauf l'extension du modèle.
 - **Proxy** : vérifie le jeton, tient les sessions, applique les règles de Word aux arguments, limite la durée des opérations et écrit le journal. Il ne lit jamais un document.
 - **Adaptateur moteur** : lance un moteur par document et lui donne des ordres littéraux. Seul du service à lire les documents, il refuse ceux que le moteur ne rendrait pas comme Word. Il ne connaît ni session, ni jeton.
-- **Moteur** : `docbuilder`, tel que le livrent ONLYOFFICE et Euro-Office. Il lance `x2t` pour ouvrir et enregistrer.
+- **Moteur** : `docbuilder`, tel que le livrent ONLYOFFICE et Euro-Office. Il lance `x2t` pour ouvrir et enregistrer. L'adaptateur moteur lance aussi `x2t` lui-même, pour [convertir un `.doc` en DOCX](adr/0007-modeles-doc-lus-par-le-moteur.md).
 
 | Fichier | Contenu |
 |---|---|
@@ -42,6 +42,7 @@ flowchart LR
 | `engine-adapter/engine_adapter.py` | Ordres du proxy, démarrage et arrêt des moteurs |
 | `engine-adapter/document.js` | Travail dans le moteur : remplacer, chercher à partir de la sélection, écrire à sa place, relever les caractères à imprimer, enregistrer |
 | `engine-adapter/checks.py` | Contrôle du modèle à l'ouverture, et de chaque document avant de le rendre |
+| `engine-adapter/old_format.py` | Contrôle d'un `.doc`, avant puis après sa conversion en DOCX |
 | `engine-adapter/fields.py` | Champs simples récrits avant l'ouverture, pour que les moteurs gardent leur code ; dates du corps et champs d'un nouveau document, que Word met à jour |
 | `engine-adapter/xml_data.py` | Données XML placées à côté du texte, comme celles de SharePoint : mises de côté à l'ouverture, puis rendues intactes dans le DOCX |
 | `engine-adapter/settings.py` | Mode de compatibilité du modèle |
@@ -70,7 +71,7 @@ Une saisie (`Selection.TypeText`) passe par le même code qu'un remplacement, ma
 
 - **Adaptateur COM** : un processus par objet `Application`, que Windows lance à la demande. Il s'arrête à `Quit`, ou après un appel qui trouve sa session perdue ou le service injoignable. Si l'application cliente disparaît ou lâche tous ses objets, il quitte la session à sa place, puis s'arrête.
 - **Session** : jusqu'à ce que l'appelant la quitte, ou reste dix minutes sans rien demander. L'adaptateur COM donne signe de vie chaque minute : une application cliente peut donc rester inactive.
-- **Document** : un processus `docbuilder` et un dossier en mémoire, jusqu'à la fermeture du document, la fin de la session, une panne ou une opération trop longue. Une panne n'emporte que son document. Si le modèle a du texte dans un groupe de dessins, un second `docbuilder` s'y ajoute le temps du contrôle qui précède un PDF. Quatre documents au plus en ont un au même moment.
+- **Document** : un processus `docbuilder` et un dossier en mémoire, jusqu'à la fermeture du document, la fin de la session, une panne ou une opération trop longue. Une panne n'emporte que son document. Si le modèle a du texte dans un groupe de dessins, un second `docbuilder` s'y ajoute le temps du contrôle qui précède un PDF. Quatre documents au plus en ont un au même moment. Un `.doc` est d'abord converti en DOCX, un seul à la fois, avec une [mémoire limitée](findings.md#limites-constatées).
 - **Polices** : relevées au démarrage du moteur, puis figées.
 
 Ce que l'appelant reçoit dans chaque cas : [api.md](api.md#coupures-et-pannes).

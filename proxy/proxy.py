@@ -145,8 +145,9 @@ ERRORS = {
     "unknown-document": (404, "0x80010108", "Le document n'existe pas dans cette session, ou il a été fermé."),
     "unexpected-number": (409, "0x80004005", "En-tête Operation-Number absent ou inattendu : le prochain est {}."),
     "document-too-large": (413, "0x8007000E", "Le document est trop gros : voir {}."),
-    "corrupted-template": (422, "0x800A1401", "Le modèle est corrompu, ou n'est ni un DOCX ni un DOTX."),
+    "corrupted-template": (422, "0x800A1401", "Le modèle est corrompu, ou n'est ni un DOCX, ni un DOTX, ni un .doc."),
     "wrong-extension": (422, "0x800A141F", "L'extension du modèle annonce un autre contenu que le sien."),
+    "old-format": (422, "0x800A1898", "Le modèle est dans l'ancien format de Word, que son extension n'annonce pas."),
     "value-too-long": (422, "0x800A16DE", "La valeur dépasse 255 caractères."),
     "unknown-save-format": (422, "0x800A1200", "SaveAs2 ne connaît pas ce format."),
     "unknown-export-format": (422, "0x80070057", "ExportAsFixedFormat ne connaît pas ce format."),
@@ -217,6 +218,8 @@ def call_engine(method, path, deadline, content=b""):
             return answer
         case 404:
             raise Refusal("unknown-document")
+        case 409:
+            raise Refusal("old-format")
         case 413:
             raise Refusal("document-too-large", "COMUTATOR_MAX_UNPACKED_SIZE_MB")
         case 415:
