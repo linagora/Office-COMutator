@@ -1,6 +1,7 @@
 """Donne à un objet COM une date telle que COM la note : des jours depuis le 30 décembre 1899, et l'heure en fraction.
 
-pywin32 l'arrondirait à la milliseconde, et refuserait les dates impossibles.
+pywin32 l'arrondirait à la milliseconde, et refuserait les dates impossibles. `call` et `Variant` servent aussi à donner
+une chaîne nulle, comme Delphi et VB6 : pywin32 en ferait le texte « None ».
 """
 
 import ctypes
@@ -44,7 +45,7 @@ invoke = ctypes.WINFUNCTYPE(
 
 
 def call(thing, member, kind, arguments, language):
-    """Appelle un membre par son numéro, avec des `Variant` : {numéro de l'argument: valeur}. Rend un booléen.
+    """Appelle un membre par son numéro, avec des `Variant` : {numéro de l'argument: valeur}. Rend un booléen, ou None.
 
     `language` est la langue que l'application cliente annonce : 0 si elle n'en dit rien, comme pywin32.
     """
@@ -57,7 +58,7 @@ def call(thing, member, kind, arguments, language):
     if code:
         details = (0, None, None, None, 0, failure.scode) if code == winerror.DISP_E_EXCEPTION else None
         raise pythoncom.com_error(code, None, details, None)
-    return bool(answer.boolean)
+    return bool(answer.boolean) if answer.type == pythoncom.VT_BOOL else None
 
 
 def set_date(replacement, days, language=0):

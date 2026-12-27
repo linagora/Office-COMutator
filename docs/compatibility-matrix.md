@@ -422,6 +422,7 @@ Relevé en donnant à chaque argument des valeurs vides ou d'un autre type. Word
 | | vide | va au début, comme s'il était omis | refusé |
 | | nulle, ou impossible à convertir | erreur `0x800A107A` | refusé |
 | `Text` de `TypeText` | vide, nulle, ou d'un autre type qu'un texte, même une date | erreur `0x80020005`, directement | comme Word |
+| | `""`, même envoyé comme un texte sans adresse (`BSTR` nul), à la façon de Delphi et de VB6 | n'écrit rien, sans erreur | comme Word |
 | | omis par `DISP_E_PARAMNOTFOUND` | n'écrit rien, sans erreur | erreur `0x8002000F` |
 | | aucun argument | erreur `0x8002000F`, directement | erreur `0x8002000E` |
 | | deux arguments | erreur `0x80020005`, directement | erreur `0x8002000E` |

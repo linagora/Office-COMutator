@@ -18,6 +18,7 @@ import zipfile
 from pathlib import Path
 
 import pythoncom
+import raw_dates
 import win32api
 import win32com.client
 from check_same import content
@@ -638,8 +639,12 @@ def ask_to_type(program, folder):
     # Des valeurs envoyées telles quelles, comme VBScript et PowerShell.
     calls = {label: (value,) for label, value in VALUES.items()}
     calls |= {"": (), "omis": (OMITTED,), "'Lyon', 'Paris'": ("Lyon", "Paris")}
+    # Une chaîne nulle : Delphi et VB6 donnent ainsi un texte vide. Sans référence, pywin32 en ferait « None ».
+    calls["chaîne nulle, par référence"] = (win32com.client.VARIANT(pythoncom.VT_BYREF | pythoncom.VT_BSTR, None),)
     for label, arguments in calls.items():
         ask(label, lambda selection: call_by_number(selection, TYPE_TEXT, *arguments))
+    null = {0: raw_dates.Variant(type=pythoncom.VT_BSTR)}
+    ask("chaîne nulle", lambda selection: raw_dates.call(selection, TYPE_TEXT, pythoncom.DISPATCH_METHOD, null, 0))
     # pywin32 change lui-même chaque valeur en texte, parce que Word décrit cet argument comme un texte.
     for value in (12, 8.5, True, None, "Lyon"):
         ask(f"Text={value!r}", lambda selection: selection.TypeText(Text=value))
@@ -661,23 +666,33 @@ def ask_to_type_everywhere(program, folder):
         program.close_all()
         return content(path)
 
-    def type_or_replace(template, texts, typed, value):
+    def fill_by_typing(template, texts, typed):
         def type_at(_, text):
             application.Selection.HomeKey(STORY)
             while execute_only(application.Selection.Find, FindText=text, MatchCase=True):
                 application.Selection.TypeText(typed)
 
-        yield fill(template, texts, type_at)
+        return fill(template, texts, type_at)
+
+    def type_or_replace(template, texts, typed, value):
+        yield fill_by_typing(template, texts, typed)
         yield fill(template, texts, lambda document, text: replace(document, text, value))
 
-    for typed, value in {"Dupont": "Dupont", "un\ndeux": "un^pdeux", "\n": "^p", "un\n\ndeux": "un^p^pdeux"}.items():
+    def accepted(value):
         # Là où le service refuse cette valeur, Word fait parfois un document qu'il ne sait plus enregistrer.
-        accepted = [place for place in describe(places) if value not in REFUSED_VALUES.get(place, ())]
-        for case, chosen in {
-            "droite_a_gauche": ["droite_a_gauche"],
-            "autres emplacements": [place for place in accepted if place != "droite_a_gauche"],
+        return [f"{{{{{place}}}}}" for place in describe(places) if value not in REFUSED_VALUES.get(place, ())]
+
+    # Un nom est accepté partout, sauf là où le service refuse toute valeur.
+    program.ask(
+        "taper '' : document inchangé",
+        lambda: fill_by_typing(places, accepted("Dupont"), "") == fill(places, (), None),
+    )
+    arabic = "{{droite_a_gauche}}"
+    for typed, value in {"Dupont": "Dupont", "un\ndeux": "un^pdeux", "\n": "^p", "un\n\ndeux": "un^p^pdeux"}.items():
+        for case, texts in {
+            "droite_a_gauche": [arabic],
+            "autres emplacements": [text for text in accepted(value) if text != arabic],
         }.items():
-            texts = [f"{{{{{place}}}}}" for place in chosen]
             program.ask(
                 f"taper {typed!r}, {case} : même document",
                 lambda: operator.eq(*type_or_replace(places, texts, typed, value)),
