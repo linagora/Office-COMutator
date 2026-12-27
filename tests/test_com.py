@@ -1842,8 +1842,10 @@ class DocumentTest(FolderTest):
             "contrat.doc": {"{{prenom}}": "", "{{nom}}": "Dupont, dit {{nom}}"},
         }
         (templates / "valeurs.json").write_text(json.dumps(values), encoding="utf-8")
+        # Comme dans la VM, où l'on note aussi les appels COM.
+        trace = ROOT / "tests" / "trace_com.py", self.folder / "appels.jsonl"
         with SERVICE.operations() as operations:
-            run(sys.executable, "-B", TYPING_CLIENT, PROG_ID, templates, output)
+            run(sys.executable, "-B", "-X", "utf8", *trace, TYPING_CLIENT, PROG_ID, templates, output)
         steps = [one["operation"] for one in operations if one["operation"] in ("create", "open", "close", "quit")]
         self.assertEqual(steps, ["create", *("open", "close") * 3, "quit"])
         # Chaque valeur tapée, et le nom des autres ordres.
@@ -2086,9 +2088,12 @@ class ReferenceTest(FolderTest):
             ("scripts/phase1.py",),
             ("scripts/phase4.py", self.folder, "word", 1),
             ("scripts/phase4.py", self.folder, "onlyoffice", 1),
+            ("scripts/replay_teamworks.py", self.folder, "word"),
+            ("scripts/replay_teamworks.py", self.folder, "onlyoffice"),
             ("tests/probe_word.py", self.folder, self.folder),
             ("tests/probe_objects.py", self.folder),
             ("tests/read_with_word.py", self.folder, self.folder),
+            ("tests/read_with_word.py", self.folder),
             ("tests/word_answers.py", "Word.Application", self.folder),
             ("tests/application_answers.py", "Word.Application", self.folder),
         )

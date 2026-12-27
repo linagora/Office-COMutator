@@ -1,8 +1,9 @@
-"""Fait ouvrir à Word les DOCX d'un moteur et ceux de la référence, dans la VM Windows.
+"""Fait ouvrir à Word des documents, dans la VM Windows. Écrit ce qu'il y lit (lectures.jsonl) et le PDF qu'il en tire.
 
-Usage : python tests/read_with_word.py DOSSIER RÉFÉRENCE
-Écrit dans DOSSIER/word/ ce que Word lit dans chacun (lectures.jsonl) et le PDF qu'il en tire. Se lance avec
-scripts/phase4.py, une fois l'adaptateur COM retiré.
+Usage : python tests/read_with_word.py DOSSIER [RÉFÉRENCE]
+Avec une référence, lit les DOCX des séries de DOSSIER et les siens, et écrit dans DOSSIER/word/. Sinon, lit les .doc de
+DOSSIER, et écrit à côté d'eux. Se lance avec scripts/phase4.py ou scripts/replay_teamworks.py, une fois l'adaptateur
+COM retiré.
 """
 
 import json
@@ -24,10 +25,12 @@ WD_EXPORT_FORMAT_PDF = 17
 WD_STATISTIC_PAGES = 2
 
 
-def main(output, reference):
+def main(output, reference=None):
+    if reference is None:
+        return read_documents({path.name: path for path in sorted(output.glob("*.doc"))}, output)
     documents = {f"reference/{path.name}": path for path in sorted(reference.glob("*.docx"))}
     documents |= {path.relative_to(output).as_posix(): path for path in sorted(output.glob("serie-*/*.docx"))}
-    read_documents(documents, output / "word")
+    return read_documents(documents, output / "word")
 
 
 def read_documents(documents, output):
@@ -80,6 +83,6 @@ def read(word, source):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
+    if len(sys.argv) not in (2, 3):
         sys.exit(__doc__)
-    main(Path(sys.argv[1]), Path(sys.argv[2]))
+    main(*map(Path, sys.argv[1:]))
