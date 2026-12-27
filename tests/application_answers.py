@@ -24,6 +24,7 @@ from check_same import content
 from damaged_docx import as_kind, damaged
 from docx_text import texts as read_texts
 from installed_adapter import refuse_if_named_word
+from old_doc import old_doc
 from probe_objects import cancel_windows
 from probe_word import (
     DEFAULT_FORMAT,
@@ -1115,10 +1116,11 @@ def ask_about_new_documents(program, folder):
 
 
 def ask_about_kinds(program, folder):
-    """Donne un DOCX, un DOTX, un DOCM et un DOTM sous chaque extension, puis enregistre un DOTX ouvert."""
+    """Donne un DOCX, un DOTX, un DOCM, un DOTM et un `.doc` sous chaque extension, puis enregistre un DOTX ouvert."""
     docx, broken = folder / "a.docx", folder / "abîmé.dotx"
     ways, dotx = {"Open": program.open, "Add": program.add}, make_dotx(docx)
     kinds = {"docx": docx.read_bytes()} | {kind: as_kind(docx.read_bytes(), kind) for kind in ("dotx", "docm", "dotm")}
+    kinds["doc"] = old_doc("Bonjour {{nom}}\r")
     for kind, template in kinds.items():
         for extension in (*kinds, "tmp"):
             path = folder / f"{kind}.{extension}"

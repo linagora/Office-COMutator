@@ -1208,19 +1208,22 @@ class ApiTest(ServiceTest):
                 session.open(as_kind(template, "dotx"), method="Add")
 
     def test_refuses_a_template_whose_extension_announces_something_else(self):
-        """Comme Word. Le service refuse aussi les macros, et un DOTX ouvert dont rien n'annonce le type."""
-        session = self.session()
+        """Comme Word. Le service refuse aussi les macros, et d'ouvrir un `.doc`, ou un DOTX que rien n'annonce."""
+        session, errors = self.session(), {code: name for name, (_, code) in ERRORS.items()}
         templates = {"docx": TEMPLATE} | {kind: as_kind(TEMPLATE, kind) for kind in ("dotx", "docm", "dotm")}
+        templates["doc"] = old_doc("Bonjour {{nom}}\r")
         for (kind, template), method in itertools.product(templates.items(), ("Open", "Add")):
             for extension in (*templates, "tmp"):
                 case = f"Documents.{method}, {kind.upper()} nommé en .{extension}"
-                arguments = {"method": method} | ({} if extension == "tmp" else {"extension": extension})
+                arguments = {"method": method} | ({} if extension in ("doc", "tmp") else {"extension": extension})
                 refusal = None
                 if "scode" in WORD_ANSWERS[case]:
-                    refusal = "wrong-extension", "."
+                    refusal = errors[WORD_ANSWERS[case]["scode"]], "."
                 elif kind in ("docm", "dotm"):
                     refusal = "not-compared", "peut contenir des macros"
-                elif (kind, method, extension) == ("dotx", "Open", "tmp"):
+                elif kind == "doc" and method == "Open":
+                    refusal = "not-compared", "Documents.Open d'un modèle dans l'ancien format de Word (.doc)"
+                elif kind == "dotx" and arguments == {"method": "Open"}:
                     refusal = "not-compared", "un DOTX sans l'extension .dotx"
                 with self.subTest(case), self.assertRefused(*refusal) if refusal else contextlib.nullcontext():
                     session.open(template, **arguments).close()

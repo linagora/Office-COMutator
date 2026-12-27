@@ -721,6 +721,8 @@
 {"case": "Documents.Add, DOCX nommé en .docm", "hresult": "0x80020009", "scode": "0x800A141F"}
 {"case": "Documents.Open, DOCX nommé en .dotm", "hresult": "0x80020009", "scode": "0x800A141F"}
 {"case": "Documents.Add, DOCX nommé en .dotm", "hresult": "0x80020009", "scode": "0x800A141F"}
+{"case": "Documents.Open, DOCX nommé en .doc", "result": "docx.doc"}
+{"case": "Documents.Add, DOCX nommé en .doc", "result": "Document"}
 {"case": "Documents.Open, DOCX nommé en .tmp", "result": "docx.tmp"}
 {"case": "Documents.Add, DOCX nommé en .tmp", "result": "Document"}
 {"case": "Documents.Open, DOTX nommé en .docx", "hresult": "0x80020009", "scode": "0x800A141F"}
@@ -731,6 +733,8 @@
 {"case": "Documents.Add, DOTX nommé en .docm", "hresult": "0x80020009", "scode": "0x800A141F"}
 {"case": "Documents.Open, DOTX nommé en .dotm", "hresult": "0x80020009", "scode": "0x800A141F"}
 {"case": "Documents.Add, DOTX nommé en .dotm", "hresult": "0x80020009", "scode": "0x800A141F"}
+{"case": "Documents.Open, DOTX nommé en .doc", "result": "dotx.doc"}
+{"case": "Documents.Add, DOTX nommé en .doc", "result": "Document"}
 {"case": "Documents.Open, DOTX nommé en .tmp", "result": "dotx.tmp"}
 {"case": "Documents.Add, DOTX nommé en .tmp", "result": "Document"}
 {"case": "Documents.Open, DOCM nommé en .docx", "hresult": "0x80020009", "scode": "0x800A141F"}
@@ -741,6 +745,8 @@
 {"case": "Documents.Add, DOCM nommé en .docm", "result": "Document"}
 {"case": "Documents.Open, DOCM nommé en .dotm", "hresult": "0x80020009", "scode": "0x800A141F"}
 {"case": "Documents.Add, DOCM nommé en .dotm", "hresult": "0x80020009", "scode": "0x800A141F"}
+{"case": "Documents.Open, DOCM nommé en .doc", "result": "docm.doc"}
+{"case": "Documents.Add, DOCM nommé en .doc", "result": "Document"}
 {"case": "Documents.Open, DOCM nommé en .tmp", "result": "docm.tmp"}
 {"case": "Documents.Add, DOCM nommé en .tmp", "result": "Document"}
 {"case": "Documents.Open, DOTM nommé en .docx", "hresult": "0x80020009", "scode": "0x800A141F"}
@@ -751,8 +757,22 @@
 {"case": "Documents.Add, DOTM nommé en .docm", "hresult": "0x80020009", "scode": "0x800A141F"}
 {"case": "Documents.Open, DOTM nommé en .dotm", "result": "dotm.dotm"}
 {"case": "Documents.Add, DOTM nommé en .dotm", "result": "Document"}
+{"case": "Documents.Open, DOTM nommé en .doc", "result": "dotm.doc"}
+{"case": "Documents.Add, DOTM nommé en .doc", "result": "Document"}
 {"case": "Documents.Open, DOTM nommé en .tmp", "result": "dotm.tmp"}
 {"case": "Documents.Add, DOTM nommé en .tmp", "result": "Document"}
+{"case": "Documents.Open, DOC nommé en .docx", "hresult": "0x80020009", "scode": "0x800A1898"}
+{"case": "Documents.Add, DOC nommé en .docx", "hresult": "0x80020009", "scode": "0x800A1898"}
+{"case": "Documents.Open, DOC nommé en .dotx", "hresult": "0x80020009", "scode": "0x800A1898"}
+{"case": "Documents.Add, DOC nommé en .dotx", "hresult": "0x80020009", "scode": "0x800A1898"}
+{"case": "Documents.Open, DOC nommé en .docm", "hresult": "0x80020009", "scode": "0x800A1898"}
+{"case": "Documents.Add, DOC nommé en .docm", "hresult": "0x80020009", "scode": "0x800A1898"}
+{"case": "Documents.Open, DOC nommé en .dotm", "hresult": "0x80020009", "scode": "0x800A1898"}
+{"case": "Documents.Add, DOC nommé en .dotm", "hresult": "0x80020009", "scode": "0x800A1898"}
+{"case": "Documents.Open, DOC nommé en .doc", "result": "doc.doc"}
+{"case": "Documents.Add, DOC nommé en .doc", "result": "Document"}
+{"case": "Documents.Open, DOC nommé en .tmp", "result": "doc.tmp"}
+{"case": "Documents.Add, DOC nommé en .tmp", "result": "Document"}
 {"case": "Documents.Open, DOTX abîmé", "hresult": "0x80020009", "scode": "0x800A1401"}
 {"case": "Documents.Add, DOTX abîmé", "hresult": "0x80020009", "scode": "0x800A13E9"}
 {"case": "DOTX ouvert, SaveAs2, format 16", "result": null, "seen": "document"}
