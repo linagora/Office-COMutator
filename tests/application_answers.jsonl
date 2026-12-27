@@ -783,6 +783,84 @@
 {"case": "DOTX ouvert, SaveAs2, format 12", "result": null, "seen": "document"}
 {"case": "DOTX ouvert, SaveAs2 sans format, ensuite", "result": null, "seen": "document"}
 {"case": "DOTX ouvert, Save, ensuite", "result": null, "seen": "document"}
+{"case": "DOC ouvert, puis un remplacement", "result": {"Name": "ancien.doc", "FullName": "…\\ancien.doc", "Path": "…", "ReadOnly": false, "Saved": false}, "seen": [{}, "ancien format", false]}
+{"case": "DOC ouvert, Save", "result": null, "seen": [{}, "ancien format", true]}
+{"case": "DOC ouvert, Save, de nouveau", "result": null, "seen": [{}, "ancien format", true]}
+{"case": "DOC ouvert, Saved = True, puis Save", "result": null, "seen": [{}, "ancien format", true]}
+{"case": "DOC ouvert, en lecture seule, Save", "hresult": "0x80020009", "scode": "0x800A1423", "seen": [{}, "ancien format", false]}
+{"case": "DOC ouvert, SaveAs2, sans format, nom rendu", "result": null, "seen": [{"rendu.doc": "ancien format"}, "ancien format", false]}
+{"case": "DOC ouvert, SaveAs2, sans format, nom rendu.docx", "hresult": "0x80020009", "scode": "0x800A1896", "seen": [{}, "ancien format", false]}
+{"case": "DOC ouvert, SaveAs2, sans format, nom rendu.doc", "result": null, "seen": [{"rendu.doc": "ancien format"}, "ancien format", false]}
+{"case": "DOC ouvert, SaveAs2, sans format, dans son fichier", "result": null, "seen": [{}, "ancien format", true]}
+{"case": "DOC ouvert, SaveAs2, sans format, nom omis", "result": null, "seen": [{}, "ancien format", true]}
+{"case": "DOC ouvert, SaveAs2, format 0, nom rendu", "result": null, "seen": [{"rendu.doc": "ancien format"}, "ancien format", false]}
+{"case": "DOC ouvert, SaveAs2, format 0, nom rendu.docx", "hresult": "0x80020009", "scode": "0x800A1896", "seen": [{}, "ancien format", false]}
+{"case": "DOC ouvert, SaveAs2, format 0, nom rendu.doc", "result": null, "seen": [{"rendu.doc": "ancien format"}, "ancien format", false]}
+{"case": "DOC ouvert, SaveAs2, format 0, dans son fichier", "result": null, "seen": [{}, "ancien format", true]}
+{"case": "DOC ouvert, SaveAs2, format 0, nom omis", "result": null, "seen": [{}, "ancien format", true]}
+{"case": "DOC ouvert, SaveAs2, format 12, nom rendu", "result": null, "seen": [{"rendu.docx": "DOCX"}, "ancien format", false]}
+{"case": "DOC ouvert, SaveAs2, format 12, nom rendu.docx", "result": null, "seen": [{"rendu.docx": "DOCX"}, "ancien format", false]}
+{"case": "DOC ouvert, SaveAs2, format 12, nom rendu.doc", "result": null, "seen": [{"rendu.doc": "DOCX"}, "ancien format", false]}
+{"case": "DOC ouvert, SaveAs2, format 12, dans son fichier", "result": null, "seen": [{}, "DOCX", true]}
+{"case": "DOC ouvert, SaveAs2, format 12, nom omis", "result": null, "seen": [{}, "DOCX", true]}
+{"case": "DOC ouvert, SaveAs2, format 16, nom rendu", "result": null, "seen": [{"rendu.docx": "DOCX"}, "ancien format", false]}
+{"case": "DOC ouvert, SaveAs2, format 16, nom rendu.docx", "result": null, "seen": [{"rendu.docx": "DOCX"}, "ancien format", false]}
+{"case": "DOC ouvert, SaveAs2, format 16, nom rendu.doc", "result": null, "seen": [{"rendu.doc": "DOCX"}, "ancien format", false]}
+{"case": "DOC ouvert, SaveAs2, format 16, dans son fichier", "result": null, "seen": [{}, "DOCX", true]}
+{"case": "DOC ouvert, SaveAs2, format 16, nom omis", "result": null, "seen": [{}, "DOCX", true]}
+{"case": "DOC ouvert, SaveAs2, format 17, nom rendu", "result": null, "seen": [{"rendu.pdf": "PDF"}, "ancien format", false]}
+{"case": "DOC ouvert, SaveAs2, format 17, nom rendu.docx", "result": null, "seen": [{"rendu.docx": "PDF"}, "ancien format", false]}
+{"case": "DOC ouvert, SaveAs2, format 17, nom rendu.doc", "result": null, "seen": [{"rendu.doc": "PDF"}, "ancien format", false]}
+{"case": "DOC ouvert, SaveAs2, format 17, dans son fichier", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [{}, "ancien format", false]}
+{"case": "DOC ouvert, SaveAs2, format 17, nom omis", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [{}, "ancien format", false]}
+{"case": "DOC ouvert, SaveAs, sans format, nom rendu.doc", "result": null, "seen": [{"rendu.doc": "ancien format"}, "ancien format", false]}
+{"case": "DOC ouvert, ExportAsFixedFormat, nom rendu", "result": null, "seen": [{"rendu.pdf": "PDF"}, "ancien format", false]}
+{"case": "DOC ouvert, ExportAsFixedFormat, dans son fichier", "hresult": "0x80020009", "scode": "0x80004005", "seen": [{}, "ancien format", false]}
+{"case": "DOC ouvert, puis un DOCX", "result": {"Name": "rendu.docx", "FullName": "…\\rendu.docx", "Path": "…", "ReadOnly": false, "Saved": true}, "seen": [{"rendu.docx": "DOCX"}, "ancien format", false]}
+{"case": "DOC ouvert, puis un DOCX, puis Save", "result": null, "seen": [{"rendu.docx": "DOCX"}, "ancien format", false]}
+{"case": "DOC ouvert, puis un DOCX, puis SaveAs2 sans format", "result": null, "seen": [{"rendu-2.docx": "DOCX", "rendu.docx": "DOCX"}, "ancien format", false]}
+{"case": "DOC ouvert, puis un PDF", "result": {"Name": "ancien.doc", "FullName": "…\\ancien.doc", "Path": "…", "ReadOnly": false, "Saved": false}, "seen": [{"rendu.pdf": "PDF"}, "ancien format", false]}
+{"case": "DOC ouvert, puis un PDF, puis Save", "result": null, "seen": [{"rendu.pdf": "PDF"}, "ancien format", true]}
+{"case": "DOC ouvert, puis un PDF, puis SaveAs2 sans format", "result": null, "seen": [{"rendu-2.doc": "ancien format", "rendu.pdf": "PDF"}, "ancien format", false]}
+{"case": "DOCX nommé en .doc ouvert, puis un remplacement", "result": {"Name": "ancien.doc", "FullName": "…\\ancien.doc", "Path": "…", "ReadOnly": false, "Saved": false}, "seen": [{}, "DOCX", false]}
+{"case": "DOCX nommé en .doc ouvert, Save", "result": null, "seen": [{}, "DOCX", true]}
+{"case": "DOCX nommé en .doc ouvert, Save, de nouveau", "result": null, "seen": [{}, "DOCX", true]}
+{"case": "DOCX nommé en .doc ouvert, Saved = True, puis Save", "result": null, "seen": [{}, "DOCX", false]}
+{"case": "DOCX nommé en .doc ouvert, en lecture seule, Save", "hresult": "0x80020009", "scode": "0x800A1423", "seen": [{}, "DOCX", false]}
+{"case": "DOCX nommé en .doc ouvert, SaveAs2, sans format, nom rendu", "result": null, "seen": [{"rendu.docx": "DOCX"}, "DOCX", false]}
+{"case": "DOCX nommé en .doc ouvert, SaveAs2, sans format, nom rendu.docx", "result": null, "seen": [{"rendu.docx": "DOCX"}, "DOCX", false]}
+{"case": "DOCX nommé en .doc ouvert, SaveAs2, sans format, nom rendu.doc", "result": null, "seen": [{"rendu.doc": "DOCX"}, "DOCX", false]}
+{"case": "DOCX nommé en .doc ouvert, SaveAs2, sans format, dans son fichier", "result": null, "seen": [{}, "DOCX", true]}
+{"case": "DOCX nommé en .doc ouvert, SaveAs2, sans format, nom omis", "result": null, "seen": [{}, "DOCX", true]}
+{"case": "DOCX nommé en .doc ouvert, SaveAs2, format 0, nom rendu", "result": null, "seen": [{"rendu.doc": "ancien format"}, "DOCX", false]}
+{"case": "DOCX nommé en .doc ouvert, SaveAs2, format 0, nom rendu.docx", "hresult": "0x80020009", "scode": "0x800A1896", "seen": [{}, "DOCX", false]}
+{"case": "DOCX nommé en .doc ouvert, SaveAs2, format 0, nom rendu.doc", "result": null, "seen": [{"rendu.doc": "ancien format"}, "DOCX", false]}
+{"case": "DOCX nommé en .doc ouvert, SaveAs2, format 0, dans son fichier", "result": null, "seen": [{}, "ancien format", true]}
+{"case": "DOCX nommé en .doc ouvert, SaveAs2, format 0, nom omis", "result": null, "seen": [{}, "ancien format", true]}
+{"case": "DOCX nommé en .doc ouvert, SaveAs2, format 12, nom rendu", "result": null, "seen": [{"rendu.docx": "DOCX"}, "DOCX", false]}
+{"case": "DOCX nommé en .doc ouvert, SaveAs2, format 12, nom rendu.docx", "result": null, "seen": [{"rendu.docx": "DOCX"}, "DOCX", false]}
+{"case": "DOCX nommé en .doc ouvert, SaveAs2, format 12, nom rendu.doc", "result": null, "seen": [{"rendu.doc": "DOCX"}, "DOCX", false]}
+{"case": "DOCX nommé en .doc ouvert, SaveAs2, format 12, dans son fichier", "result": null, "seen": [{}, "DOCX", true]}
+{"case": "DOCX nommé en .doc ouvert, SaveAs2, format 12, nom omis", "result": null, "seen": [{}, "DOCX", true]}
+{"case": "DOCX nommé en .doc ouvert, SaveAs2, format 16, nom rendu", "result": null, "seen": [{"rendu.docx": "DOCX"}, "DOCX", false]}
+{"case": "DOCX nommé en .doc ouvert, SaveAs2, format 16, nom rendu.docx", "result": null, "seen": [{"rendu.docx": "DOCX"}, "DOCX", false]}
+{"case": "DOCX nommé en .doc ouvert, SaveAs2, format 16, nom rendu.doc", "result": null, "seen": [{"rendu.doc": "DOCX"}, "DOCX", false]}
+{"case": "DOCX nommé en .doc ouvert, SaveAs2, format 16, dans son fichier", "result": null, "seen": [{}, "DOCX", true]}
+{"case": "DOCX nommé en .doc ouvert, SaveAs2, format 16, nom omis", "result": null, "seen": [{}, "DOCX", true]}
+{"case": "DOCX nommé en .doc ouvert, SaveAs2, format 17, nom rendu", "result": null, "seen": [{"rendu.pdf": "PDF"}, "DOCX", false]}
+{"case": "DOCX nommé en .doc ouvert, SaveAs2, format 17, nom rendu.docx", "result": null, "seen": [{"rendu.docx": "PDF"}, "DOCX", false]}
+{"case": "DOCX nommé en .doc ouvert, SaveAs2, format 17, nom rendu.doc", "result": null, "seen": [{"rendu.doc": "PDF"}, "DOCX", false]}
+{"case": "DOCX nommé en .doc ouvert, SaveAs2, format 17, dans son fichier", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [{}, "DOCX", false]}
+{"case": "DOCX nommé en .doc ouvert, SaveAs2, format 17, nom omis", "hresult": "0x80020009", "scode": "0x800A1066", "seen": [{}, "DOCX", false]}
+{"case": "DOCX nommé en .doc ouvert, SaveAs, sans format, nom rendu.doc", "result": null, "seen": [{"rendu.doc": "DOCX"}, "DOCX", false]}
+{"case": "DOCX nommé en .doc ouvert, ExportAsFixedFormat, nom rendu", "result": null, "seen": [{"rendu.pdf": "PDF"}, "DOCX", false]}
+{"case": "DOCX nommé en .doc ouvert, ExportAsFixedFormat, dans son fichier", "hresult": "0x80020009", "scode": "0x80004005", "seen": [{}, "DOCX", false]}
+{"case": "DOCX nommé en .doc ouvert, puis un DOCX", "result": {"Name": "rendu.docx", "FullName": "…\\rendu.docx", "Path": "…", "ReadOnly": false, "Saved": true}, "seen": [{"rendu.docx": "DOCX"}, "DOCX", false]}
+{"case": "DOCX nommé en .doc ouvert, puis un DOCX, puis Save", "result": null, "seen": [{"rendu.docx": "DOCX"}, "DOCX", false]}
+{"case": "DOCX nommé en .doc ouvert, puis un DOCX, puis SaveAs2 sans format", "result": null, "seen": [{"rendu-2.docx": "DOCX", "rendu.docx": "DOCX"}, "DOCX", false]}
+{"case": "DOCX nommé en .doc ouvert, puis un PDF", "result": {"Name": "ancien.doc", "FullName": "…\\ancien.doc", "Path": "…", "ReadOnly": false, "Saved": false}, "seen": [{"rendu.pdf": "PDF"}, "DOCX", false]}
+{"case": "DOCX nommé en .doc ouvert, puis un PDF, puis Save", "result": null, "seen": [{"rendu.pdf": "PDF"}, "DOCX", true]}
+{"case": "DOCX nommé en .doc ouvert, puis un PDF, puis SaveAs2 sans format", "result": null, "seen": [{"rendu-2.docx": "DOCX", "rendu.pdf": "PDF"}, "DOCX", false]}
 {"case": "a.dotx par Add, rempli : parties autres que celles du DOCX ouvert", "result": ["docProps/app.xml", "docProps/core.xml", "word/_rels/settings.xml.rels", "word/settings.xml"]}
 {"case": "a.dotx par Open, rempli : parties autres que celles du DOCX ouvert", "result": ["docProps/app.xml", "word/settings.xml"]}
 {"case": "a.docx par Add, rempli : parties autres que celles du DOCX ouvert", "result": ["docProps/core.xml"]}

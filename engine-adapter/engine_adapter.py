@@ -299,18 +299,16 @@ def open_document(name, template, method="Open", extension=None):
     """Ouvre un document, s'il reste une place. Il l'occupe dès maintenant, car d'autres peuvent s'ouvrir aussi.
 
     Avec la méthode « Add », c'est un nouveau document, fait d'après ce modèle. `extension` est celle du modèle, si elle
-    annonce ce qu'il contient.
+    annonce ce qu'il contient. Dit si l'original est dans l'ancien format de Word.
     """
     with documents_lock:
         if len(documents) >= MAX_DOCUMENTS:
             raise TooManyDocuments
         documents[name] = document = Document()
-    text = None
-    if is_old_format(template):
+    is_old = is_old_format(template)
+    if is_old:
         if extension:
             raise OldFormat
-        if method != "Add":
-            raise Unsupported("Documents.Open d'un modèle dans l'ancien format de Word (.doc)")
         with conversion_lock:
             text = read_original(template)
             if text is None:
@@ -321,7 +319,7 @@ def open_document(name, template, method="Open", extension=None):
     kind = read_kind(template, MAX_UNPACKED_SIZE)
     if not kind:
         raise CorruptedTemplate
-    if text is not None:
+    if is_old:
         check_conversion(text, io.BytesIO(template))
     if extension not in (kind, None):
         raise WrongExtension
@@ -335,6 +333,7 @@ def open_document(name, template, method="Open", extension=None):
             raise Unsupported("le modèle est un DOTX sans l'extension .dotx")
         template = as_docx(template)
     document.open(template, method == "Add")
+    return is_old
 
 
 def close(name):
@@ -421,7 +420,7 @@ class Handler(BaseHTTPRequestHandler):
             raise UnknownDocument
         match action:
             case "open":
-                open_document(name, content, **arguments)
+                return json.dumps(open_document(name, content, **arguments)).encode()
             case "replace":
                 return json.dumps(document.replace(**json.loads(content))).encode()
             case "home":

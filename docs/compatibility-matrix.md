@@ -21,13 +21,13 @@ L'adaptateur COM sert les applications qui ouvrent un modèle ou en tirent un no
 | Demande de l'objet `Application` | Sous le nom `PocWord.Application` et, [sur demande](../README.md#répondre-au-nom-de-word), sous celui de Word | Un nouvel objet à chaque demande, jamais celui d'une autre application | [Demande](#demande-de-wordapplication) |
 | `Application.Visible`, `DisplayAlerts` | Lecture et écriture | Aucune fenêtre ne s'affiche | [Appels](#appels-de-lapplication-cliente) |
 | `Application.Version`, `ActiveDocument` | Lecture | Aucun | [Documents ouverts](#documents-ouverts) |
-| `Documents.Open` | DOCX et DOTX, avec les 16 arguments à leurs valeurs courantes | Certains modèles sont refusés, comme ceux d'un autre format | [Ouverture](#ouverture), [modèles refusés](#modèles-refusés-à-louverture) |
+| `Documents.Open` | DOCX, DOTX et `.doc`, avec les 16 arguments à leurs valeurs courantes | Certains modèles sont refusés, comme ceux d'un autre format. Un `.doc` ne s'enregistre que sous un autre nom, en DOCX ou en PDF | [Ouverture](#ouverture), [`.doc` ouvert](#doc-ouvert), [modèles refusés](#modèles-refusés-à-louverture) |
 | `Documents.Add` | Nouveau document d'après un DOCX, un DOTX ou un `.doc` | Refusé sans modèle, avec `NewTemplate=True`, d'après un DOTX dont Word recalculerait un champ, et d'après un `.doc` que la conversion en DOCX ne rendrait pas en entier | [Nouveau document](#nouveau-document), [modèles refusés](#modèles-refusés-à-louverture) |
 | `Documents.Count`, `Item` et `For Each` ; `Document.Activate`, `Name`, `Path`, `FullName`, `ReadOnly`, `Saved` | Les documents que l'application cliente a ouverts ou créés | Un fichier ouvert sous son nom court prend son nom long | [Documents ouverts](#documents-ouverts) |
 | `Find` de `Document.Content`, de `Document.Range()` ou de `Application.Selection`, ses propriétés et `Execute` | Remplacement de toutes les occurrences (`Replace=2`) d'un texte du corps | Aucune mise en forme à chercher ou à mettre. Parmi les options de recherche, seul `MatchCase` peut valoir `True` : ni mot entier, ni caractères génériques, ni recherche vers l'arrière. Un mot ordinaire demande `MatchCase` | [Remplacement](#remplacement), [plage et sélection](#plage-et-sélection) |
 | `Selection.HomeKey`, `Selection.Find.Execute` sans remplacement, et `Selection.TypeText` | Retour au début du document (`Unit=6`), recherche d'un texte, une occurrence après l'autre, et saisie à sa place | `HomeKey` ne dit pas de combien la sélection a bougé. Après un remplacement, il faut souvent revenir au début. `TypeText` n'écrit qu'à la place d'un texte trouvé. `Content` et `Range()` ne cherchent pas sans remplacer | [Plage et sélection](#plage-et-sélection) |
 | `Document.SaveAs2`, `SaveAs` | DOCX (`12`, `16`) et PDF (`17`) | Autres formats refusés. Une partie de la mise en forme se perd | [Enregistrement](#enregistrement), [mise en forme](#mise-en-forme-perdue-par-les-moteurs) |
-| `Document.Save` | DOCX, dans le fichier du document | En lecture seule, une erreur au lieu d'une fenêtre. Refusé pour un nouveau document sans fichier | [`Save`](#save-et-arguments-courants) |
+| `Document.Save` | DOCX, dans le fichier du document | En lecture seule, une erreur au lieu d'une fenêtre. Refusé pour un nouveau document sans fichier, et pour un `.doc` | [`Save`](#save-et-arguments-courants), [`.doc` ouvert](#doc-ouvert) |
 | `Document.ExportAsFixedFormat` | PDF (`17`) du document entier | XPS et choix de pages refusés. Le PDF de certains documents est refusé, et les lignes changent de place si une police manque | [PDF](#pdf) |
 | `Document.PrintOut` | Non | Refusé, avec un message qui dit que rien n'a été imprimé. Le document reste ouvert et peut encore être enregistré | |
 | `Document.Close`, `Application.Quit` | Sans enregistrer (`SaveChanges=0`, ou omis si rien ne serait perdu) | Refusés quand Word enregistrerait, ou poserait une question à l'écran | [Fermeture](#fermeture-sans-savechanges) |
@@ -296,7 +296,6 @@ L'adaptateur COM répond de même, sauf dans ces cas :
 | Enregistrer dans le DOCX d'où vient le document | accepté | erreur `0x800A1421`, comme pour un DOTX |
 | `Documents.Open` de ce DOTX ou de ce DOCX, tant que le document est ouvert | non demandé | refusé |
 | Sur un DOTX ouvert, `SaveAs2` sans `FileFormat`, ou `Save` après un changement | enregistre un DOTX | refusé ; DOCX avec `FileFormat=12` ou `16`, comme Word, même dans ce DOTX |
-| `Documents.Open` d'un `.doc` | l'ouvre ; `Save`, ou `SaveAs2` sans `FileFormat`, garde l'ancien format | refusé |
 
 Rempli puis enregistré en DOCX, un nouveau document a le même texte que son modèle rempli avec `Documents.Open`. Il en va de même pour un DOTX ouvert et le DOCX de même contenu. Seuls changent :
 
@@ -304,6 +303,23 @@ Rempli puis enregistré en DOCX, un nouveau document a le même texte que son mo
 - **Auteur, avec `Documents.Add`** : celui du modèle disparaît, du PDF aussi. Word met son utilisateur à la place, l'adaptateur moteur ne met rien. Titre, sujet et mots-clés restent.
 - **Traces du DOTX, dans Word seulement** : son nom, un réglage de coupure des mots et, avec `Documents.Add`, son chemin.
 - **Zones de texte, dans Word seulement** : avec `Documents.Add`, elles sont écrites dans l'ancien format, avec le même texte.
+
+### `.doc` ouvert
+
+`Documents.Open` ouvre aussi un `.doc`, l'ancien format de Word (97 à 2003), et fait les mêmes [refus](#modèles-refusés-à-louverture) que `Documents.Add`. Le service lit ce format mais ne l'écrit pas : l'adaptateur COM ne change donc jamais ce fichier. Word, lui, garde l'ancien format tant qu'aucun autre n'est demandé.
+
+| Sur un `.doc` ouvert | Word | Adaptateur COM |
+|---|---|---|
+| `SaveAs2` sous un autre nom, avec `FileFormat` à `12`, `16` ou `17` | un DOCX ou un PDF | comme Word |
+| `ExportAsFixedFormat` sous un autre nom | un PDF | comme Word |
+| `Save`, même si `Saved` vaut `True` | réécrit le fichier dans l'ancien format | refusé |
+| `SaveAs2` ou `SaveAs`, sans `FileFormat` ou avec `0` | écrit l'ancien format ; erreur `0x800A1896` sous un nom en `.docx` | refusé |
+| `SaveAs2` dans ce fichier, avec `12` ou `16` | y met un DOCX | refusé |
+| `SaveAs2` et `ExportAsFixedFormat` dans ce fichier, en PDF | erreurs `0x800A1066` et `0x80004005` | comme Word |
+
+Une fois enregistré en DOCX, c'est un document comme un autre, dans son nouveau fichier : `Save`, ou `SaveAs2` sans `FileFormat`, y met un DOCX. Mais, tant qu'il est ouvert, ni lui ni un autre document ne peut remplacer le `.doc` ; Word n'a pas été interrogé sur ce cas. Après un PDF, rien ne change.
+
+Un DOCX nommé en `.doc`, comme [ceux du service](#enregistrement), s'ouvre et s'enregistre comme tout autre DOCX, dans Word aussi.
 
 ## Erreurs
 
@@ -569,12 +585,12 @@ Le proxy traite chaque demande comme venant d'un objet neuf. L'adaptateur COM re
 
 - il ajoute `.docx` ou `.pdf`, selon le format, à un nom qui ne contient aucun point : `nom` devient `nom.pdf`, mais `nom.prenom` et `nom.docx` restent tels quels, même pour un PDF, et `nom.` devient `nom` ;
 - il fait partir un nom relatif du dossier « Documents », comme [à l'ouverture](#ouverture) ;
-- sans nom, `SaveAs2` enregistre un DOCX dans le fichier ouvert, sauf si le document est en lecture seule ;
+- sans nom, `SaveAs2` enregistre un DOCX dans le fichier ouvert, sauf en lecture seule ou pour un [`.doc`](#doc-ouvert) ;
 - après un DOCX, c'est ce nouveau fichier qui est ouvert, et non plus le modèle : il n'est plus en lecture seule, et rouvrir le modèle donne un autre document. Après un PDF, rien ne change, sauf pour un [nouveau document](#nouveau-document).
 
 Un nom peut avoir des barres obliques, comme `C:/sorties/a.pdf`. L'adaptateur COM l'accepte toujours. Word a refusé un tel nom pour un PDF dans sept relevés sur neuf, avec l'erreur d'un fichier impossible à écrire. Il l'a accepté dans les deux autres, et dans des essais plus courts. La cause n'est pas connue.
 
-Word accepte les formats -1 à 26 dans `SaveAs2`, 17 (PDF) et 18 (XPS) dans `ExportAsFixedFormat`. Sans `FileFormat`, ou avec `16`, son format par défaut, il enregistre le même DOCX qu'avec `12`, sauf un [DOTX ouvert](#nouveau-document) sans `FileFormat`. Le proxy refuse les formats qu'il ne produit pas.
+Word accepte les formats -1 à 26 dans `SaveAs2`, 17 (PDF) et 18 (XPS) dans `ExportAsFixedFormat`. Sans `FileFormat`, ou avec `16`, son format par défaut, il enregistre le même DOCX qu'avec `12`, sauf un [DOTX](#nouveau-document) ou un [`.doc`](#doc-ouvert) ouvert, sans `FileFormat`. Le proxy refuse les formats qu'il ne produit pas.
 
 **Un fichier enregistré sous un nom en `.doc` contient lui aussi un DOCX**, comme avec Word, que le document vienne d'un DOCX ouvert ou d'un modèle. Word l'ouvre sans message : essayé avec neuf documents de chaque moteur et un des siens. Un Word d'avant 2007, ou un logiciel qui attend l'ancien format, ne le lira pas. Le [journal](../README.md#lire-le-journal) de l'adaptateur COM signale donc chacun de ces enregistrements. L'ancien format, que Word écrit avec `FileFormat=0`, est refusé : aucun des deux moteurs ne l'écrit.
 
@@ -636,7 +652,7 @@ Ces contrôles ne voient pas tout : des lettres accentuées qui n'ont pas la mê
 
 ## Modèles refusés à l'ouverture
 
-Sauf pour les quatre premiers, les moteurs en perdent ou changent le contenu, ou n'y remplacent pas le texte et n'y mettent pas les champs à jour comme Word. Le message nomme ce qui est en cause. Word, lui, les ouvre tous, sauf un modèle à mot de passe : il le demande à l'écran. Certains ne lui ont pas été soumis :
+Sauf pour les trois premiers, les moteurs en perdent ou changent le contenu, ou n'y remplacent pas le texte et n'y mettent pas les champs à jour comme Word. Le message nomme ce qui est en cause. Word, lui, les ouvre tous, sauf un modèle à mot de passe : il le demande à l'écran. Certains ne lui ont pas été soumis :
 
 - le `.doc` qui contient des macros, un sous-document, un déplacement suivi, un balisage XML personnalisé ou des millions de caractères, et celui d'avant Word 97 ;
 - le document importé, le sous-document et le contrôle de texte enrichi lié à des données ;
@@ -649,8 +665,7 @@ La liste des modèles refusés :
 - **Macros** : DOCM et DOTM, qui peuvent en contenir. Rien n'y a été comparé à Word.
 - **RTF, HTML ou XML nommé `.doc`** : Word l'ouvre. Rien n'y a été comparé non plus.
 - **DOTX sans l'extension `.dotx`**, comme `modele.tmp`, avec `Documents.Open` : Word l'enregistre en DOTX si l'application cliente ne donne pas de format. `Documents.Add` l'accepte.
-- **`.doc` donné à `Documents.Open`** : de même, Word l'enregistre dans l'ancien format, que les moteurs n'écrivent pas. `Documents.Add` l'accepte.
-- **`.doc` donné à [`Documents.Add`](#nouveau-document)** : le service le [convertit en DOCX](adr/0007-modeles-doc-lus-par-le-moteur.md), auquel s'applique tout le reste de cette liste. Il le refuse si la conversion perd du texte, un trait d'union insécable, une cellule de tableau, une image ou un autre dessin. Il refuse aussi un champ verrouillé, un champ `DOCPROPERTY`, dont la conversion peut perdre la propriété, et des mises en forme ajoutées par un enregistrement rapide, qu'elle perd. Il refuse enfin des macros, un mot de passe, un tableau dans un tableau, un modèle `.dot`, un format d'avant Word 97 et un texte de plus de trois millions de caractères environ, trop long pour être converti.
+- **`.doc`** : le service le [convertit en DOCX](adr/0007-modeles-doc-lus-par-le-moteur.md), auquel s'applique tout le reste de cette liste. Il le refuse si la conversion perd du texte, un trait d'union insécable, une cellule de tableau, une image ou un autre dessin. Il refuse aussi un champ verrouillé, un champ `DOCPROPERTY`, dont la conversion peut perdre la propriété, et des mises en forme ajoutées par un enregistrement rapide, qu'elle perd. Il refuse enfin des macros, un mot de passe, un tableau dans un tableau, un modèle `.dot`, un format d'avant Word 97 et un texte de plus de trois millions de caractères environ, trop long pour être converti.
 - **DOTX donné à [`Documents.Add`](#nouveau-document)** : tout champ que Word met alors à jour, comme `AUTHOR`, `CREATEDATE`, `IF`, `MERGEFIELD` ou `REF`. Sont acceptés ceux dont Word garde le résultat, comme `HYPERLINK`, `PAGE`, `TOC`, un calcul ou un champ de formulaire ([liste](../engine-adapter/fields.py)). `NUMPAGES` ne l'est que dans un en-tête ou un pied de page. `DATE` et `TIME` suivent la même règle que dans un DOCX.
 - **Suivi des modifications** : suivi activé, déplacement, cellule de tableau insérée ou supprimée, contrôle de contenu inséré ou supprimé.
 - **Contrôles de contenu** : groupe verrouillé, contrôle autour d'une ligne ou d'une cellule de tableau, contrôle lié à une propriété du document ou à des données XML. Word remplace aussi le repère dans la propriété ou dans les données ; les moteurs l'y laissent, et Word l'afficherait de nouveau à l'ouverture du document rendu.

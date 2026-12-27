@@ -14,3 +14,4 @@ Des applications livrent encore des modèles dans l'ancien format de Word (`.doc
 - Un petit fichier piégé peut faire prendre au convertisseur toute la mémoire du conteneur. Il ne traite donc qu'un modèle à la fois, avec une mémoire limitée.
 - Une personne qui a un Word d'avant 2007, ou un logiciel qui attend l'ancien format, ne lira pas ces documents, même enregistrés sous un nom en `.doc`.
 - L'ancien format demandé expressément est refusé.
+- Un `.doc` ouvert puis rempli ne s'enregistre que sous un autre nom, dans un format demandé. L'adaptateur COM ne remplace jamais ce fichier : une personne pourrait ne plus pouvoir lire le sien.

@@ -74,8 +74,8 @@ public sealed class WordDocuments : ComObject
             byte[] template = Files.Read(path);
             document?.CloseWithoutSaving();
             bool isReadOnly = IsTrue(arguments, "ReadOnly") || !Files.CanWrite(path);
-            string identifier = session.Open("Open", path, template);
-            document = new WordDocument(this, session, identifier, path) { ReadOnly = isReadOnly };
+            var (identifier, isOldFormat) = session.Open("Open", path, template);
+            document = new WordDocument(this, session, identifier, path, isOldFormat) { ReadOnly = isReadOnly };
         }
         return Show(document, arguments);
     }
@@ -100,7 +100,7 @@ public sealed class WordDocuments : ComObject
             // Word en copierait aussi les changements qui ne sont pas enregistrés.
             throw new WordError(WordError.Refused, "Ce modèle est ouvert comme document : le fermer d'abord.");
         }
-        string identifier = session.Open("Add", path, ReadTemplate(path));
+        string identifier = session.Open("Add", path, ReadTemplate(path)).Identifier;
         lastNumber++;
         var document = new WordDocument(this, session, identifier, "Document" + lastNumber) { Template = path };
         return Show(document, arguments);
@@ -156,6 +156,18 @@ public sealed class WordDocuments : ComObject
     internal bool IsTemplate(string path)
     {
         return Opened.Any(document => document.Template != null && Files.AreSame(document.Template, path));
+    }
+
+    /// <summary>
+    /// Refuse d'écrire sur un .doc de l'ancien format, que le service ne sait pas écrire, tant que le document qui en
+    /// vient est ouvert. Peu importe lequel est enregistré, et si le premier l'a déjà été sous un autre nom.
+    /// </summary>
+    internal void ProtectOldFormat(string path)
+    {
+        if (Opened.Any(document => document.OldFormatFile != null && Files.AreSame(document.OldFormatFile, path)))
+        {
+            throw new WordError(WordError.Refused, "Un .doc ouvert n'est jamais remplacé : donner un autre nom.");
+        }
     }
 
     static bool IsTrue(Dictionary<string, object> arguments, string name, bool otherwise = false)

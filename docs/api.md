@@ -51,13 +51,13 @@ Réponse : `{}`. `word` est la seule application imitée. Créer de nouveau une 
 
 ### Ouvrir un document
 
-Le contenu de la demande est celui du modèle : un DOCX, un DOTX ou, avec `method=Add`, un `.doc` (Word 97 à 2003). Ni son chemin ni son nom ne sont envoyés, sauf l'extension.
+Le contenu de la demande est celui du modèle : un DOCX, un DOTX ou un `.doc` (Word 97 à 2003). Ni son chemin ni son nom ne sont envoyés, sauf l'extension.
 
 ```json
-{"document": "9f2c41d07b6e4a5f8c3d1e0a72b59c64"}
+{"document": "9f2c41d07b6e4a5f8c3d1e0a72b59c64", "old_format": false}
 ```
 
-Cet identifiant ne vaut que dans la session. Un modèle abîmé, ou que le moteur ne rendrait pas comme Word, est refusé ([liste](compatibility-matrix.md#modèles-refusés-à-louverture)).
+Cet identifiant ne vaut que dans la session. `old_format` vaut `true` pour un `.doc` dans l'ancien format de Word, que le service lit mais n'écrit pas : ne jamais [remplacer ce fichier](compatibility-matrix.md#doc-ouvert). Un modèle abîmé, ou que le moteur ne rendrait pas comme Word, est refusé ([liste](compatibility-matrix.md#modèles-refusés-à-louverture)).
 
 Deux arguments peuvent suivre l'adresse, comme `/v1/sessions/{session}/documents?method=Add&extension=dotx` :
 
@@ -251,7 +251,7 @@ Comme Word, l'adaptateur COM rend `0x80010108` et `0x800706BA` directement, comm
 | `Selection.TypeText` | taper |
 | `Document.SaveAs2`, `Document.ExportAsFixedFormat` | enregistrer, puis écrire le fichier |
 | `Document.SaveAs` | de même ; le proxy reçoit la même demande que pour `SaveAs2` |
-| `Document.Save` | rien si `Saved` vaut `True` ; sinon, comme `SaveAs2` dans le fichier ouvert |
+| `Document.Save` | rien si `Saved` vaut `True`, sauf pour un [`.doc` ouvert](compatibility-matrix.md#doc-ouvert), refusé ; sinon, comme `SaveAs2` dans le fichier ouvert |
 | `Document.Close` | fermer le document |
 | `Application.Quit` | quitter |
 
@@ -260,7 +260,7 @@ Il envoie au proxy chaque argument donné par l'application cliente, sous son [n
 Un argument omis n'arrive pas, ou arrive comme une erreur `DISP_E_PARAMNOTFOUND` (`0x80020004`). L'adaptateur COM complète alors la demande :
 
 - `Find.Execute` : avec la [propriété](compatibility-matrix.md#arguments-omis) du même objet `Find` ;
-- `Document.SaveAs2`, `Document.SaveAs` et `Document.Save` : avec `FileFormat=12`, sauf pour un [DOTX ouvert](compatibility-matrix.md#nouveau-document), que Word enregistre en DOTX : refuser ;
+- `Document.SaveAs2`, `Document.SaveAs` et `Document.Save` : avec `FileFormat=12`, sauf pour un [DOTX](compatibility-matrix.md#nouveau-document) ou un [`.doc`](compatibility-matrix.md#doc-ouvert) ouvert, dont Word garde le format : refuser ;
 - `Document.Close` et `Application.Quit` : avec `SaveChanges=0`, si [rien ne serait perdu](compatibility-matrix.md#fermeture-sans-savechanges).
 
 Il n'envoie pas les autres arguments omis. Il n'envoie jamais `null` : pour le proxy, c'est un argument omis, alors que Word distingue les deux ([détail](compatibility-matrix.md#valeurs-inattendues)).
@@ -274,7 +274,7 @@ L'adaptateur COM règle seul le reste :
 - une valeur de `TypeText` qui n'est pas un texte : rendre l'[erreur de Word](compatibility-matrix.md#valeurs-inattendues) ;
 - les valeurs d'un [type jamais comparé à Word](compatibility-matrix.md#valeurs-inattendues), comme un montant ou un objet, et les dates données ailleurs : les refuser avec `0x80004001` ;
 - les arguments de `Documents.Open` et de `Documents.Add`, qui ne vont pas au proxy : refuser avec `0x80004001` les valeurs qui [n'ont pas été comparées à Word](compatibility-matrix.md#ouverture) ;
-- le modèle d'un [nouveau document](compatibility-matrix.md#nouveau-document) : n'y laisser rien enregistrer tant que ce document est ouvert ;
+- le modèle d'un [nouveau document](compatibility-matrix.md#nouveau-document), et un [`.doc` ouvert](compatibility-matrix.md#doc-ouvert) (`old_format`) : n'y laisser rien enregistrer tant que le document est ouvert ;
 - les appels sans effet sur le document, comme `Visible`, `DisplayAlerts` ou `ClearFormatting` ;
 - les propriétés de chaque objet `Find`, dont un argument omis [prend la valeur](compatibility-matrix.md#arguments-omis), et l'erreur d'un `Find` gardé après la fermeture de son document ;
 - le signe de vie, chaque minute ;

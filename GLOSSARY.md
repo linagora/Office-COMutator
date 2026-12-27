@@ -40,6 +40,9 @@ _Éviter_ : adaptateur (seul)
 Le document que l'application cliente ouvre pour le remplir, ou d'après lequel elle en crée un : un DOCX, un DOTX ou un `.doc`.
 _Éviter_ : template, gabarit
 
+**Ancien format** :
+Celui de Word 97 à 2003, et des vrais `.doc`. Le nom ne suffit pas : un DOCX nommé en `.doc` reste un DOCX.
+
 **Nouveau document** :
 Un document créé d'après un modèle (`Documents.Add`), et non ouvert. Il n'a pas de fichier tant qu'il n'est pas enregistré.
 

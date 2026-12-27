@@ -58,6 +58,7 @@ from installed_adapter import (
     word_calls,
     write_changed_client,
 )
+from old_doc import old_doc
 from probe_objects import OPEN
 from probe_word import OMITTED, execute_only
 from win32com.shell import shell, shellcon
@@ -1513,6 +1514,71 @@ class SaveTest(FolderTest):
         self.assertEqual([value for _, value in self.replacements(self.document)], ["Dupont"])
 
 
+class OldFormatTest(FolderTest):
+    """Un `.doc` dans l'ancien format de Word, ouvert puis rempli. Son fichier ne change jamais."""
+
+    def setUp(self):
+        super().setUp()
+        self.original = self.folder / "ancien.doc"
+        self.original.write_bytes(old_doc("Bonjour {{nom}}\r"))
+        self.content = self.original.read_bytes()
+        self.documents = self.start().Documents
+        self.document = self.documents.Open(str(self.original))
+        replace(self.document, "{{nom}}", "Dupont")
+
+    def test_becomes_an_ordinary_document_once_saved_as_a_docx(self):
+        docx, doc = self.folder / "a.docx", self.folder / "a.doc"
+        self.document.ExportAsFixedFormat(str(self.folder / "a.pdf"), WD_EXPORT_FORMAT_PDF)
+        self.document.SaveAs2(str(docx), WD_FORMAT_XML_DOCUMENT)
+        replace(self.document, "{{nom}}", "Martin")
+        self.document.Save()
+        self.assertEqual([value for _, value in read_replacements(docx)], ["Dupont", "Martin"])
+        self.document.SaveAs2(str(doc))
+        self.assertEqual(doc.read_bytes(), docx.read_bytes())
+        self.assertEqual(self.original.read_bytes(), self.content)
+
+    def test_refuses_to_keep_the_old_format(self):
+        """Word, lui, le garde quand aucun format n'est demandé. Saved n'y change rien, même à True."""
+        document = self.document
+        for saved in (False, True):
+            document.Saved = saved
+            for save in (document.Save, document.SaveAs2, lambda: document.SaveAs(str(self.folder / "a.doc"))):
+                with self.subTest(save, saved=saved):
+                    with self.assertFails(0x80020009, 0x80004001) as caught:
+                        save()
+                    self.assertIn("donner FileFormat=12 et un autre nom", caught.exception.excepinfo[2])
+        self.assertEqual(read_files(self.folder), {"ancien.doc": self.content})
+
+    def test_never_replaces_the_open_file(self):
+        """Quel que soit le nom donné à ce fichier, et tant que le document qui en vient est ouvert."""
+        names = str(self.original), str(self.original).upper(), through_network(self.original)
+
+        def assert_refused(document, docx, pdf, export):
+            for name, (method, file_format, code) in itertools.product(
+                names,
+                (
+                    (document.SaveAs2, WD_FORMAT_XML_DOCUMENT, docx),
+                    (document.SaveAs2, WD_FORMAT_DOCUMENT_DEFAULT, docx),
+                    (document.SaveAs2, WD_FORMAT_PDF, pdf),
+                    (document.ExportAsFixedFormat, WD_EXPORT_FORMAT_PDF, export),
+                ),
+            ):
+                with self.subTest(document.Name, name=name, file_format=file_format):
+                    with self.assertFails(0x80020009, code):
+                        method(name, file_format)
+            self.assertEqual(self.original.read_bytes(), self.content)
+
+        # Pour un PDF, les codes de Word. Il n'a pas été interrogé sur la suite, qui a donc celui de tout refus.
+        assert_refused(self.document, docx=0x80004001, pdf=0x800A1066, export=0x80004005)
+        self.document.SaveAs2(str(self.folder / "a.docx"), WD_FORMAT_XML_DOCUMENT)
+        other = self.documents.Open(str(TEMPLATE))
+        for document in (self.document, other):
+            assert_refused(document, docx=0x80004001, pdf=0x80004001, export=0x80004001)
+        self.document.Close()
+        other.SaveAs2(names[0], WD_FORMAT_XML_DOCUMENT)
+        self.assertNotEqual(self.original.read_bytes(), self.content)
+
+
 class LeaveTest(FolderTest):
     """Fermer un document, et quitter."""
 
@@ -1890,7 +1956,8 @@ class AnswersTest(FolderTest):
     # Les sujets d'application_answers.py dont l'adaptateur COM connaît tous les membres.
     SUBJECTS = (
         *("sans-document", "actif", "documents", "proprietes", "range", "selection", "debut", "saisie", "add"),
-        *("nouveau", "sortes", "save", "fermer", "arguments", "compatibilite", "apres-close", "apres-quit"),
+        *("nouveau", "sortes", "ancien-format", "save", "fermer", "arguments", "compatibilite", "apres-close"),
+        "apres-quit",
     )
     # Outre ses refus, les réponses de l'adaptateur COM qui ne sont pas celles de Word, pour application_answers.py puis
     # pour word_answers.py. docs/compatibility-matrix.md dit chacune.
@@ -1968,9 +2035,10 @@ class AnswersTest(FolderTest):
         # départ qui perdrait un changement (6), `Range` avec un argument (4), `Wrap=2` (2), `Saved` avec une date ou
         # une liste (2), et des réglages que le service refuse (1). `HomeKey` avec d'autres arguments (13), et un
         # remplacement de la seule occurrence suivante (1). `Documents.Add` sans chemin complet ou avec d'autres
-        # valeurs (28), un DOCM ou un DOTM (12), un DOTX ouvert sans son extension ou enregistré sans format (4), un
-        # `.doc` ouvert (2). `TypeText` avec une liste, ou avec plus de texte que Word n'en garde (2).
-        self.assertUnlike(ours, word, self.DIFFERENT_FOR_APPLICATIONS, 126)
+        # valeurs (28), un DOCM ou un DOTM (12), un DOTX ouvert sans son extension ou enregistré sans format (4). Un
+        # `.doc` ouvert, puis enregistré sans format ou dans son fichier (15), et l'ancien format demandé (10).
+        # `TypeText` avec une liste, ou avec plus de texte que Word n'en garde (2).
+        self.assertUnlike(ours, word, self.DIFFERENT_FOR_APPLICATIONS, 149)
 
 
 class ReferenceTest(FolderTest):

@@ -18,18 +18,23 @@ public sealed class WordDocument : ComObject
     readonly Session session;
     readonly string identifier;
 
-    // Un DOTX ouvert, et pas encore enregistré en DOCX. Word l'enregistre en DOTX si aucun format n'est demandé.
-    bool isDotx;
+    // Quand aucun format n'est demandé, Word garde celui du fichier, un DOTX ou un .doc de l'ancien format.
+    bool keepsFormat;
 
-    /// <summary>`name` est le chemin de son fichier, ou le nom que Word donne à un nouveau document.</summary>
-    internal WordDocument(WordDocuments documents, Session session, string identifier, string name)
+    /// <summary>
+    /// `name` est le chemin de son fichier, ou le nom que Word donne à un nouveau document. `isOldFormat` dit si ce
+    /// fichier est dans l'ancien format de Word.
+    /// </summary>
+    internal WordDocument(
+        WordDocuments documents, Session session, string identifier, string name, bool isOldFormat = false)
         : base(typeof(_Document))
     {
         this.documents = documents;
         this.session = session;
         this.identifier = identifier;
         FullName = name;
-        isDotx = SameName(System.IO.Path.GetExtension(name), ".dotx");
+        OldFormatFile = isOldFormat ? name : null;
+        keepsFormat = isOldFormat || SameName(System.IO.Path.GetExtension(name), ".dotx");
     }
 
     public string Name => System.IO.Path.GetFileName(FullName);
@@ -45,6 +50,9 @@ public sealed class WordDocument : ComObject
 
     /// <summary>Le fichier d'après lequel ce document a été créé, ou null.</summary>
     internal string Template { get; set; }
+
+    /// <summary>Le .doc de l'ancien format ouvert, même une fois le document enregistré ailleurs, ou null.</summary>
+    internal string OldFormatFile { get; }
 
     /// <summary>Le fermer ne perdrait aucun changement. L'application cliente peut aussi le décider.</summary>
     public bool Saved { get; set; } = true;
@@ -73,7 +81,8 @@ public sealed class WordDocument : ComObject
         {
             throw NeedsAnotherName();
         }
-        if (!Saved || !HasFile)
+        // Word réécrit un .doc de l'ancien format même si Saved vaut True : SaveAs2 le refuse.
+        if (!Saved || !HasFile || FullName == OldFormatFile)
         {
             SaveAs2(arguments);
         }
@@ -94,8 +103,7 @@ public sealed class WordDocument : ComObject
         }
         if (!arguments.ContainsKey("FileFormat"))
         {
-            arguments["FileFormat"] = !isDotx ? DocxFormat
-                : throw new WordError(WordError.Refused, "Word en ferait un DOTX : donner FileFormat=12.");
+            arguments["FileFormat"] = keepsFormat ? throw NeedsAFormat() : DocxFormat;
         }
         byte[] content = Ask(() => session.Save(identifier, "SaveAs2", arguments));
         if (Convert.ToInt32(arguments["FileFormat"]) == PdfFormat)
@@ -190,6 +198,7 @@ public sealed class WordDocument : ComObject
         {
             throw NeedsAnotherName();
         }
+        documents.ProtectOldFormat(path);
         if (owner == null && documents.Hold(path))
         {
             throw Files.Busy(path);
@@ -202,7 +211,15 @@ public sealed class WordDocument : ComObject
         FullName = path;
         ReadOnly = false;
         Saved = true;
-        isDotx = false;
+        keepsFormat = false;
+    }
+
+    WordError NeedsAFormat()
+    {
+        string advice = OldFormatFile == null
+            ? "un DOTX : donner FileFormat=12"
+            : "un .doc dans l'ancien format : donner FileFormat=12 et un autre nom";
+        return new WordError(WordError.Refused, "Word en ferait " + advice + " à SaveAs2.");
     }
 
     static WordError NeedsAnotherName()
@@ -217,6 +234,7 @@ public sealed class WordDocument : ComObject
         {
             throw new WordError(error, "Ce fichier est celui d'un document ouvert, ou son modèle.");
         }
+        documents.ProtectOldFormat(path);
         try
         {
             Files.Write(path, content);

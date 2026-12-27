@@ -486,7 +486,7 @@ class ServiceTest(unittest.TestCase):
 
     def assertOpenedOnce(self, document, repeated_answer):
         """Vérifie qu'une ouverture renvoyée a redonné le document déjà ouvert, seul dans le moteur."""
-        self.assertEqual(repeated_answer, {"document": document.path.rpartition("/")[2]})
+        self.assertEqual(repeated_answer["document"], document.path.rpartition("/")[2])
         self.assertEqual(len(leftovers()), 2, "un second document a été ouvert")
 
     def assertNothingSensitiveInLogs(self, words=("Dupont",)):
@@ -1208,7 +1208,7 @@ class ApiTest(ServiceTest):
                 session.open(as_kind(template, "dotx"), method="Add")
 
     def test_refuses_a_template_whose_extension_announces_something_else(self):
-        """Comme Word. Le service refuse aussi les macros, et d'ouvrir un `.doc`, ou un DOTX que rien n'annonce."""
+        """Comme Word. Le service refuse aussi les macros, et d'ouvrir un DOTX que rien n'annonce."""
         session, errors = self.session(), {code: name for name, (_, code) in ERRORS.items()}
         templates = {"docx": TEMPLATE} | {kind: as_kind(TEMPLATE, kind) for kind in ("dotx", "docm", "dotm")}
         templates["doc"] = old_doc("Bonjour {{nom}}\r")
@@ -1221,8 +1221,6 @@ class ApiTest(ServiceTest):
                     refusal = errors[WORD_ANSWERS[case]["scode"]], "."
                 elif kind in ("docm", "dotm"):
                     refusal = "not-compared", "peut contenir des macros"
-                elif kind == "doc" and method == "Open":
-                    refusal = "not-compared", "Documents.Open d'un modèle dans l'ancien format de Word (.doc)"
                 elif kind == "dotx" and arguments == {"method": "Open"}:
                     refusal = "not-compared", "un DOTX sans l'extension .dotx"
                 with self.subTest(case), self.assertRefused(*refusal) if refusal else contextlib.nullcontext():
@@ -2601,15 +2599,28 @@ class OldFormatTest(ServiceTest):
             'Voir \x13 HYPERLINK "https://example.org/" \x14le site\x15 de {{ville}}\r'
         )
         template = old_doc(body, header="Dossier {{nom}}", pictures=[KEPT["PNG"]], state=0x8C)
-        document = self.session().open(template, method="Add")
-        self.assertEqual(document.replace("{{nom}}", "Dupont")["count"], 2)
-        self.assertEqual(document.replace("{{ville}}", "Lyon")["count"], 2)
-        self.assertEqual(document.body(), "Convention de Dupont\r\rNom\rVille\rDupont\rLyon\rVoir le site de Lyon")
-        self.assertIn("Dossier {{nom}}", document.text())
-        with zipfile.ZipFile(io.BytesIO(document.save())) as saved:
-            pictures = [saved.read(name) for name in saved.namelist() if name.startswith("word/media/")]
-        self.assertEqual(pictures, [KEPT["PNG"]])
-        self.assertEqual(count_pages(document.export()), 1)
+        session = self.session()
+        for method in ("Open", "Add"):
+            with self.subTest(method):
+                document = session.open(template, method=method)
+                self.assertEqual(document.replace("{{nom}}", "Dupont")["count"], 2)
+                self.assertEqual(document.replace("{{ville}}", "Lyon")["count"], 2)
+                filled = "Convention de Dupont\r\rNom\rVille\rDupont\rLyon\rVoir le site de Lyon"
+                self.assertEqual(document.body(), filled)
+                self.assertIn("Dossier {{nom}}", document.text())
+                with zipfile.ZipFile(io.BytesIO(document.save())) as saved:
+                    pictures = [saved.read(name) for name in saved.namelist() if name.startswith("word/media/")]
+                self.assertEqual(pictures, [KEPT["PNG"]])
+                self.assertEqual(count_pages(document.export()), 1)
+
+    def test_says_whether_the_original_is_in_the_old_format(self):
+        """L'adaptateur COM doit le savoir : il n'écrit jamais par-dessus un tel fichier."""
+        session = self.session()
+        for original, is_old in ((old_doc("Bonjour {{nom}}\r"), True), (TEMPLATE, False)):
+            for method in ("Open", "Add"):
+                with self.subTest(method, is_old=is_old):
+                    answer = session.send(f"{session.path}/documents?method={method}", original)
+                    self.assertIs(answer["old_format"], is_old)
 
     def test_goes_through_the_checks_of_a_docx(self):
         """À l'ouverture, puis avant un PDF."""
@@ -2634,8 +2645,9 @@ class OldFormatTest(ServiceTest):
             ("un trait d'union conditionnel", old_doc("Celui\x1fci\r")),
         ):
             reason = f"la conversion du modèle en DOCX perdrait {lost}."
-            with self.subTest(lost), self.assertRefused("not-compared", reason):
-                session.open(template, method="Add")
+            for method in ("Open", "Add"):
+                with self.subTest(lost, method=method), self.assertRefused("not-compared", reason):
+                    session.open(template, method=method)
         self.assertEqual(leftovers(), [])
 
     def test_refuses_what_the_converted_document_would_not_show(self):
