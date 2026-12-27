@@ -1968,9 +1968,9 @@ class AnswersTest(FolderTest):
         # départ qui perdrait un changement (6), `Range` avec un argument (4), `Wrap=2` (2), `Saved` avec une date ou
         # une liste (2), et des réglages que le service refuse (1). `HomeKey` avec d'autres arguments (13), et un
         # remplacement de la seule occurrence suivante (1). `Documents.Add` sans chemin complet ou avec d'autres
-        # valeurs (28), un DOCM ou un DOTM (8), un DOTX ouvert sans son extension ou enregistré sans format (3).
-        # `TypeText` avec une liste, ou avec plus de texte que Word n'en garde (2).
-        self.assertUnlike(ours, word, self.DIFFERENT_FOR_APPLICATIONS, 119)
+        # valeurs (28), un DOCM ou un DOTM (12), un DOTX ouvert sans son extension ou enregistré sans format (4), un
+        # `.doc` ouvert (2). `TypeText` avec une liste, ou avec plus de texte que Word n'en garde (2).
+        self.assertUnlike(ours, word, self.DIFFERENT_FOR_APPLICATIONS, 126)
 
 
 class ReferenceTest(FolderTest):

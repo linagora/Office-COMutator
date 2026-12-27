@@ -25,6 +25,12 @@ documents, templates = {}, {}
 
 def check_kind(template, method="Open", extension=None):
     """Refuse les mêmes sortes de modèles que l'adaptateur moteur, dont les contrôles ne tournent pas sous Windows."""
+    if template.startswith(b"\xd0\xcf\x11\xe0"):
+        if extension:
+            raise proxy.Refusal("old-format")
+        if method != "Add":
+            raise proxy.Refusal("not-compared", "Documents.Open d'un .doc")
+        return
     try:
         with zipfile.ZipFile(io.BytesIO(template)) as archive:
             types = archive.read("[Content_Types].xml")
