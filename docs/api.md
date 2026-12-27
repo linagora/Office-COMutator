@@ -247,6 +247,7 @@ Comme Word, l'adaptateur COM rend `0x80010108` et `0x800706BA` directement, comm
 | `Find.Execute`, depuis `Document.Content`, `Document.Range()` ou `Application.Selection` | remplacer, en disant par `object` si l'appel part de la sélection, puis rendre `found` |
 | `Selection.Find.Execute`, quand `Replace` vaut `0`, ou quand `Replace` et `ReplaceWith` sont omis | chercher, puis rendre `found` |
 | `Selection.HomeKey` | revenir au début, sans rien rendre : Word donne le nombre de caractères parcourus, que le moteur ne compte pas comme lui |
+| `Selection.TypeText` | taper |
 | `Document.SaveAs2`, `Document.ExportAsFixedFormat` | enregistrer, puis écrire le fichier |
 | `Document.SaveAs` | de même ; le proxy reçoit la même demande que pour `SaveAs2` |
 | `Document.Save` | rien si `Saved` vaut `True` ; sinon, comme `SaveAs2` dans le fichier ouvert |
@@ -267,6 +268,7 @@ L'adaptateur COM règle seul le reste :
 
 - les chemins, l'[extension ajoutée](compatibility-matrix.md#enregistrement) à un nom de fichier qui n'en a pas, et les erreurs du poste : fichier absent, dossier absent, fichier verrouillé ([codes de Word](compatibility-matrix.md#erreurs)) ;
 - une date donnée comme valeur de remplacement : en faire le [même texte que Word](compatibility-matrix.md#dates), selon les réglages du compte Windows ;
+- une valeur de `TypeText` qui n'est pas un texte : rendre l'[erreur de Word](compatibility-matrix.md#valeurs-inattendues) ;
 - les valeurs d'un [type jamais comparé à Word](compatibility-matrix.md#valeurs-inattendues), comme un montant ou un objet, et les dates données ailleurs : les refuser avec `0x80004001` ;
 - les arguments de `Documents.Open` et de `Documents.Add`, qui ne vont pas au proxy : refuser avec `0x80004001` les valeurs qui [n'ont pas été comparées à Word](compatibility-matrix.md#ouverture) ;
 - le modèle d'un [nouveau document](compatibility-matrix.md#nouveau-document) : n'y laisser rien enregistrer tant que ce document est ouvert ;

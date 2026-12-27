@@ -59,6 +59,12 @@ sealed class Session
         Perform("documents/" + document + "/home", WriteArguments(arguments));
     }
 
+    /// <summary>Tape un texte à la place de celui que la sélection d'un document a trouvé.</summary>
+    public void TypeText(string document, Dictionary<string, object> arguments)
+    {
+        Perform("documents/" + document + "/type", WriteArguments(arguments));
+    }
+
     /// <summary>Renvoie le contenu du fichier que cette méthode de Word écrirait.</summary>
     public byte[] Save(string document, string method, Dictionary<string, object> arguments)
     {

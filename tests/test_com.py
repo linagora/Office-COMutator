@@ -1050,14 +1050,34 @@ class SelectionTest(FolderTest):
         search = ["find", {"find": ANY_CASE, "wraps": False}]
         self.assertEqual(self.orders()[:5], [["home", None], search, search, search, ["home", None]])
 
-    def test_a_cut_does_not_skip_a_place(self):
-        """La demande repart avec le même numéro, et le proxy redonne sa réponse sans chercher de nouveau."""
+    def test_types_in_place_of_every_text_found(self):
+        """Comme une application qui remplit par la sélection. Comme dans Word, Found reste vrai après une saisie."""
+        self.word.Selection.HomeKey(Unit=WD_STORY)
+        self.word.Selection.Find.Text = "{{nom}}"
+        while self.word.Selection.Find.Execute():
+            self.assertIsNone(self.word.Selection.TypeText(Text="1, rue du Lac\n69000 Lyon"))
+            self.assertIs(self.word.Selection.Find.Found, True)
+        self.assertIs(self.document.Saved, False)
+        search = ["find", {"find": ANY_CASE, "wraps": False}]
+        value = ["type", {"paragraphs": ["1, rue du Lac", "69000 Lyon"]}]
+        self.assertEqual(self.orders(), [["home", None], search, value, search, value, search])
+
+    def test_types_a_number_of_python_as_a_text(self):
+        """pywin32 le change en texte, car l'adaptateur COM décrit cet argument comme un texte, à l'image de Word."""
+        for value in 12, 8.5, True, None:
+            self.word.Selection.TypeText(Text=value)
+        self.assertEqual([order["paragraphs"] for _, order in self.orders()], [["12"], ["8.5"], ["True"], ["None"]])
+
+    def test_a_cut_neither_skips_a_place_nor_types_twice(self):
+        """La demande repart avec le même numéro, et le proxy redonne sa réponse sans rien refaire."""
         self.add_relay(faults=itertools.cycle(("demande perdue", "réponse perdue", None)))
         word = self.start()
-        word.Documents.Open(str(TEMPLATE), False, True)
+        self.document = word.Documents.Open(str(TEMPLATE), False, True)
         word.Selection.HomeKey(WD_STORY)
         word.Selection.Find.Text = "{{nom}}"
-        self.assertEqual([word.Selection.Find.Execute() for _ in range(3)], [True, True, False])
+        while word.Selection.Find.Execute():
+            word.Selection.TypeText("Dupont")
+        self.assertEqual([action for action, _ in self.orders()], ["home", *("find", "type") * 2, "find"])
 
     def test_starts_again_at_the_beginning_only_when_asked(self):
         """Comme Word, qui remet Wrap à 0 après une recherche depuis le début du document."""
@@ -1106,7 +1126,7 @@ class SelectionTest(FolderTest):
     def test_refuses_any_other_gesture(self):
         """Le journal nomme chacun, sans le texte à écrire."""
         start = len(read_journal())
-        members = "TypeText", "TypeParagraph", "EndKey", "MoveRight", "Delete", "Paste", "Text", "Start", "Range"
+        members = "TypeParagraph", "EndKey", "MoveRight", "Delete", "Paste", "Text", "Start", "Range"
         for member in members:
             with self.subTest(member), self.assertRaises(AttributeError):
                 getattr(self.word.Selection, member)
@@ -1824,8 +1844,8 @@ class AnswersTest(FolderTest):
     REFUSED = {"hresult": "0x80020009", "scode": "0x80004001"}
     # Les sujets d'application_answers.py dont l'adaptateur COM connaît tous les membres.
     SUBJECTS = (
-        *("sans-document", "actif", "documents", "proprietes", "range", "selection", "debut", "add", "nouveau"),
-        *("sortes", "save", "fermer", "arguments", "compatibilite", "apres-close", "apres-quit"),
+        *("sans-document", "actif", "documents", "proprietes", "range", "selection", "debut", "saisie", "add"),
+        *("nouveau", "sortes", "save", "fermer", "arguments", "compatibilite", "apres-close", "apres-quit"),
     )
     # Outre ses refus, les réponses de l'adaptateur COM qui ne sont pas celles de Word, pour application_answers.py puis
     # pour word_answers.py. docs/compatibility-matrix.md dit chacune.
@@ -1848,6 +1868,9 @@ class AnswersTest(FolderTest):
                 **{"Text": "{{absent}}", "Wrap": 0, "Replacement.Text": "Dupont"},
             }
         },
+        "TypeText(omis)": {"hresult": "0x8002000F", "scode": None},
+        "TypeText()": {"hresult": "0x8002000E", "scode": None},
+        "TypeText('Lyon', 'Paris')": {"hresult": "0x8002000E", "scode": None},
     }
     DIFFERENT = {
         "Open, nom omis": {"hresult": "0x8002000F", "scode": None},
@@ -1901,7 +1924,8 @@ class AnswersTest(FolderTest):
         # une liste (2), et des réglages que le service refuse (1). `HomeKey` avec d'autres arguments (13), et un
         # remplacement de la seule occurrence suivante (1). `Documents.Add` sans chemin complet ou avec d'autres
         # valeurs (28), un DOCM ou un DOTM (8), un DOTX ouvert sans son extension ou enregistré sans format (3).
-        self.assertUnlike(ours, word, self.DIFFERENT_FOR_APPLICATIONS, 117)
+        # `TypeText` avec une liste, ou avec plus de texte que Word n'en garde (2).
+        self.assertUnlike(ours, word, self.DIFFERENT_FOR_APPLICATIONS, 119)
 
 
 class ReferenceTest(FolderTest):
@@ -1939,6 +1963,7 @@ class JournalTest(ComTest):
         document = documents.Open(str(template), False, True)
         self.assertEqual(documents("confidentiel.docx").FullName, document.FullName)
         execute_only(word.Selection.Find, FindText="{{confidentiel}}")
+        word.Selection.TypeText("confidentiel")
         replace(document, "{{confidentiel}}", "confidentiel")
         replace(document, "{{confidentiel}}", BIRTH)
         document.SaveAs2(str(folder / "confidentiel-1.docx"), WD_FORMAT_XML_DOCUMENT)
@@ -1947,6 +1972,7 @@ class JournalTest(ComTest):
         for wrong, call in (
             ("modèle absent", lambda: documents.Open(str(absent), False, True)),
             ("recherche refusée", lambda: execute_only(word.Selection.Find, FindText="confidentiel^p")),
+            ("saisie refusée", lambda: word.Selection.TypeText("confidentiel\a")),
             ("valeur refusée", lambda: replace(document, "{{confidentiel}}", "confidentiel^t")),
             ("dossier absent", lambda: document.SaveAs2(str(absent), WD_FORMAT_XML_DOCUMENT)),
             ("document pas ouvert", lambda: documents("confidentiel.docx")),
@@ -1954,7 +1980,7 @@ class JournalTest(ComTest):
             with self.subTest(wrong), self.assertRaises(pythoncom.com_error):
                 call()
         failed = [line["member"] for line in read_journal()[start:] if line["result"] != "ok"]
-        self.assertEqual(failed, ["Open", "Execute", "Execute", "SaveAs2", "Item"])
+        self.assertEqual(failed, ["Open", "Execute", "TypeText", "Execute", "SaveAs2", "Item"])
         # La date en texte, puis en nombre de jours, comme COM la note.
         self.assertNotRegex(JOURNAL.read_text(encoding="utf-8"), "confidentiel|15/03/1950|18337")
 

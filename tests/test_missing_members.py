@@ -288,7 +288,7 @@ Sub Fill()
     End With
     Selection.Find _
         .Execute Replace:=wdReplaceAll
-    Selection.TypeText Text:="Bonjour"
+    Selection.InsertAfter Text:="Bonjour"
     ActiveDocument.SaveAs2 FileName:="sortie.docx", FileFormat:=12
     PrintLetter ActiveDocument
     Application.ScreenUpdating = True
@@ -301,7 +301,7 @@ End Sub
 """,
             "Application.ChangeFileOpenDirectory : ligne 4",
             "Find.Font.Bold : ligne 10",
-            "Selection.TypeText : ligne 14",
+            "Selection.InsertAfter : ligne 14",
             "Application.ScreenUpdating : ligne 17",
             "Application.StatusBar : ligne 18",
             "Application.ActiveWindow.Close : ligne 19",
@@ -316,13 +316,13 @@ Sub Sign()
     Dim system, tasks(1 To 2) As String
     system = "Windows"
     tasks(1) = "Signer"
-    Selection.TypeText system & Creator
+    Selection.InsertAfter system & Creator
 End Sub
 Function Creator()
     Creator = "Dupont"
 End Function
 """,
-            "Selection.TypeText : ligne 5",
+            "Selection.InsertAfter : ligne 5",
         )
 
     def test_a_variable_of_a_function_hides_the_one_of_the_program(self):

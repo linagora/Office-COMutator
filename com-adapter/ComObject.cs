@@ -271,6 +271,9 @@ public abstract class ComObject : LinkedObject, IDispatch, ICustomQueryInterface
                 return ReadValue(place);
             case VarEnum.VT_DATE:
                 return new ComDate(BitConverter.Int64BitsToDouble(Marshal.ReadInt64(place)));
+            case VarEnum.VT_BSTR when Marshal.ReadIntPtr(place) == IntPtr.Zero:
+                // Delphi et VB6 donnent ainsi un texte vide.
+                return "";
         }
         object value = Marshal.GetObjectForNativeVariant(variant);
         // .NET fait un nombre de l'erreur d'une cellule Excel : seul le type la distingue.
@@ -294,6 +297,10 @@ public abstract class ComObject : LinkedObject, IDispatch, ICustomQueryInterface
             // Windows donne d'abord les arguments nommés, puis les autres, du dernier au premier.
             ParameterInfo parameter = parameters[i < arguments.cNamedArgs
                 ? Marshal.ReadInt32(arguments.rgdispidNamedArgs, i * sizeof(int)) : values.Length - 1 - i];
+            if (parameter.IsDefined(typeof(TextOnlyAttribute)) && values[i] is not (string or Missing))
+            {
+                throw new WordError(0x80020005, parameter.Name + " n'accepte qu'un texte.");
+            }
             object value = ComDate.Check(parameter, values[i]);
             if (value != Type.Missing || (IsTyped(parameter) && !parameter.IsOptional))
             {
@@ -336,4 +343,10 @@ public abstract class ComObject : LinkedObject, IDispatch, ICustomQueryInterface
     [DllImport("oleaut32.dll")]
     static extern int VariantChangeType([MarshalAs(UnmanagedType.Struct)] ref object converted,
         [MarshalAs(UnmanagedType.Struct)] ref object value, short flags, short type);
+}
+
+/// <summary>Un argument où Word n'accepte qu'un texte : ni un nombre ni une date n'y est converti.</summary>
+[AttributeUsage(AttributeTargets.Parameter)]
+sealed class TextOnlyAttribute : Attribute
+{
 }

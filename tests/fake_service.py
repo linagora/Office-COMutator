@@ -63,8 +63,8 @@ def call_engine(method, path, deadline, content=b""):
                 parts = b"".join(map(template.read, template.namelist()))
             mode = re.search(rb'"compatibilityMode".*?w:val="(\d+)"', parts)
             return json.dumps(mode[1].decode() if mode else "12").encode()
-        case "home":
-            documents[document].append([action, None])
+        case "home" | "type":
+            documents[document].append([action, json.loads(content or "null")])
             return b""
     order = json.loads(content)
     if action == "save":

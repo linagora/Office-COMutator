@@ -35,7 +35,8 @@ public sealed class WordRange : DocumentPart
 }
 
 /// <summary>
-/// La sélection d'un document, dont le service connaît la place : au début, puis sur le dernier texte qu'elle a trouvé.
+/// La sélection d'un document, dont le service connaît la place : au début, sur le dernier texte qu'elle a trouvé, ou
+/// juste après celui qu'elle a tapé.
 /// </summary>
 [ClassInterface(ClassInterfaceType.None)]
 public sealed class WordSelection : DocumentPart
@@ -50,6 +51,11 @@ public sealed class WordSelection : DocumentPart
     public void HomeKey(Dictionary<string, object> arguments)
     {
         document.GoToStart(arguments);
+    }
+
+    public void TypeText(Dictionary<string, object> arguments)
+    {
+        document.TypeText(arguments);
     }
 }
 

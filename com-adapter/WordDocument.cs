@@ -163,6 +163,13 @@ public sealed class WordDocument : ComObject
         Ask(() => session.GoToStart(identifier, arguments));
     }
 
+    /// <summary>Tape un texte à la place de celui que la sélection a trouvé. Un texte vide ne change rien.</summary>
+    internal void TypeText(Dictionary<string, object> arguments)
+    {
+        Ask(() => session.TypeText(identifier, arguments));
+        Saved &= arguments["Text"] is "";
+    }
+
     protected override void CheckAlive()
     {
         if (IsClosed)
