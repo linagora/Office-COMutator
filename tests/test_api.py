@@ -717,6 +717,24 @@ class ApiTest(ServiceTest):
                     self.assertEqual(content, expected[place])
             document.close()
 
+    def test_refuses_to_find_a_text_hidden_in_the_web_layout(self):
+        """Word ne l'y trouve pas avec la sélection, et le moteur ne connaît pas ce réglage."""
+        hidden = "<w:r><w:rPr><w:webHidden/></w:rPr><w:t>%s</w:t></w:r>"
+        # Word masque ainsi les numéros de page d'une table des matières.
+        contents = f"<w:p><w:r><w:t>{{{{ville}}}}</w:t></w:r>{hidden % 12}</w:p>"
+        partly = f"<w:p><w:r><w:t>{{{{nom</w:t></w:r>{hidden % '}}'}</w:p>"
+        document = self.session().open(with_body(TEMPLATE, contents + partly))
+        self.assertTrue(document.find("{{ville}}")["found"])
+        document.home()
+        with self.assertRefused("not-compared", "affichage Web"):
+            document.find("{{nom}}")
+        with self.assertRefused("not-compared", "affichage Web"):
+            document.replace("{{nom}}", "Dupont", object="Selection")
+        self.assertEqual(document.replace("{{nom}}", "Dupont")["count"], 4)
+        styled = self.session().open(with_style(TEMPLATE, "character", "Web", "<w:rPr><w:webHidden/></w:rPr>"))
+        with self.assertRefused("not-compared", "affichage Web"):
+            styled.find("{{nom}}")
+
     def test_gives_back_what_it_does_not_replace(self):
         document = self.session().open(PLACES)
         self.assertEqual(describe(io.BytesIO(document.save())), describe(io.BytesIO(PLACES)))

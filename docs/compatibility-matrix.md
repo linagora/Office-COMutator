@@ -235,6 +235,7 @@ Avec la sélection, il diffère de Word sur ces points :
 - `Replace=2` et `Wrap=1` sont refusés quand la sélection n'est pas au début du document ;
 - un remplacement qui change alors le document, par `Content.Find` par exemple, fait perdre la place de la sélection. Toute recherche est alors refusée jusqu'au prochain `HomeKey` ;
 - un repère qu'on ne pourrait pas remplacer par un nom, à cause de son [emplacement](#selon-lemplacement-du-repère), n'est pas cherché non plus : refusé ;
+- un repère masqué dans le seul affichage Web (`w:webHidden`), même en partie, est refusé, car les moteurs ignorent ce réglage. Word le remplace avec `Content`, mais ne le trouve pas avec la sélection. Si un style du modèle a ce réglage, tout repère est refusé ;
 - `HomeKey` et `Find` sont les seuls membres de `Selection`. Les autres, comme `TypeText`, donnent l'erreur `0x80020006`, et le journal les nomme.
 
 ### `Save` et arguments courants
