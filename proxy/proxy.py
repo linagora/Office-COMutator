@@ -55,6 +55,8 @@ CREATE = {"application": ["word"]}
 OPEN = {"method": [None, "Open", "Add"], "extension": [None, "docx", "dotx", "docm", "dotm"]}
 # Ni code « ^ », ni caractère de contrôle, ni caractère interdit en XML.
 TEXT = r"[^\^\x00-\x1f\ud800-\udfff\ufffe\uffff]"
+# Codes « ^ », tabulation, \n, \v (saut de ligne de Word) et \r n'ont été comparés que dans une valeur.
+VALUE = re.compile(rf"(?:{TEXT}|[\^\t\n\v\r])*")
 # `Selection.HomeKey` : 6 est le document entier, et 0 déplace la sélection sans l'étendre.
 HOME = {"Unit": [6], "Extend": [None, 0]}
 # `Selection.Find.Execute`, sans remplacement.
@@ -76,11 +78,12 @@ FIND = {
 REPLACE = FIND | {
     # L'objet de Word dont vient `Find`. Omis, c'est `Content`.
     "object": [None, "Content", "Selection"],
-    # Codes « ^ », tabulation, \n, \v (saut de ligne de Word) et \r n'ont été comparés que dans la valeur.
-    "ReplaceWith": [None, re.compile(rf"(?:{TEXT}|[\^\t\n\v\r])*")],
+    "ReplaceWith": [None, VALUE],
     # Omis, Word ne remplace que la première occurrence.
     "Replace": [2],
 }
+# `Selection.TypeText`.
+TYPE = {"Text": [VALUE]}
 # 16 est le format par défaut de Word, qui écrit alors le même DOCX que pour 12.
 DOCX_FORMATS = [12, 16]
 SAVE_AS = {
@@ -124,7 +127,7 @@ EXPORT = {
 }
 # Rien n'est enregistré : les deux derniers arguments sont sans effet.
 CLOSE = {"SaveChanges": [0], "OriginalFormat": [None, 0, 1, 2], "RouteDocument": [None, False, True]}
-DOCUMENT_OPERATIONS = ("replace", "home", "find", "save", "close")
+DOCUMENT_OPERATIONS = ("replace", "home", "find", "type", "save", "close")
 
 # Code « ^ » d'une valeur, avec le caractère qui le précise. Seul en fin de valeur, il n'en a pas.
 CODE = re.compile(r"\^.?")
@@ -267,6 +270,11 @@ def translate_search(arguments):
     return [found_by(character, match_case) for character in text]
 
 
+def is_longer(value, limit):
+    """Mesure une valeur comme Word, en UTF-16 et avant de l'interpréter : un emoji compte pour deux caractères."""
+    return len(value.encode("utf-16-le")) > 2 * limit
+
+
 def translate(arguments):
     """Traduit les arguments d'un remplacement en ordre littéral pour le moteur, selon les règles de Word.
 
@@ -274,8 +282,7 @@ def translate(arguments):
     """
     text, value, match_case = arguments["FindText"], arguments.get("ReplaceWith") or "", arguments.get("MatchCase")
     find = translate_search(arguments)
-    # Word mesure la valeur en UTF-16, avant de l'interpréter : un emoji compte pour deux caractères.
-    if len(value.encode("utf-16-le")) > 2 * 255:
+    if is_longer(value, 255):
         raise Refusal("value-too-long")
     codes = {"^p": "\r", "^^": "^"}
     # « ^& » reprend le texte trouvé, pas le texte cherché : « - » trouve aussi le trait d'union insécable de Word.
@@ -408,6 +415,17 @@ class Session:
         """Cherche un texte à partir de la sélection, comme `Selection.Find` dans Word, et dit s'il est trouvé."""
         order = {"find": translate_search(arguments), "wraps": arguments.get("Wrap") == 1}
         return json.loads(self.order(document, "find", json.dumps(order)))
+
+    def type(self, document, arguments):
+        """Écrit un texte à la place de celui qu'une recherche vient de trouver, comme `Selection.TypeText` dans Word.
+
+        Un texte vide ne change rien, où que soit la sélection. D'un texte trop long, Word n'écrit rien, sans le dire.
+        """
+        text = arguments["Text"]
+        if is_longer(text, 32767):
+            raise Refusal("not-compared", "Text dépasse 32 767 caractères")
+        if text:
+            self.order(document, "type", json.dumps({"paragraphs": re.split("\r\n|\r|\n", text)}))
 
     def check_compatibility_mode(self, document, mode):
         """Refuse un mode de compatibilité autre que celui du modèle : Word y ferait passer le document."""
@@ -631,6 +649,9 @@ class Handler(BaseHTTPRequestHandler):
                 return {}
             case "find":
                 return {"found": session.find(document, check(read_arguments(content), FIND))}
+            case "type":
+                session.type(document, check(read_arguments(content), TYPE))
+                return {}
             case "save":
                 arguments = read_arguments(content)
                 extension = read_format(arguments)

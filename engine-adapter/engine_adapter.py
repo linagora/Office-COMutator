@@ -1,9 +1,9 @@
 """Adaptateur moteur : garde un docbuilder allumé pour chaque document ouvert.
 
 Il reçoit du proxy des ordres littéraux : ouvrir, remplacer dans le corps, ramener la sélection au début, chercher à
-partir d'elle, dire le mode de compatibilité, contrôler avant d'imprimer, enregistrer, fermer. Les règles de Word
-restent dans le proxy. Seul à lire les documents, l'adaptateur moteur refuse ceux que le moteur ne rendrait pas comme
-Word. Son conteneur n'a pas de réseau : il écoute en HTTP sur un socket Unix.
+partir d'elle, écrire à sa place, dire le mode de compatibilité, contrôler avant d'imprimer, enregistrer, fermer. Les
+règles de Word restent dans le proxy. Seul à lire les documents, l'adaptateur moteur refuse ceux que le moteur ne
+rendrait pas comme Word. Son conteneur n'a pas de réseau : il écoute en HTTP sur un socket Unix.
 """
 
 import contextlib
@@ -114,6 +114,11 @@ def read_answer(process):
     raise EngineFailure
 
 
+def new_marker():
+    """Tire un texte absent du document, qui y tient la place d'une valeur en cours d'écriture."""
+    return secrets.token_hex(16).upper()
+
+
 class Document:
     """Un document ouvert : son processus docbuilder et son dossier temporaire."""
 
@@ -163,8 +168,7 @@ class Document:
         """
         if from_selection:
             check_web_hidden(self.web_hidden, find)
-        marker = secrets.token_hex(16).upper()
-        return self.ask("replace", find, paragraphs, reuses_text, from_selection, marker)
+        return self.ask("replace", find, paragraphs, reuses_text, from_selection, new_marker())
 
     def go_to_start(self):
         """Ramène la sélection au début du corps."""
@@ -177,6 +181,10 @@ class Document:
         """
         check_web_hidden(self.web_hidden, find)
         return self.ask("findNext", find, wraps)
+
+    def type(self, paragraphs):
+        """Écrit une valeur à la place de la sélection, qui passe juste après. Mêmes refus que pour un remplacement."""
+        self.ask("type", paragraphs, new_marker())
 
     def check_printing(self):
         """Lève `Unsupported` si le PDF ne serait pas celui de Word. Renvoie les polices qui lui manqueront."""
@@ -351,6 +359,8 @@ class Handler(BaseHTTPRequestHandler):
                 document.go_to_start()
             case "find":
                 return json.dumps(document.find(**json.loads(content))).encode()
+            case "type":
+                document.type(**json.loads(content))
             case "compatibility-mode":
                 # Aucun remplacement ne le change.
                 return json.dumps(read_compatibility_mode(document.template)).encode()

@@ -129,7 +129,7 @@ Une application lancée par « Exécuter en tant qu'administrateur » pourrait q
 | Clé | Contenu |
 |---|---|
 | `time` | Heure de la réponse, en temps universel |
-| `operation` | `create`, `open`, `replace`, `home` (sélection ramenée au début), `find` (recherche sans remplacement), `save`, `close`, `quit`, `alive`, `expire` (session supprimée après un silence) ou `health` (état du service) |
+| `operation` | `create`, `open`, `replace`, `home` (sélection ramenée au début), `find` (recherche sans remplacement), `type` (saisie à la place du texte trouvé), `save`, `close`, `quit`, `alive`, `expire` (session supprimée après un silence) ou `health` (état du service) |
 | `session`, `document` | Numéros internes, donnés dans l'ordre depuis le démarrage du proxy et dans la session |
 | `bytes` | Taille du modèle reçu ou du document rendu |
 | `count` | Nombre d'occurrences remplacées |

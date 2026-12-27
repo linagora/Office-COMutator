@@ -32,6 +32,7 @@ Les tests lancent cette commande avec chaque moteur.
 | [Remplacer](#remplacer) | `POST /v1/sessions/{session}/documents/{document}/replace` | oui |
 | [Revenir au début](#revenir-au-début) | `POST /v1/sessions/{session}/documents/{document}/home` | oui |
 | [Chercher](#chercher) | `POST /v1/sessions/{session}/documents/{document}/find` | oui |
+| [Taper](#taper) | `POST /v1/sessions/{session}/documents/{document}/type` | oui |
 | [Enregistrer](#enregistrer) | `POST /v1/sessions/{session}/documents/{document}/save` | oui |
 | [Fermer un document](#fermer-un-document) | `POST /v1/sessions/{session}/documents/{document}/close` | oui |
 | [Quitter](#quitter) | `POST /v1/sessions/{session}/quit` | oui |
@@ -117,7 +118,21 @@ Un texte trouvé devient la sélection. Sinon, elle ne bouge pas. Ensuite, comme
 
 Arguments et valeurs acceptées sont ceux d'un [remplacement](#remplacer), sans `ReplaceWith`, `Replace` ni `object`. `Wrap` ne peut valoir `1` que si la sélection est au début du document. Un repère qu'aucune valeur simple ne pourrait [remplacer](compatibility-matrix.md#selon-lemplacement-du-repère) est refusé aussi.
 
-Si la sélection n'est plus au début, un remplacement qui change le document la fait oublier. Toute recherche est alors refusée jusqu'au prochain retour au début.
+Si la sélection n'est plus au début, un remplacement qui change le document la fait oublier. Toute recherche et toute saisie sont alors refusées jusqu'au prochain retour au début.
+
+### Taper
+
+Écrit un texte à la place de celui qu'une [recherche](#chercher) vient de trouver, comme `Selection.TypeText` :
+
+```json
+{"Text": "1, rue du Lac\n69000 Lyon"}
+```
+
+Réponse : `{}`. La sélection passe juste après le texte écrit, et la recherche suivante part de là : même si ce texte contient le repère, elle va au suivant.
+
+`Text` compte 32 767 caractères au plus, mesurés en UTF-16 : un emoji compte pour deux. Il est écrit tel quel, sans code `^`, avec la mise en forme du premier caractère du repère. `\r`, `\n` et `\r\n` commencent un nouveau paragraphe. Un texte vide ne change rien : le repère reste, et reste sélectionné.
+
+Taper au début du document, ou deux fois de suite, est refusé. Taper à la place d'un repère l'est comme le [remplacer](compatibility-matrix.md#selon-lemplacement-du-repère), et aussi quand il est écrit de droite à gauche ou porte un [réglage de police](compatibility-matrix.md#plage-et-sélection) que Word retirerait du texte tapé.
 
 ### Enregistrer
 

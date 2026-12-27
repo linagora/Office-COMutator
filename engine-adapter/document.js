@@ -287,6 +287,7 @@
   goToStart();
   const isAtStart = () => Boolean(selection) && selection.end === 0;
   const notAtStart = "la sélection n'est pas au début du document";
+  const lost = "un remplacement a changé le texte depuis la dernière recherche : revenir d'abord au début du document";
 
   /* Remplace tout ce que trouve `locate`. Renvoie le nombre d'occurrences, ou la raison de n'avoir rien remplacé. */
   const replace = (find, paragraphs, reusesText, fromSelection, marker) => {
@@ -305,21 +306,41 @@
     return matches.length;
   };
 
+  /* Donne la plage d'un texte du corps, situé par ses bords dans `before`, ou la raison de ne pas écrire cette valeur à
+     sa place. Ne cherche que dans son paragraphe : dès qu'un paragraphe est ajouté, `doc.Search` ne suit plus l'ordre
+     du texte. Elle créerait aussi une plage par occurrence, qui ralentirait la suite. */
+  const rangeAt = (before, {start, end}, paragraphs) => {
+    const text = searchable(before.slice(start, end));
+    const pattern = new RegExp(escaped(text).replace(/ /g, "[ \u2005]"), "g");
+    let rank = [...before.matchAll(pattern)].findIndex(({index}) => index === start);
+    if (rank < 0) {
+      return "le texte trouvé en chevauche un autre semblable";
+    }
+    for (const paragraph of bodyParagraphs(doc)) {
+      const total = (wordText(paragraph).match(pattern) || []).length;
+      if (rank < total) {
+        const found = writableRanges(() => rangesOf(text, paragraph), total, pattern, paragraphs, false);
+        return typeof found === "string" ? found : found[rank];
+      }
+      rank -= total;
+    }
+    throw new Error("Aucun paragraphe du corps ne contient ce texte.");
+  };
+
   /* Cherche un texte vers l'avant, à partir de la sélection, et le sélectionne. `wraps` demande de reprendre au début
      du corps une fois la fin atteinte. Renvoie s'il est trouvé, ou la raison de ne pas le chercher. */
   const findNext = (find, wraps) => {
     if (!selection) {
-      return "un remplacement a changé le texte depuis la dernière recherche : revenir d'abord au début du document";
+      return lost;
     }
     if (wraps && !isAtStart()) {
       return notAtStart;
     }
-    /* Mêmes emplacements refusés que pour un remplacement par une valeur simple, ici « x ». */
-    const located = locate(find, ["x"], false);
-    if (typeof located === "string") {
-      return located;
+    const searched = searchText(find);
+    if (typeof searched === "string") {
+      return searched;
     }
-    const {before, pattern} = located;
+    const {before, pattern} = searched;
     const selected = before.slice(selection.start, selection.end);
     /* Comme Word, part de la fin du texte sélectionné si c'est le texte cherché. Sinon, ne cherche que dedans. */
     const isMatch = selected.length === find.length && selected.search(pattern) === 0;
@@ -329,7 +350,39 @@
     if (index < 0) {
       return false;
     }
-    selection = {start: start + index, end: start + index + find.length};
+    const next = {start: start + index, end: start + index + find.length};
+    /* Mêmes emplacements refusés que pour un remplacement par une valeur simple, ici « x ». */
+    const range = rangeAt(before, next, ["x"]);
+    if (typeof range === "string") {
+      return range;
+    }
+    selection = next;
+    return true;
+  };
+
+  /* Écrit une valeur à la place du texte sélectionné, et met la sélection juste après. Renvoie true, ou la raison de
+     n'avoir rien écrit. */
+  const type = (paragraphs, marker) => {
+    if (!selection) {
+      return lost;
+    }
+    const {start, end} = selection;
+    if (start === end) {
+      return "aucun texte trouvé par une recherche n'est sélectionné";
+    }
+    const before = bodyText();
+    const range = rangeAt(before, selection, paragraphs);
+    if (typeof range === "string") {
+      return range;
+    }
+    if (runsOf(JSON.parse(range.ToJSON())).some(({rPr}) => rPr.rtl || rPr.cs || (rPr.rFonts || {}).hint)) {
+      return "un repère est écrit de droite à gauche, ou a un réglage de police que Word retire du texte tapé";
+    }
+    const expected = before.slice(0, start) + paragraphs.join("\r") + before.slice(end);
+    write([searchable(before.slice(start, end))], () => [range], paragraphs, marker, expected);
+    /* Compté depuis la fin : Euro-Office ne donne pas toujours à la valeur la longueur qu'elle a ici. */
+    const position = bodyText().length - (before.length - end);
+    selection = {start: position, end: position};
     return true;
   };
 
@@ -443,7 +496,7 @@
     core.SetCreated(new Date());
     core.SetRevision("0");
   }
-  const actions = {replace, goToStart, findNext, charactersByFont, save};
+  const actions = {replace, goToStart, findNext, type, charactersByFont, save};
   answer(true);
   for (let number = 1; ; number++) {
     let command;
