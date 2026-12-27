@@ -8,6 +8,7 @@
 {"case": "numéros de Document.SaveAs2", "result": {"SaveAs2": 568, "FileName": 0, "FileFormat": 1, "LockComments": 2, "Password": 3, "AddToRecentFiles": 4, "WritePassword": 5, "ReadOnlyRecommended": 6, "EmbedTrueTypeFonts": 7, "SaveNativePictureFormat": 8, "SaveFormsData": 9, "SaveAsAOCELetter": 10, "Encoding": 11, "InsertLineBreaks": 12, "AllowSubstitutions": 13, "LineEnding": 14, "AddBiDiMarks": 15, "CompatibilityMode": 16}}
 {"case": "numéros de Document.SaveAs", "result": {"SaveAs": 376, "FileName": 0, "FileFormat": 1, "LockComments": 2, "Password": 3, "AddToRecentFiles": 4, "WritePassword": 5, "ReadOnlyRecommended": 6, "EmbedTrueTypeFonts": 7, "SaveNativePictureFormat": 8, "SaveFormsData": 9, "SaveAsAOCELetter": 10, "Encoding": 11, "InsertLineBreaks": 12, "AllowSubstitutions": 13, "LineEnding": 14, "AddBiDiMarks": 15}}
 {"case": "numéros de Document.ExportAsFixedFormat", "result": {"ExportAsFixedFormat": 552, "OutputFileName": 0, "ExportFormat": 1, "OpenAfterExport": 2, "OptimizeFor": 3, "Range": 4, "From": 5, "To": 6, "Item": 7, "IncludeDocProps": 8, "KeepIRM": 9, "CreateBookmarks": 10, "DocStructureTags": 11, "BitmapMissingFonts": 12, "UseISO19005_1": 13, "FixedFormatExtClassPtr": 14}}
+{"case": "numéros de Document.PrintOut", "result": {"PrintOut": 446, "Background": 0, "Append": 1, "Range": 2, "OutputFileName": 3, "From": 4, "To": 5, "Item": 6, "Copies": 7, "Pages": 8, "PageType": 9, "PrintToFile": 10, "Collate": 11, "ActivePrinterMacGX": 12, "ManualDuplexPrint": 13, "PrintZoomColumn": 14, "PrintZoomRow": 15, "PrintZoomPaperWidth": 16, "PrintZoomPaperHeight": 17}}
 {"case": "numéros de Document.Close", "result": {"Close": 1105, "SaveChanges": 0, "OriginalFormat": 1, "RouteDocument": 2}}
 {"case": "numéros de Range.Find", "result": {"Find": 262}}
 {"case": "numéros de Find.Text", "result": {"Text": 22}}
@@ -1011,6 +1012,7 @@
 {"case": "SaveAs2, format inconnu et dossier absent", "hresult": "0x80020009", "scode": "0x800A1200", "seen": [[], "template-limites.docx"]}
 {"case": "SaveAs2, aucun argument", "hresult": "0x80020009", "scode": "0x800A1423", "seen": [[], "template-limites.docx"]}
 {"case": "SaveAs2, nom en .pdf, seul", "result": ["nom.pdf"], "seen": [["b'PK\\x03\\x04'"], "nom.pdf"]}
+{"case": "SaveAs2, nom en .doc, seul", "result": ["nom.doc"], "seen": [["b'PK\\x03\\x04'"], "nom.doc"]}
 {"case": "SaveAs, format : omis", "result": ["nom.docx"], "seen": [["b'PK\\x03\\x04'"], "nom.docx"]}
 {"case": "SaveAs, format : vide", "result": ["nom.docx"], "seen": [["b'PK\\x03\\x04'"], "nom.docx"]}
 {"case": "SaveAs, format : nul", "result": ["nom.docx"], "seen": [["b'PK\\x03\\x04'"], "nom.docx"]}
@@ -1041,6 +1043,7 @@
 {"case": "SaveAs, format inconnu et dossier absent", "hresult": "0x80020009", "scode": "0x800A1200", "seen": [[], "template-limites.docx"]}
 {"case": "SaveAs, aucun argument", "hresult": "0x80020009", "scode": "0x800A1423", "seen": [[], "template-limites.docx"]}
 {"case": "SaveAs, nom en .pdf, seul", "result": ["nom.pdf"], "seen": [["b'PK\\x03\\x04'"], "nom.pdf"]}
+{"case": "SaveAs, nom en .doc, seul", "result": ["nom.doc"], "seen": [["b'PK\\x03\\x04'"], "nom.doc"]}
 {"case": "ExportAsFixedFormat, format : omis", "hresult": "0x8002000F", "scode": null, "seen": [[], "template-limites.docx"]}
 {"case": "ExportAsFixedFormat, format : vide", "hresult": "0x80020009", "scode": "0x80070057", "seen": [[], "template-limites.docx"]}
 {"case": "ExportAsFixedFormat, format : nul", "hresult": "0x80020005", "scode": null, "seen": [[], "template-limites.docx"]}
@@ -1071,6 +1074,7 @@
 {"case": "ExportAsFixedFormat, format inconnu et dossier absent", "hresult": "0x80020009", "scode": "0x80070057", "seen": [[], "template-limites.docx"]}
 {"case": "ExportAsFixedFormat, aucun argument", "hresult": "0x8002000E", "scode": null, "seen": [[], "template-limites.docx"]}
 {"case": "ExportAsFixedFormat, nom en .pdf, seul", "hresult": "0x8002000E", "scode": null, "seen": [[], "template-limites.docx"]}
+{"case": "ExportAsFixedFormat, nom en .doc, seul", "hresult": "0x8002000E", "scode": null, "seen": [[], "template-limites.docx"]}
 {"case": "SaveAs2 sans nom, en écriture : fichier changé", "result": true}
 {"case": "SaveAs2 sans nom, après un autre SaveAs2 : fichier changé", "result": true}
 {"case": "SaveAs2 sans nom, format 12 : fichier changé", "result": true}
