@@ -75,10 +75,15 @@ def compare_layout(pdf, reference):
     same_count = len(pdf.page_sizes) == len(reference.page_sizes)
     if not same_count or largest_gap(pdf.page_sizes, reference.page_sizes) > TOLERANCE_POINTS:
         return ["le nombre ou la taille des pages n'est pas celui de la référence"], None
-    gap = largest_gap([word[2:] for word in pdf.words], [word[2:] for word in reference.words])
+    gap = max(word_gaps(pdf, reference), default=0)
     if gap > TOLERANCE_POINTS:
         return [f"un mot est à {gap:.1f} pt de sa place dans la référence".replace(".", ",")], gap
     return [], gap
+
+
+def word_gaps(pdf, reference):
+    """Donne l'écart entre la place de chaque mot et sa place dans la référence, en points."""
+    return [largest_gap([word[2:]], [other[2:]]) for word, other in zip(pdf.words, reference.words)]
 
 
 def largest_gap(rows, others):

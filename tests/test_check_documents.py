@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 
 import check_documents
+import compare_replay
 import compare_to_word
 from damaged_docx import corrupted_bytes, damaged
 
@@ -246,6 +247,87 @@ class ComparisonTest(FolderTest):
         self.assertEqual(self.defects(), without_pdf)
         (self.reference / "Dupont_Marie.pdf").unlink()
         self.assertEqual(self.defects(), without_pdf)
+
+
+@unittest.skipUnless(sys.platform == "darwin", "Les PDF se lisent avec un outil de macOS.")
+class ReplayTest(FolderTest):
+    """Compare à la référence les modèles remplis par un moteur avec les appels de Teamworks."""
+
+    def setUp(self):
+        super().setUp()
+        self.reference, self.output = self.folder / "word", self.folder / "onlyoffice"
+        for folder in (self.reference, self.output):
+            folder.mkdir()
+            for name in ("lettre", "fiche"):
+                (folder / f"{name}.pdf").write_bytes(pdf(WORDS))
+            self.write_readings(folder, READING)
+
+    def write_readings(self, folder, reading):
+        """Change ce que Word a lu dans la lettre. La fiche reste la même des deux côtés."""
+        with open(folder / "lectures.jsonl", "w", encoding="utf-8") as file:
+            for name, one in {"lettre.doc": reading, "fiche.doc": READING}.items():
+                if one:
+                    print(json.dumps({"document": name} | one), file=file)
+
+    def compare(self):
+        """Lance la comparaison. Donne les défauts, puis la ligne de la lettre dans le relevé."""
+        defects = compare_replay.compare(self.output, self.reference, ("lettre.doc", "fiche.doc"))
+        report = (self.output / "releve.md").read_text(encoding="utf-8").splitlines()
+        self.assertIn("| fiche.doc | 1 | 1 | 0 | 6 | 0 | 0,0 | non |", report)
+        return defects, next(line for line in report if line.startswith("| lettre.doc |"))
+
+    def test_accepts_the_same_documents(self):
+        self.assertEqual(self.compare(), ([], "| lettre.doc | 1 | 1 | 0 | 6 | 0 | 0,0 | non |"))
+
+    def test_notes_the_pages_of_the_pdf(self):
+        # Word n'annonce qu'une page pour certains documents dont il tire pourtant un PDF de deux pages.
+        for folder in (self.reference, self.output):
+            (folder / "lettre.pdf").write_bytes(pdf(WORDS, ()))
+        self.assertEqual(self.compare(), ([], "| lettre.doc | 2 | 1 | 0 | 6 | 0 | 0,0 | non |"))
+
+    def test_only_notes_the_words_that_moved(self):
+        (self.output / "lettre.pdf").write_bytes(pdf(moved(right=148.1)))
+        self.assertEqual(self.compare(), ([], "| lettre.doc | 1 | 1 | 0 | 6 | 1 | 148,1 | non |"))
+
+    def test_only_notes_the_loss_of_the_last_empty_line(self):
+        self.write_readings(self.reference, READING | {"text": READING["text"] + "\r"})
+        self.assertEqual(self.compare(), ([], "| lettre.doc | 1 | 1 | 0 | 6 | 0 | 0,0 | oui |"))
+
+    def test_refuses_another_empty_line(self):
+        different = ["lettre.doc : Word y lit un autre texte que dans la référence"]
+        for case, text, reference in (
+            ("ligne vide en trop", "Nom\r\r", "Nom\r"),
+            ("deux lignes vides perdues", "Nom\r", "Nom\r\r\r"),
+            ("ligne vide perdue au milieu", "Nom\rDupont\r", "Nom\r\rDupont\r"),
+        ):
+            with self.subTest(case):
+                self.write_readings(self.output, READING | {"text": text})
+                self.write_readings(self.reference, READING | {"text": reference})
+                self.assertEqual(self.compare()[0], different)
+
+    def test_refuses_a_document_that_word_reads_otherwise(self):
+        for defect, change in OTHER_READINGS.items():
+            with self.subTest(defect):
+                self.write_readings(self.output, READING | change)
+                self.assertEqual(self.compare()[0], [f"lettre.doc : {defect}"])
+
+    def test_refuses_another_word_or_another_page(self):
+        for defect, pages in {
+            DIFFERENT_WORDS: [(*WORDS[:-1], ("Martin", 296, 233))],
+            DIFFERENT_PAGES: [WORDS, ()],
+        }.items():
+            with self.subTest(defect):
+                (self.output / "lettre.pdf").write_bytes(pdf(*pages))
+                self.assertEqual(self.compare()[0], [f"lettre.doc : {defect}"])
+
+    def test_refuses_a_missing_document(self):
+        self.write_readings(self.output, None)
+        self.assertEqual(self.compare()[0], ["lettre.doc : Word ne l'a pas lu"])
+
+    def test_refuses_an_incomplete_reference(self):
+        # Word a pu s'arrêter avant d'avoir lu tous ses documents.
+        self.write_readings(self.reference, None)
+        self.assertEqual(self.compare()[0], ["lettre.doc : Word n'a pas lu le document de la référence"])
 
 
 if __name__ == "__main__":
