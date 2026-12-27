@@ -171,7 +171,7 @@ Un conteneur produit trois DOCX personnalisés avec chacun des deux moteurs, san
 | | ONLYOFFICE Docs Community | Euro-Office |
 |---|---|---|
 | Version | 10.0.0.1 | 9.3.10 |
-| Licence | AGPL-3.0, termes additionnels (§7) | AGPL-3.0, termes additionnels (§7) |
+| Licence | AGPL-3.0, [termes additionnels](#licences) (§7) | AGPL-3.0, termes additionnels dans l'en-tête de cinq scripts repris d'ONLYOFFICE |
 | Tests du moteur | 8/8 | 8/8 |
 | Documents conformes | 3/3 | 3/3 |
 | Durée par document | environ 0,3 s | 0,5 à 0,8 s |
@@ -544,6 +544,7 @@ L'ajout de ces polices ne change pas les 8 646 autres caractères essayés, dans
 - À faire confirmer : un PDF contient les dessins qu'il emploie. Les trois fichiers de Wine le permettent (`fsType` 0), mais leur licence n'en dit rien.
 - Microsoft [ne permet pas](https://learn.microsoft.com/en-us/typography/fonts/font-faq) de copier les polices de Windows sur un serveur.
 - Redistribuer nos images oblige à respecter l'AGPL et les termes additionnels de chaque moteur (mentions, marques), et la LGPL des polices de Wine. Les licences des moteurs sont dans `/opt/engine`.
+- **Notre image contient un moteur modifié, et elle le dit.** L'AGPL (§5) veut que chaque modification soit signalée et datée. Les termes d'ONLYOFFICE demandent aussi de le nommer comme logiciel d'origine. L'origine et nos trois modifications, avec leurs dates, sont dans `/opt/engine/MODIFICATIONS.txt` ([le fichier](../engine-adapter/MODIFICATIONS.txt)).
 - À faire confirmer avant un usage commercial : ONLYOFFICE présente son « Document Builder Service » comme une fonction de l'offre payante Docs Developer. Le binaire utilisé ici vient de l'image Community, sans limitation constatée.
 
 ## Sécurité

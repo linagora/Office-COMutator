@@ -1,0 +1,17 @@
+Ce dossier contient une version modifiée du moteur choisi. Elle est faite pour Office-COMutator :
+https://github.com/linagora/Office-COMutator
+
+Le moteur est soit ONLYOFFICE Docs Community, logiciel d'origine d'Ascensio System SIA, soit Euro-Office, qui en est
+dérivé. Il vient de son image officielle. Le nom et l'empreinte de cette image sont dans engine-adapter/Dockerfile.
+
+Seuls docbuilder, les programmes et les scripts dont il se sert, les licences et les polices libres sont repris. Les
+polices sont dans /usr/share/fonts/engine.
+
+Modifications :
+
+- 22 décembre 2026 : ASC.ttf, une police sans licence libre déclarée, est retirée.
+- 23 décembre 2026 : DoctRenderer.config donne un autre chemin à l'index des polices, /run/fonts/AllFonts.js.
+- 23 décembre 2026 : x2t s'appelle x2t.bin. Un script d'Office-COMutator, nommé x2t, le lance, et arrête docbuilder si
+  Linux tue x2t.bin.
+
+Le moteur garde sa licence : voir les fichiers LICENSE et 3rd-Party.txt de ce dossier.

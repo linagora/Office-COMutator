@@ -43,6 +43,8 @@ RUN cd /opt/engine/server/FileConverter/bin \
     && grep -q '<allfonts>/run/fonts/AllFonts.js</allfonts>' DoctRenderer.config
 
 COPY --chmod=755 x2t.sh /opt/engine/server/FileConverter/bin/x2t
+# Demandé par l'AGPL. Tout nouveau changement d'un fichier du moteur doit y être ajouté, avec sa date.
+COPY MODIFICATIONS.txt /opt/engine/
 COPY *.py document.js /opt/adapter/
 USER 10001:10001
 ENTRYPOINT ["python3", "-B", "/opt/adapter/engine_adapter.py"]
