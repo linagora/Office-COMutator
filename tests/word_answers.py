@@ -226,7 +226,7 @@ def ask_about_members(program, template):
     for name, thing, members in (
         ("Application", application, ("Visible", "DisplayAlerts", "Documents", "Quit")),
         ("Documents", application.Documents, ("Open",)),
-        ("Document", document, ("Content", *SAVE_METHODS, "ExportAsFixedFormat", "Close")),
+        ("Document", document, ("Content", *SAVE_METHODS, "ExportAsFixedFormat", "PrintOut", "Close")),
         ("Range", area, ("Find",)),
         ("Find", find, (*FIND_PROPERTIES, "Replacement", "ClearFormatting", "Execute")),
         ("Replacement", find.Replacement, ("Text", "ClearFormatting")),
@@ -515,7 +515,8 @@ def ask_to_save(program, folder, template):
             ask(f"argument suivant : {label}", method, f"{new_folder()}\\nom", PDF, VALUES[label])
         ask("format inconnu et dossier absent", method, f"{folder}\\absent\\nom", 9999)
         ask("aucun argument", method)
-        ask("nom en .pdf, seul", method, f"{new_folder()}\\nom.pdf")
+        for extension in (".pdf", ".doc"):
+            ask(f"nom en {extension}, seul", method, f"{new_folder()}\\nom{extension}")
 
 
 def ask_to_save_without_name(program, folder, template):
