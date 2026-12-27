@@ -521,7 +521,8 @@ class TemplatesTest(unittest.TestCase):
             '<w:p><w:hyperlink w:anchor="a"><w:r><w:t>{{no</w:t></w:r></w:hyperlink><w:r><w:t>m}}</w:t></w:r></w:p>'
         )
         files = {
-            "autres/ancien.doc": b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1",
+            # Word range un fichier ZIP dans ses `.doc`, pour décrire le thème. Il n'en fait pas des DOCX.
+            "autres/ancien.doc": old_doc("Bonjour {{nom}}\r", tables={92: TEMPLATE}),
             "autres/lettre.dotx": as_kind(TEMPLATE, "dotx"),
             "autres/ligne masquée.docx": unsupported_templates(TEMPLATE)["une ligne de tableau masquée"],
             "autres/macros.dotm": as_kind(TEMPLATE, "dotm"),
@@ -562,7 +563,7 @@ class TemplatesTest(unittest.TestCase):
             report,
             """\
 aucun document  autres/absent.docx : fichier illisible, No such file or directory
-aucun document  autres/ancien.doc : Le modèle est corrompu, ou n'est ni un DOCX, ni un DOTX, ni un .doc
+DOCX et PDF     autres/ancien.doc (textes remplacés : 1 sur 1)
 DOCX et PDF     autres/lettre.dotx (textes remplacés : 3 sur 3)
 aucun document  autres/ligne masquée.docx : le modèle contient une ligne de tableau masquée
 aucun document  autres/macros.dotm : le modèle peut contenir des macros (DOCM ou DOTM)
@@ -577,12 +578,12 @@ DOCX seulement  autres/texte masqué.docx (textes remplacés : 3 sur 3) : PDF d'
 DOCX et PDF     modèle.docx (textes remplacés : 3 sur 3)
 
 Modèles :
-   6  DOCX et PDF
+   7  DOCX et PDF
    1  DOCX seulement
-   5  aucun document
+   4  aucun document
 
 Modèles par cause de refus :
-   2  Le modèle est corrompu, ou n'est ni un DOCX, ni un DOTX, ni un .doc
+   1  Le modèle est corrompu, ou n'est ni un DOCX, ni un DOTX, ni un .doc
    1  PDF d'un modèle qui contient un texte masqué
    1  fichier illisible, No such file or directory
    1  le modèle contient une ligne de tableau masquée
@@ -590,7 +591,7 @@ Modèles par cause de refus :
    1  le texte dépasse 255 caractères, ou contient un signe jamais comparé à Word
    1  un repère chevauche le bord d'un lien ou d'un contrôle de contenu
 
-Textes remplacés : 15 sur 17
+Textes remplacés : 16 sur 18
 Autres fichiers, ignorés : 3
 Dossier illisible, ignoré : privé
 """,
