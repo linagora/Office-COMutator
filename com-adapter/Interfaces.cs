@@ -155,6 +155,10 @@ public interface Selection
     // mieux qu'un nombre faux.
     [DispId(504)]
     void HomeKey([In, Optional] ref object Unit, [In, Optional] ref object Extend);
+
+    // Comme avec Word, pywin32 lit ici que l'argument est un texte, et change donc lui-même un nombre en texte.
+    [DispId(507)]
+    void TypeText([TextOnly] string Text);
 }
 
 [Guid("0B57A645-23A0-402E-8E2F-3217D7A7CF11"), InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]
