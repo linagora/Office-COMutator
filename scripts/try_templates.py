@@ -23,6 +23,9 @@ from example import (
 # Méthode de `Documents` qui sert d'habitude à ouvrir ces modèles, selon leur extension.
 METHODS = {".docx": "Open", ".docm": "Open", ".dotx": "Add", ".dotm": "Add"}
 EXTENSIONS = {".doc", ".dot", ".rtf", *METHODS}
+# Premiers octets d'un modèle dans l'ancien format de Word. `zipfile` prendrait les siens pour un DOCX : Word y range un
+# fichier ZIP, qui décrit le thème.
+OLD_FORMAT = b"\xd0\xcf\x11\xe0"
 # Word et macOS laissent de tels fichiers à côté des modèles.
 LEFTOVERS = ("~$", "._")
 # Formes courantes d'un repère : {{nom}}, [nom], <nom>, #nom#, XXX, ____, .... et …… ; «nom» aussi, mais une citation a
@@ -71,9 +74,12 @@ def read_cause(error):
 
 
 def open_document(session, extension, template):
-    """Ouvre un modèle et renvoie le chemin du document. Un DOTX sert à en créer un nouveau, comme avec Word."""
-    arguments = f"?method={METHODS[extension]}&extension={extension[1:]}" if extension in METHODS else ""
-    return f"documents/{session.perform(f'documents{arguments}', template)['document']}"
+    """Ouvre un modèle et renvoie le chemin du document. Un DOTX ou un `.doc` sert à en créer un nouveau.
+
+    Le service reconnaît l'ancien format au contenu du fichier : comme l'adaptateur COM, ne pas l'annoncer.
+    """
+    arguments = f"method={METHODS[extension]}&extension={extension[1:]}" if extension in METHODS else "method=Add"
+    return f"documents/{session.perform(f'documents?{arguments}', template)['document']}"
 
 
 def replace(session, document, text):
@@ -111,6 +117,9 @@ def try_template(path):
     try:
         document = open_document(session, path.suffix.lower(), template)
         texts = {}
+        if template.startswith(OLD_FORMAT):
+            # Le corps d'un modèle de l'ancien format se lit dans le DOCX que le service en fait.
+            template = session.perform(f"{document}/save", FORMATS[0])
         # Le service vient d'accepter ce modèle : son XML est lisible, ni trop gros, ni trop imbriqué.
         for text in texts_to_replace(read_body(template)):
             try:
