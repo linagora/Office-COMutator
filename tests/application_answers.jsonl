@@ -418,6 +418,10 @@
 {"case": "TypeText() : Saved", "result": true}
 {"case": "TypeText('Lyon', 'Paris')", "hresult": "0x80020005", "scode": null, "seen": ["", 98, 105]}
 {"case": "TypeText('Lyon', 'Paris') : Saved", "result": true}
+{"case": "TypeText(chaîne nulle, par référence)", "result": null, "seen": ["", 98, 105]}
+{"case": "TypeText(chaîne nulle, par référence) : Saved", "result": true}
+{"case": "TypeText(chaîne nulle)", "result": null, "seen": ["", 98, 105]}
+{"case": "TypeText(chaîne nulle) : Saved", "result": true}
 {"case": "TypeText(Text=12)", "result": null, "seen": ["12", 100, 100]}
 {"case": "TypeText(Text=12) : Saved", "result": false}
 {"case": "TypeText(Text=8.5)", "result": null, "seen": ["8.5", 101, 101]}
@@ -432,6 +436,7 @@
 {"case": "TypeText(32767 caractères) : Saved", "result": false}
 {"case": "TypeText(32768 caractères)", "result": null, "seen": ["", 98, 105]}
 {"case": "TypeText(32768 caractères) : Saved", "result": true}
+{"case": "taper '' : document inchangé", "result": true}
 {"case": "taper 'Dupont', droite_a_gauche : même document", "result": false}
 {"case": "taper 'Dupont', autres emplacements : même document", "result": true}
 {"case": "taper 'un\\ndeux', droite_a_gauche : même document", "result": false}
