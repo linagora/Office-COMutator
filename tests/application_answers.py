@@ -1156,6 +1156,70 @@ def ask_about_kinds(program, folder):
         program.ask(f"DOTX ouvert, {case}", save, lambda: read_main_type(path))
 
 
+def read_format(path):
+    """Dit dans quel format est un fichier, d'après ses premiers octets."""
+    starts = {b"\xd0\xcf\x11\xe0": "ancien format", b"PK\x03\x04": "DOCX", b"%PDF": "PDF"}
+    return starts.get(path.read_bytes()[:4], "autre")
+
+
+def ask_about_old_format(program, folder):
+    """Ouvre un `.doc`, puis un DOCX nommé en `.doc`, comme ceux que rend le service, et les enregistre."""
+    ask_to_save_a_doc(program, folder, "DOC", old_doc("Bonjour {{nom}}\r"))
+    ask_to_save_a_doc(program, folder, "DOCX nommé en .doc", (folder / "a.docx").read_bytes())
+
+
+def ask_to_save_a_doc(program, folder, kind, original_bytes):
+    """Remplit ce fichier, puis l'enregistre par chaque méthode, sous d'autres noms et dans le fichier ouvert."""
+    original, target = folder / "ancien.doc", folder / "rendu"
+    formats = {f"format {number}": (number,) for number in (0, DOCX, DEFAULT_FORMAT, PDF)}
+    export = (PDF, *EXPORT.values())
+
+    def open_filled(read_only=False):
+        program.close_all()
+        for path in (original, *folder.glob("rendu*")):
+            path.unlink(missing_ok=True)
+        original.write_bytes(original_bytes)
+        document = program.open(str(original), False, read_only)
+        replace(document, "{{nom}}", "Dupont")
+        return document
+
+    def look():
+        """Donne le format de chaque fichier rendu, puis celui du fichier ouvert, et dit s'il a changé."""
+        rendered = {path.name: read_format(path) for path in sorted(folder.glob("rendu*"))}
+        return [rendered, read_format(original), original.read_bytes() != original_bytes]
+
+    def ask(case, call, *arguments):
+        program.ask(f"{kind} ouvert, {case}", functools.partial(call, *arguments), look)
+
+    document = open_filled()
+    ask("puis un remplacement", read_properties, document, folder)
+    ask("Save", document.Save)
+    ask("Save, de nouveau", document.Save)
+    document = open_filled()
+    document.Saved = True
+    ask("Saved = True, puis Save", document.Save)
+    ask("en lecture seule, Save", open_filled(read_only=True).Save)
+    for case, file_format in {"sans format": (), **formats}.items():
+        for extension in ("", ".docx", ".doc"):
+            name = f"{target}{extension}"
+            ask(f"SaveAs2, {case}, nom rendu{extension}", open_filled().SaveAs2, name, *file_format)
+        ask(f"SaveAs2, {case}, dans son fichier", open_filled().SaveAs2, str(original), *file_format)
+        ask(f"SaveAs2, {case}, nom omis", open_filled().SaveAs2, OMITTED, *file_format)
+    ask("SaveAs, sans format, nom rendu.doc", open_filled().SaveAs, f"{target}.doc")
+    ask("ExportAsFixedFormat, nom rendu", open_filled().ExportAsFixedFormat, str(target), *export)
+    ask("ExportAsFixedFormat, dans son fichier", open_filled().ExportAsFixedFormat, str(original), *export)
+
+    for case, file_format in {"un DOCX": DOCX, "un PDF": PDF}.items():
+        document = open_filled()
+        document.SaveAs2(str(target), file_format)
+        ask(f"puis {case}", read_properties, document, folder)
+        document.Saved = False
+        ask(f"puis {case}, puis Save", document.Save)
+        document = open_filled()
+        document.SaveAs2(str(target), file_format)
+        ask(f"puis {case}, puis SaveAs2 sans format", document.SaveAs2, f"{target}-2")
+
+
 def ask_what_changes(program, folder):
     """Dit ce que Word change dans un document créé ou ouvert d'après un modèle : parties, champs et propriétés."""
     documents, saved = program.application.Documents, folder / "rempli.docx"
@@ -1269,6 +1333,7 @@ SUBJECTS = {
     "add": ask_to_add,
     "nouveau": ask_about_new_documents,
     "sortes": ask_about_kinds,
+    "ancien-format": ask_about_old_format,
     "changements": ask_what_changes,
     "apres-close": ask_after_close,
     "apres-quit": ask_after_quit,
