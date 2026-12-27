@@ -28,12 +28,13 @@
   const elements = (parent) => Array.from({length: parent.GetElementsCount()}, (_, i) => parent.GetElement(i))
     .filter(Boolean);
 
-  /* Paragraphes du corps, tableaux et contrôles de contenu compris, sans les zones de texte ni les notes. */
+  /* Paragraphes du corps, dans l'ordre, avec ceux des tableaux et des contrôles de contenu, sans zones de texte ni
+     notes. */
   function* bodyParagraphs(content) {
     for (const element of elements(content)) {
       const type = element.GetClassType();
       if (type === "paragraph") {
-        yield element.GetInternalId();
+        yield element;
       } else if (type === "blockLvlSdt") {
         yield* bodyParagraphs(element.GetContent());
       } else if (type === "table") {
@@ -47,11 +48,13 @@
     }
   }
 
-  /* Texte du corps, avec les mêmes caractères de fin de paragraphe, de cellule et de ligne que dans Word. */
-  const bodyText = () => doc.GetText({
+  /* Texte du corps ou d'un paragraphe, avec les mêmes caractères de fin de paragraphe, de cellule et de ligne que dans
+     Word. */
+  const wordText = (content) => content.GetText({
     Numbering: false, Math: false, ParaSeparator: "\r", TableCellSeparator: "\u0007", TableRowSeparator: "\u0007",
     NewLineSeparator: "\v", TabSymbol: "\t"
   });
+  const bodyText = () => wordText(doc);
 
   /* Le GetText d'Euro-Office coupe à 16 bits le code d'un caractère qui en a plus, comme un emoji. */
   const sixteenBits = (text) => text
@@ -170,9 +173,9 @@
     return new RegExp(`(?=[^]{0,${find.length - 1}}${mark})${orDate.join("")}`).test(marked);
   };
 
-  /* Cherche, dans le corps, chaque texte dont les caractères sont, position par position, parmi ceux de `find`.
-     Renvoie de quoi écrire la valeur à leur place, ou la raison de ne pas le faire. */
-  const locate = (find, paragraphs, reusesText) => {
+  /* Cherche, dans le texte du corps, ceux dont les caractères sont, position par position, parmi ceux de `find`.
+     Renvoie le texte, le motif et les occurrences, ou la raison de ne pas chercher. */
+  const searchText = (find) => {
     const positions = find.map((characters) => `(?:${Array.from(characters, escaped).join("|")})`);
     const pattern = new RegExp(positions.join(""), "g");
     const before = bodyText();
@@ -187,24 +190,44 @@
     if ((before.match(around) || []).join() !== matches.join()) {
       return "un repère contient ou touche un caractère invisible, ou un accent séparé de sa lettre";
     }
-    /* Search trouve U+2005 quand il cherche une espace, et seulement ainsi. */
-    const variants = [...new Set(matches.map((text) => text.replace(/\u2005/g, " ")))];
-    const body = new Set(bodyParagraphs(doc));
-    const search = (text) => doc.Search(literal(text), true).filter((range) => {
-      const paragraph = range.GetParagraph(0);
-      return paragraph && body.has(paragraph.GetInternalId());
-    });
+    return {before, pattern, matches};
+  };
+
+  /* Donne les plages que trouve `search` pour les `total` occurrences d'un motif, ou la raison de ne pas écrire la
+     valeur à leur place. */
+  const writableRanges = (search, total, pattern, paragraphs, reusesText) => {
     let found;
     try {
-      found = variants.flatMap(search);
+      found = search();
     } catch (error) { /* Euro-Office ne sait pas chercher un texte présent à ces endroits. */
       return "un repère se trouve dans une formule, la suit dans le même paragraphe, ou touche un signet dans un lien";
     }
-    if (found.length !== matches.length) {
+    if (found.length !== total) {
       return "un repère se trouve dans une formule ou dans un contrôle de contenu verrouillé";
     }
-    const reason = obstacle(found, (text) => (text.match(pattern) || []).length, paragraphs, reusesText);
-    return reason || {before, pattern, matches, variants, search};
+    return obstacle(found, (text) => (text.match(pattern) || []).length, paragraphs, reusesText) || found;
+  };
+
+  /* Search trouve U+2005 quand il cherche une espace, et seulement ainsi. */
+  const searchable = (text) => text.replace(/\u2005/g, " ");
+
+  /* Plages d'un texte dans le document ou dans un paragraphe, sauf dans un contrôle verrouillé : là, une plage n'a pas
+     de paragraphe. */
+  const rangesOf = (text, content) => content.Search(literal(text), true).filter((range) => range.GetParagraph(0));
+
+  /* Situe dans tout le corps ce que cherche `find`. Renvoie de quoi écrire la valeur à la place de chaque occurrence,
+     ou la raison de ne pas le faire. */
+  const locate = (find, paragraphs, reusesText) => {
+    const searched = searchText(find);
+    if (typeof searched === "string") {
+      return searched;
+    }
+    const {pattern, matches} = searched;
+    const variants = [...new Set(matches.map(searchable))];
+    const body = new Set(Array.from(bodyParagraphs(doc), (paragraph) => paragraph.GetInternalId()));
+    const search = (text) => rangesOf(text, doc).filter((range) => body.has(range.GetParagraph(0).GetInternalId()));
+    const found = writableRanges(() => variants.flatMap(search), matches.length, pattern, paragraphs, reusesText);
+    return typeof found === "string" ? found : {...searched, variants, search};
   };
 
   /* Écrit une valeur à la place de chaque plage que `search` donne pour ces variantes d'un texte. `expected` est le
