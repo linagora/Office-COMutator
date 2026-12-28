@@ -43,7 +43,8 @@ flowchart LR
 | `engine-adapter/document.js` | Travail dans le moteur : remplacer, chercher à partir de la sélection, écrire à sa place, relever les caractères à imprimer, enregistrer |
 | `engine-adapter/checks.py` | Contrôle du modèle à l'ouverture, et de chaque document avant de le rendre |
 | `engine-adapter/old_format.py` | Contrôle d'un `.doc`, avant puis après sa conversion en DOCX |
-| `engine-adapter/fields.py` | Champs simples récrits avant l'ouverture, pour que les moteurs gardent leur code ; dates du corps et champs d'un nouveau document, que Word met à jour |
+| `engine-adapter/preparation.py` | Champs simples récrits avant l'ouverture, pour que les moteurs gardent leur code |
+| `engine-adapter/fields.py` | Dates du corps et champs d'un nouveau document, que Word met à jour |
 | `engine-adapter/xml_data.py` | Données XML placées à côté du texte, comme celles de SharePoint : mises de côté à l'ouverture, puis rendues intactes dans le DOCX |
 | `engine-adapter/settings.py` | Mode de compatibilité du modèle |
 | `engine-adapter/web_hidden.py` | Texte masqué dans le seul affichage Web, que Word ne trouve pas avec la sélection |
