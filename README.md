@@ -2,7 +2,7 @@
 
 Faire tourner **sans Word** une application Windows qui pilote Word par COM : un adaptateur COM local transmet les appels à un proxy, qui produit les documents avec un moteur libre. L'application demande `PocWord.Application` au lieu de `Word.Application`, et rien d'autre n'y change. Si on ne peut pas la modifier, l'adaptateur COM peut [prendre le nom de Word](#répondre-au-nom-de-word).
 
-**État : phase 4 terminée**, avec un [Go](docs/findings.md#résultat-de-la-porte-g4) pour essayer une première vraie application, avec ses modèles. Le proxy remplit un modèle et rend le DOCX et le PDF par son [API](docs/api.md), avec les deux moteurs. L'adaptateur COM fait de même pour l'application cliente de démonstration : dans une VM Windows, ses documents sont conformes à ceux de Word, qui ne démarre pas. C'est vrai dix fois de suite, avec cinq applications à la fois, et après une panne. Il ne connaît encore que [peu d'appels COM](docs/compatibility-matrix.md#en-bref). Trois programmes écrits pour Word ont été essayés : [docx2pdf](docs/findings.md#une-application-écrite-pour-word), un [script AutoIt](docs/findings.md#un-script-autoit) et une [macro enregistrée](docs/findings.md#une-macro-enregistrée). Cette macro a été récrite en VBScript, et trois de ses instructions changent aussi. Bilan, constats et licences : [docs/findings.md](docs/findings.md). Architecture : [docs/architecture.md](docs/architecture.md).
+**État : une première vraie application tourne sans Word, et rien n'y change.** [Teamworks](docs/findings.md#un-logiciel-de-gestion-déquipes), un logiciel de gestion d'équipes, remplit et enregistre ses neuf modèles avec chacun des deux moteurs. L'impression n'est pas prise en charge. Le proxy remplit un modèle et rend le DOCX et le PDF par son [API](docs/api.md), avec les deux moteurs. L'adaptateur COM fait de même pour l'application cliente de démonstration : dans une VM Windows, ses documents sont conformes à ceux de Word, qui ne démarre pas. C'est vrai dix fois de suite, avec cinq applications à la fois, et après une panne ([phase 4](docs/findings.md#résultat-de-la-porte-g4)). Il ne connaît encore que [peu d'appels COM](docs/compatibility-matrix.md#en-bref). Trois autres programmes écrits pour Word ont été essayés : [docx2pdf](docs/findings.md#une-application-écrite-pour-word), un [script AutoIt](docs/findings.md#un-script-autoit) et une [macro enregistrée](docs/findings.md#une-macro-enregistrée). Cette macro a été récrite en VBScript, et trois de ses instructions changent aussi. Bilan, constats et licences : [docs/findings.md](docs/findings.md). Architecture : [docs/architecture.md](docs/architecture.md).
 
 ## Principes
 
@@ -119,6 +119,18 @@ HKEY_CURRENT_USER\Software\Classes\Word.Application
 Pour revenir en arrière, lancer `unregister-as-word.cmd` : le vrai Word répond de nouveau. `unregister.cmd` retire aussi ce nom. Aucune des deux commandes ne touche à cette clé si elle mène à un autre programme.
 
 Une application lancée par « Exécuter en tant qu'administrateur » pourrait quand même recevoir le vrai Word, pour la raison dite plus haut.
+
+### Régler Teamworks
+
+[Teamworks](https://www.teamworks.ovh), un logiciel libre de gestion d'équipes, remplit et enregistre ses modèles avec l'adaptateur COM, sans que rien n'y change ([essai](docs/findings.md#un-logiciel-de-gestion-déquipes)). Il faut pour cela inscrire l'adaptateur COM [sous le nom de Word](#répondre-au-nom-de-word). Puis, dans l'assistant de publipostage :
+
+- **étape 2** : choisir « Microsoft WORD » ;
+- **étape 4** : **décocher « Impression »**, cochée au départ. Sinon, une erreur arrête tout après le premier document ;
+- **étape 4** : laisser « Aperçu avant impression sous WORD » **décochée**. Sinon, Teamworks se bloque, et il faut l'arrêter par le Gestionnaire des tâches.
+
+Teamworks retient ces choix pour chaque catégorie de fiches : individus, contrats, candidats et candidatures. Pour imprimer un document, l'ouvrir ensuite dans un traitement de texte.
+
+À l'étape 3, deux boutons de la liste des modèles ne marchent pas : « créer un document » et « modifier le document ». Préparer les modèles sur un poste qui a Word, puis les importer dans Teamworks.
 
 ## Lire le journal
 
