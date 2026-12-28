@@ -29,11 +29,12 @@ from socketserver import ThreadingMixIn, UnixStreamServer
 
 from checks import TooLarge, Unsupported, is_sound_pdf, read_kind
 from drawings import read_drawings
-from fields import NOT_IN_DATES, body_dates, check_new_document, expand_simple_fields
+from fields import NOT_IN_DATES, body_dates, check_new_document
 from fonts import SYMBOL_FONTS, check_characters, read_index
 from groups import grouped_text
 from old_format import check_conversion, is_old_format, read_original, refuse_other_formats
 from parts import as_docx, with_parts
+from preparation import prepared_parts
 from printing import check_template
 from settings import read_compatibility_mode
 from web_hidden import check_web_hidden, read_web_hidden
@@ -186,7 +187,7 @@ class Document:
     def open(self, template, is_new=False):
         self.drawings = read_drawings(template)
         stand_ins, self.xml_data = set_aside(template)
-        self.template.write_bytes(with_parts(template, expand_simple_fields(template) | stand_ins))
+        self.template.write_bytes(with_parts(template, prepared_parts(template) | stand_ins))
         dates = body_dates(template)
         # Si le document est fermé avant ce lancement, son dossier n'existe plus, et le lancement échoue.
         with self.process_lock:
