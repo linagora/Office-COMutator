@@ -36,6 +36,7 @@ from unsupported_docx import (
     FIELD_PLACES,
     FIELDS,
     OLD_DATE,
+    OUTLINE,
     PREFIXES,
     RECALCULATED,
     SHAPE,
@@ -73,6 +74,7 @@ from unsupported_docx import (
     with_style,
     with_table,
     with_xml_data,
+    wrapped_drawing,
 )
 from word_layout import LAYOUT, REFUSED_VALUES, VALUES, describe
 
@@ -1300,6 +1302,31 @@ class ApiTest(ServiceTest):
         linked = damaged(linked, LINKS, lambda part: part.replace(b"</Rel", file.encode() + b"</Rel"))
         with zipfile.ZipFile(io.BytesIO(self.session().open(linked).save())) as saved:
             self.assertTrue([part for part in saved.namelist() if part.startswith("word/media/")])
+
+    def test_wraps_the_text_around_a_drawing_in_an_old_format(self):
+        """Word sépare par des espaces les nombres du contour, que les moteurs ne lisent qu'avec des virgules."""
+        in_pairs = re.sub(r"(\S+) (\S+)", r"\1,\2", OUTLINE)
+        session = self.session()
+        for wrap in "tight", "through":
+            for written in OUTLINE, OUTLINE.replace(" ", ","), in_pairs:
+                with self.subTest(wrap, outline=written):
+                    document = session.open(with_body(TEMPLATE, wrapped_drawing(wrap, written)))
+                    # À côté du dessin, le texte prend plus de lignes, et finit sur une seconde page.
+                    self.assertEqual(count_pages(document.export()), 2)
+                    with zipfile.ZipFile(io.BytesIO(document.save())) as saved:
+                        body = saved.read("word/document.xml").decode()
+                    self.assertIn(f"<wp:wrap{wrap.title()} ", body)
+                    points = re.findall(r'<wp:(?:start|lineTo) x="(-?\d+)" y="(-?\d+)"/>', body)
+                    self.assertEqual(" ".join(map(" ".join, points)), OUTLINE)
+
+    def test_rewrites_the_outlines_and_the_simple_fields_but_not_the_text(self):
+        quoted = f'wrapcoords="{OUTLINE}"'
+        line = f"<w:p>{simple_field('AUTHOR')}{text_in('Arial', quoted)}</w:p>"
+        document = self.session().open(with_body(TEMPLATE, wrapped_drawing("tight", OUTLINE) + line))
+        self.assertEqual(count_pages(document.export()), 2)
+        self.assertTrue(document.body().endswith(quoted))
+        body = parse(io.BytesIO(document.save()))["word/document.xml"]
+        self.assertEqual([code.text for code in body.iter(W + "instrText")], ["AUTHOR"])
 
     def test_accepts_the_contents_that_the_engines_read_in_several_versions(self):
         """Word enregistre aussi un dessin, un format de numéro ou une police pour les logiciels plus anciens."""

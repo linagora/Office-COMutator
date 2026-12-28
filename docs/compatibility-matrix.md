@@ -634,6 +634,7 @@ Sa présentation, elle, peut changer :
 - Un emoji est imprimé en noir et blanc.
 - Entre deux colonnes de largeurs différentes, suivies d'un autre texte sur la même page, les lignes ne sont pas réparties de même : Word en a mis 11 sur 12 dans la plus large, les moteurs 6 ou 8.
 - La mise en forme que les moteurs [perdent](#mise-en-forme-perdue-par-les-moteurs) manque aussi dans le PDF.
+- Un dessin VML à habillage « rapproché » ou « au travers » cache le début des lignes si le modèle ne donne pas son contour (`wrapcoords`). Word l'a écrit dans tous les documents relevés, et n'a pas été interrogé sur un modèle sans contour.
 - Word ne tire des titres un plan de navigation qu'avec `SaveAs2`, `SaveAs` ou `CreateBookmarks=1`. Le proxy refuse cette valeur. ONLYOFFICE le fait toujours, Euro-Office jamais.
 - Euro-Office n'y met pas les balises d'accessibilité, que Word et ONLYOFFICE écrivent toujours. Il peut aussi écrire une zone de texte plus tôt que Word : à l'écran rien ne change, mais un copier-coller donne un autre ordre.
 
