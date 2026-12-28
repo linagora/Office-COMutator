@@ -1126,8 +1126,10 @@ def ask_about_new_documents(program, folder):
     new.Close(0)
     ask("autre document dans le DOTX, une fois le nouveau fermé", lambda: other.SaveAs2(str(dotx), DOCX))
     program.close_all()
-    new = program.add(str(docx))
-    ask("nouveau document dans le DOCX donné comme modèle", lambda: new.SaveAs2(str(docx), DOCX))
+    # Un modèle à part : les sujets qui suivent se servent de `a.docx`.
+    template = shutil.copyfile(docx, folder / "modele.docx")
+    new = program.add(str(template))
+    ask("nouveau document dans le DOCX donné comme modèle", lambda: new.SaveAs2(str(template), DOCX))
 
 
 def ask_about_kinds(program, folder):
