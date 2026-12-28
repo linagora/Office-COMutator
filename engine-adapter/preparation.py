@@ -1,10 +1,14 @@
-"""Récriture d'un modèle avant que le moteur ne l'ouvre : ses champs simples deviennent des champs composés.
+"""Récriture d'un modèle avant que le moteur ne l'ouvre : champs simples, et contours des dessins VML.
 
 Les moteurs changent le code de la plupart des champs simples, souvent en « REF ». Word y met alors une erreur à la
 prochaine mise à jour. Il enregistre lui-même un champ simple sous la forme d'un champ composé.
+
+Word sépare par des espaces les nombres d'un contour, et les moteurs ne les lisent que séparés par des virgules. Sans
+contour, un dessin à habillage rapproché ou au travers cache le texte.
 """
 
 import io
+import re
 import xml.sax
 import zipfile
 from xml.sax.saxutils import XMLGenerator, escape
@@ -13,7 +17,7 @@ from checks import contains
 
 
 class Preparer(XMLGenerator):
-    """Recopie une partie, et y change les champs simples en champs composés.
+    """Recopie une partie, y change les champs simples en champs composés, et met des virgules dans les contours.
 
     Le contrôle du modèle a déjà refusé tout autre préfixe que « w » pour un champ simple.
     """
@@ -25,6 +29,8 @@ class Preparer(XMLGenerator):
 
     def startElement(self, name, attributes):
         attributes = {**self.namespaces[-1], **attributes}
+        if "wrapcoords" in attributes:
+            attributes["wrapcoords"] = ",".join(re.findall(r"[^\s,]+", attributes["wrapcoords"]))
         if name != "w:fldSimple":
             self.namespaces.append({})
             super().startElement(name, attributes)
@@ -59,7 +65,7 @@ def prepared_parts(docx):
     contents = {}
     with zipfile.ZipFile(io.BytesIO(docx)) as archive:
         for name in archive.namelist():
-            if name.endswith(".xml") and contains(archive, name, b"fldSimple"):
+            if name.endswith(".xml") and contains(archive, name, rb"fldSimple|wrapcoords"):
                 output = io.BytesIO()
                 xml.sax.parseString(archive.read(name), Preparer(output))
                 contents[name] = output.getvalue()

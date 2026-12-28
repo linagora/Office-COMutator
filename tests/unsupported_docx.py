@@ -185,6 +185,19 @@ def old_drawing(content):
     return f'<w:p><w:r><w:pict xmlns:v="urn:schemas-microsoft-com:vml">{content}</w:pict></w:r></w:p>'
 
 
+# Contour d'un rectangle, tel que Word l'écrit.
+OUTLINE = "-50 0 -50 21555 21600 21555 21600 0 -50 0"
+
+
+def wrapped_drawing(wrap, outline):
+    """Un dessin d'un ancien format, avec cet habillage et ce contour, à gauche d'un long texte."""
+    shape = (
+        '<v:rect style="position:absolute;margin-left:0;margin-top:0;width:380pt;height:400pt" '
+        f'wrapcoords="{outline}"><w10:wrap xmlns:w10="urn:schemas-microsoft-com:office:word" type="{wrap}"/></v:rect>'
+    )
+    return f"{old_drawing(shape)}<w:p>{text_in('Arial', 'mot ' * 250)}</w:p>"
+
+
 # Zones de texte, seules ou groupées, avec « %s » à la place de leurs paragraphes.
 IN_GROUP = drawing(f"{WORD_2010}Group", group("wgp", TEXT_SHAPE))
 TEXT_BOXES = {
