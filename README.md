@@ -152,7 +152,7 @@ Teamworks retient ces choix pour chaque catégorie de fiches : individus, contra
 | `result` | `ok`, ou l'identifiant de l'erreur rendue |
 | `seconds` | Durée de l'opération |
 
-Une clé sans objet est absente. L'état du service et `alive` reviennent sans cesse : ils ne sont notés qu'en cas d'échec. Une erreur imprévue laisse une ligne avec son type (`error`) et l'endroit du code (`at`) : dans le journal du proxy pour un résultat `internal-error`, dans celui du moteur (`docker compose logs engine`) pour `engine-failure`. Par défaut, Docker efface le journal avec le conteneur : le copier ailleurs pour le conserver.
+Une clé sans objet est absente. L'état du service et `alive` reviennent sans cesse : ils ne sont notés qu'en cas d'échec. Une erreur imprévue laisse une ligne avec son type (`error`) et l'endroit du code (`at`) : dans le journal du proxy pour un résultat `internal-error`, dans celui du moteur (`docker compose logs engine`) pour `engine-failure`. Si le dernier endroit que cite une ligne du moteur est dans `pdf_fonts.py`, l'application cliente a bien reçu son PDF, mais le lecteur de PDF de Windows risque de le [dessiner en Arial](docs/findings.md#limites-constatées). Par défaut, Docker efface le journal avec le conteneur : le copier ailleurs pour le conserver.
 
 L'adaptateur COM a le sien sur le poste, `%LOCALAPPDATA%\Office-COMutator\adapter.log`. Il donne une ligne par appel de l'application cliente, sans valeur, texte, chemin, identifiant de session ni jeton. Ici, un membre de Word que l'adaptateur COM ne connaît pas :
 
@@ -312,7 +312,7 @@ Un petit programme remplit chaque modèle avec les mêmes appels que [Teamworks]
 | `proxy/` | Proxy : API, sessions et règles de Word |
 | `engine-adapter/` | Adaptateur moteur : pilote `docbuilder`, de la même façon pour les deux moteurs |
 | `fonts/` | Polices du site, ignorées par Git |
-| `fixtures/` | Modèles, recréés par `scripts/make_fixtures.py`, et patients **fictifs**, dont ceux de chaque application quand plusieurs travaillent à la fois |
+| `fixtures/` | Modèles, recréés par `scripts/make_fixtures.py`, et patients **fictifs**, dont ceux de chaque application quand plusieurs travaillent à la fois. Dans `pdf/`, un PDF de chaque moteur pour les tests sous Windows |
 | `tests/` | Tests du service et de l'adaptateur COM, contrôle des documents, journal des appels COM et sondage de Word |
 | `docs/` | API et son exemple, architecture, constats, matrice de compatibilité, préparation de Windows et décisions de conception (`docs/adr/`) |
 | `artifacts/` | Documents produits, ignorés par Git |

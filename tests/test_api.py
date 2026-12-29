@@ -28,6 +28,7 @@ import check_same
 from damaged_docx import as_kind, damaged, damaged_templates, with_zeros
 from docx_text import STRICT, TRANSITIONAL, W, paragraph_text, parse, texts, xml_data
 from old_doc import damaged_docs, old_doc
+from pdf_objects import check_fonts, without_sizes
 from sample_pictures import KEPT, LOST
 from unsupported_docx import (
     CELL_LABELS,
@@ -244,7 +245,8 @@ class Refused(Exception):
 def call(method, path, content=b"", headers={}, authorization=f"Bearer {TOKEN}", wait=True):
     """Envoie une demande au proxy. `content` part tel quel s'il est brut, en JSON sinon.
 
-    Sans `wait`, la connexion est coupée avant la réponse.
+    Sans `wait`, la connexion est coupée avant la réponse. Échoue si celle-ci est un PDF dont une police annonce un
+    nombre faux de caractères.
     """
     if authorization is not None:
         headers = {**headers, "Authorization": authorization}
@@ -257,8 +259,11 @@ def call(method, path, content=b"", headers={}, authorization=f"Bearer {TOKEN}",
         answer = response.read()
     finally:
         connection.close()
-    if response.getheader("Content-Type") == "application/json":
-        answer = json.loads(answer)
+    match response.getheader("Content-Type"):
+        case "application/json":
+            answer = json.loads(answer)
+        case "application/pdf":
+            check_fonts(answer)
     if response.status != 200:
         raise Refused(response.status, answer["error"])
     return answer
@@ -613,7 +618,9 @@ class ApiTest(ServiceTest):
             for docx in output.glob("*.docx"):
                 with zipfile.ZipFile(docx) as archive:
                     self.assertIn(PRODUCER, archive.read("docProps/app.xml"))
-                self.assertEqual(count_pages(docx.with_suffix(".pdf").read_bytes()), 1)
+                pdf = docx.with_suffix(".pdf").read_bytes()
+                check_fonts(pdf)
+                self.assertEqual(count_pages(pdf), 1)
             # Le texte d'un PDF ne se lit qu'avec un outil de macOS.
             check_documents.main(output, with_pdf=sys.platform == "darwin")
 
@@ -2724,6 +2731,78 @@ class OldFormatTest(ServiceTest):
             with self.subTest(damage), self.assertRefused("corrupted-template"):
                 session.open(template, method="Add")
         self.assertEqual(other.replace("{{nom}}", "Dupont")["count"], 3)
+        self.assertNothingSensitiveInLogs()
+
+
+class PdfFontsTest(ServiceTest):
+    """Les polices d'un PDF. Un script lancé après le moteur montre aux tests le PDF qu'il écrit, ou le remplace."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        folder = Path(cls.enterClassContext(tempfile.TemporaryDirectory()))
+        folder.chmod(0o755)
+        converter, program = folder / "x2t", "/opt/engine/server/FileConverter/bin/x2t"
+        converter.write_text(f'#!/bin/sh\n{program}.bin "$@"\nsh /dev/shm/then\ntrue\n')
+        converter.chmod(0o755)
+        mount = {"type": "bind", "source": str(converter), "target": program, "read_only": True}
+        changed = json.dumps({"services": {"engine": {"volumes": [mount]}}})
+        cls.addClassCleanup(compose, "up", "--wait", "engine")
+        compose("-f", os.environ["COMPOSE_FILE"], "-f", "-", "up", "--wait", "engine", override=changed)
+
+    def after_each_conversion(self, script):
+        """Fait lancer ce script de sh chaque fois que le moteur a écrit un fichier, avant que le service le lise."""
+        in_engine(f"cat > /dev/shm/then << 'END'\n{script}\nEND")
+
+    def engine_file(self, *command, **options):
+        """Lance dans le conteneur du moteur une commande qui lit ou écrit un PDF."""
+        command = ["docker", "compose", "exec", "-T", "engine", *command]
+        return subprocess.run(command, capture_output=True, check=True, **options).stdout
+
+    def test_corrects_their_number_of_characters_and_nothing_else(self):
+        """Les pages, les mots et leur place sont donc ceux que donne le moteur."""
+        self.after_each_conversion("cp /tmp/*/output.pdf /dev/shm/engine.pdf")
+        for name, template in {
+            "une page": TEMPLATE,
+            "plus de 64 Ko": with_title(*["Bonjour " * 100] * 300),
+            "des symboles": with_body(TEMPLATE, f"<w:p>{symbol('Wingdings', 'F0FC')}{symbol('Symbol', 'F0B7')}</w:p>"),
+        }.items():
+            with self.subTest(name):
+                pdf = self.session().open(template).export()
+                engine_pdf = self.engine_file("cat", "/dev/shm/engine.pdf")
+                with self.assertRaisesRegex(AssertionError, "annonce 256 caractères"):
+                    check_fonts(engine_pdf)
+                ours, theirs = without_sizes(pdf), without_sizes(engine_pdf)
+                self.assertEqual([number for number in ours | theirs if ours.get(number) != theirs.get(number)], [])
+
+    def test_the_example_for_windows_is_the_pdf_of_today(self):
+        """tests/test_com.py fait dessiner cet exemple par Windows, où les moteurs ne tournent pas."""
+        self.after_each_conversion("true")
+        example = FIXTURES / "pdf" / f"{os.environ['COMUTATOR_ENGINE']}.pdf"
+        latest = ROOT / "artifacts" / "pdf" / example.name
+        latest.parent.mkdir(parents=True, exist_ok=True)
+        latest.write_bytes(self.session().open().export())
+        advice = f"si le changement est voulu, regarder {latest}, puis le copier dans fixtures/pdf/"
+        self.assertEqual(without_dates(latest.read_bytes()), without_dates(example.read_bytes()), advice)
+
+    def test_returns_a_right_pdf_as_it_is(self):
+        """Il en sera ainsi le jour où les moteurs seront corrigés."""
+        self.after_each_conversion("true")
+        pdf = self.session().open().export()
+        self.engine_file("cp", "/dev/stdin", "/dev/shm/right.pdf", input=pdf)
+        self.after_each_conversion("cp /dev/shm/right.pdf /tmp/*/output.pdf")
+        self.assertEqual(self.session().open(with_title("Autre titre")).export(), pdf)
+
+    def test_still_gives_a_pdf_whose_fonts_it_cannot_correct(self):
+        change_file, change_description = "s|/Length1 |/Length9 |", "s|/FontDescriptor|/FontDescriptoR|"
+        for change in (change_file, f"{change_file}; {change_description}"):
+            self.after_each_conversion(f"sed -i '{change}' /tmp/*/output.pdf\ncp /tmp/*/output.pdf /dev/shm/engine.pdf")
+            with self.subTest(change):
+                skipped = len(read_log("engine"))
+                pdf = self.session().open().export()
+                self.assertEqual(pdf, self.engine_file("cat", "/dev/shm/engine.pdf"))
+                (line,) = read_log("engine", skipped, 1)
+                self.assertRegex(line["at"][-1], r"/pdf_fonts\.py:\d+$")
         self.assertNothingSensitiveInLogs()
 
 

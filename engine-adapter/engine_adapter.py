@@ -34,6 +34,7 @@ from fonts import SYMBOL_FONTS, check_characters, read_index
 from groups import grouped_text
 from old_format import check_conversion, is_old_format, read_original, refuse_other_formats
 from parts import as_docx, with_parts
+from pdf_fonts import correct_pdf
 from preparation import prepared_parts
 from printing import check_template
 from settings import read_compatibility_mode
@@ -270,7 +271,8 @@ class Document:
         """Enregistre en « docx » ou en « pdf », et renvoie le contenu du fichier.
 
         Sans `with_properties`, le fichier n'a ni titre, ni auteur, ni sujet, ni mots-clés ; le document les garde.
-        Un PDF demande d'abord `check_printing`, sans quoi il pourrait différer de celui de Word.
+        Un PDF demande d'abord `check_printing`, sans quoi il pourrait différer de celui de Word. Ses polices sont
+        corrigées pour le lecteur de PDF de Windows.
         """
         output = self.folder / f"output.{extension}"
         self.ask("save", extension, str(output), with_properties)
@@ -280,7 +282,12 @@ class Document:
         if extension == "docx" and read_kind(content) == "docx":
             return with_parts(content, put_back(content, self.xml_data))
         if extension == "pdf" and is_sound_pdf(content):
-            return content
+            try:
+                return correct_pdf(content)
+            except Exception:
+                # Le PDF est bon, mais Windows le dessinera peut-être en Arial.
+                log_unexpected_error()
+                return content
         raise EngineFailure
 
     def close(self):
