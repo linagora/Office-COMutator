@@ -2853,8 +2853,8 @@ class LimitsTest(ServiceTest):
 class DeadlineTest(ServiceTest):
     """Le service, avec une durée maximale d'opération assez courte pour l'atteindre."""
 
-    # Moins, et une machine chargée n'aurait pas toujours le temps d'ouvrir un document.
-    limit = 4
+    # Moins, et une machine chargée n'aurait pas toujours le temps d'ouvrir un document, ni de lancer x2t.
+    limit = 8
     settings = {"COMUTATOR_MAX_OPERATION_SECONDS": str(limit)}
 
     def test_stops_the_engine_of_an_operation_that_takes_too_long(self):
