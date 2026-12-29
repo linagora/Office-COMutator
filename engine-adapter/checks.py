@@ -56,7 +56,7 @@ UNSUPPORTED = {
     "trackRevisions": "le suivi des modifications activé",
     "documentProtection": "une protection contre les modifications",
 }
-# Champs que Word met à jour en ouvrant le DOCX rendu comme en ouvrant le modèle, avec la même valeur.
+# Champs que Word met à jour en ouvrant le DOCX produit comme en ouvrant le modèle, avec la même valeur.
 DATE_FIELDS = {"DATE", "TIME"}
 NAMESPACES = {
     "http://schemas.openxmlformats.org/package/2006/content-types",
@@ -302,7 +302,7 @@ def is_date(instruction):
 
 
 def check_field(field):
-    """Refuse un champ dont Word ne montrerait pas le même texte dans le DOCX rendu que dans le modèle."""
+    """Refuse un champ dont Word ne montrerait pas le même texte dans le DOCX produit que dans le modèle."""
     code, kind = field["instr"], field_type(field["instr"])
     if kind == "DOCVARIABLE":
         reason = "un champ DOCVARIABLE, dont le moteur perdrait la variable"
@@ -355,7 +355,7 @@ def check_chart(archive, name):
         raise Unsupported("le modèle contient un graphique que le moteur change en un autre, comme des bulles")
     if contains(archive, name, rb"<(\w+:)?datalabelsRange\b"):
         raise Unsupported("le modèle contient un graphique aux étiquettes prises dans des cellules")
-    # Euro-Office peut ajouter au graphique un classeur vide, et Word n'ouvre alors plus le DOCX rendu.
+    # Euro-Office peut ajouter au graphique un classeur vide, et Word n'ouvre alors plus le DOCX produit.
     if not contains(archive, name, rb"<(\w+:)?externalData\b"):
         raise Unsupported("le modèle contient un graphique sans classeur")
 

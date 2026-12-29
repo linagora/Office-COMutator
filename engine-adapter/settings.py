@@ -1,4 +1,4 @@
-"""Réglages d'un modèle, que les moteurs gardent dans le DOCX rendu."""
+"""Réglages d'un modèle, que les moteurs gardent dans le DOCX produit."""
 
 import zipfile
 

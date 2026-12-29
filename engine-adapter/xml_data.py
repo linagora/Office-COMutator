@@ -1,7 +1,7 @@
 """Données XML qu'un modèle contient à côté de son texte, comme celles de SharePoint.
 
 Les moteurs les changent sans le dire : ils perdent par exemple tout ce qui suit un élément au nom accentué. Ils
-reçoivent donc un simple numéro à la place de chacune, et le DOCX rendu contient celles du modèle.
+reçoivent donc un simple numéro à la place de chacune, et le DOCX produit contient celles du modèle.
 """
 
 import io
@@ -37,7 +37,7 @@ def set_aside(docx):
 
 
 def put_back(docx, data):
-    """Renvoie {partie: contenu} pour que le DOCX rendu par le moteur retrouve ces données et leurs fiches."""
+    """Renvoie {partie: contenu} pour que le DOCX écrit par le moteur retrouve ces données et leurs fiches."""
     with zipfile.ZipFile(io.BytesIO(docx)) as archive:
         names = [name for name in archive.namelist() if name.startswith("customXml/")]
         numbers = {name: NUMBER.match(archive.read(name)) for name in names}
