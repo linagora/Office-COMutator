@@ -601,21 +601,21 @@ Comme Word, `SaveAs2` copie dans un PDF le titre, l'auteur, le sujet et les mots
 
 ### PDF
 
-Les moteurs impriment le document tel qu'il est enregistré. Word en recalcule une partie. Le proxy refuse donc le PDF des documents suivants, dont il rend tout de même le DOCX :
+Les moteurs dessinent le document tel qu'il est enregistré. Word en recalcule une partie. Le proxy refuse donc le PDF des documents suivants, dont il rend tout de même le DOCX :
 
 | Contenu du document | PDF de Word |
 |---|---|
 | Modification suivie | document final avec `ExportAsFixedFormat`, marques de révision avec `SaveAs2` |
 | Commentaire | bulles avec `SaveAs2` seulement ; refusé avec les deux méthodes |
-| Texte masqué, même si seul un style inutilisé le demande | texte absent ; les moteurs l'impriment |
-| Champ recalculé à l'ouverture ou à l'impression, comme `DATE`, `TIME`, `REF`, `PAGEREF`, `SEQ`, `STYLEREF` ou `PRINTDATE` | valeur du moment |
-| [Symbole](#symboles) que le moteur ne sait pas dessiner comme Word | le symbole ; les moteurs impriment un autre signe ou rien |
-| Symbole mis en majuscules ou en petites majuscules, comme ✓ en Wingdings dans un titre | le symbole (petites majuscules non essayées) ; les moteurs impriment un autre signe ou rien |
-| Symbole de code 160, comme le plus petit carré de Wingdings, sauf dans une puce, et ↑ en Symbol (code 173), même si la police est ajoutée | le symbole ; les moteurs n'impriment rien |
-| Caractère U+00AD, U+2028 ou U+2029, même dans une valeur | trait d'union ou blanc ; les moteurs n'impriment rien |
-| Graphique | nombres et dates selon les réglages de Windows, comme « 3,5 » et « 01/05/2002 » ; les moteurs impriment « 3.5 » et « 5/1/2002 » |
+| Texte masqué, même si seul un style inutilisé le demande | texte absent ; les moteurs le dessinent |
+| Champ que Word recalcule à l'ouverture ou pour un PDF, comme `DATE`, `TIME`, `REF`, `PAGEREF`, `SEQ`, `STYLEREF` ou `PRINTDATE` | valeur du moment |
+| [Symbole](#symboles) que le moteur ne sait pas dessiner comme Word | le symbole ; les moteurs dessinent un autre signe ou rien |
+| Symbole mis en majuscules ou en petites majuscules, comme ✓ en Wingdings dans un titre | le symbole (petites majuscules non essayées) ; les moteurs dessinent un autre signe ou rien |
+| Symbole de code 160, comme le plus petit carré de Wingdings, sauf dans une puce, et ↑ en Symbol (code 173), même si la police est ajoutée | le symbole ; les moteurs ne dessinent rien |
+| Caractère U+00AD, U+2028 ou U+2029, même dans une valeur | trait d'union ou blanc ; les moteurs ne dessinent rien |
+| Graphique | nombres et dates selon les réglages de Windows, comme « 3,5 » et « 01/05/2002 » ; les moteurs écrivent « 3.5 » et « 5/1/2002 » |
 
-Les champs acceptés dans le corps, les notes et les zones de texte sont ceux dont Word imprime le résultat enregistré :
+Les champs acceptés dans le corps, les notes et les zones de texte sont ceux dont Word met le résultat enregistré dans son PDF :
 
 - calcul `=`, `HYPERLINK`, `IF`, `QUOTE`, `FILLIN`, `LINK`, `INCLUDEPICTURE`, `INCLUDETEXT`, `DATABASE`, `COMPARE` ;
 - `AUTHOR`, `COMMENTS`, `CREATEDATE`, `DOCPROPERTY`, `EDITTIME`, `FILENAME`, `FILESIZE`, `INFO`, `KEYWORDS`, `LASTSAVEDBY`, `NUMCHARS`, `NUMWORDS`, `REVNUM`, `SUBJECT`, `TEMPLATE`, `TITLE`, `USERADDRESS`, `USERINITIALS`, `USERNAME` ;
@@ -631,7 +631,7 @@ Sa présentation, elle, peut changer :
 
 - Une police absente et sans [équivalent de mêmes largeurs](findings.md#licences) est remplacée par une autre : les lignes ne finissent pas au même endroit. Le journal la nomme.
 - La coupure automatique des mots n'est pas faite : les lignes ne finissent pas au même endroit.
-- Un emoji est imprimé en noir et blanc.
+- Un emoji est dessiné en noir et blanc.
 - Entre deux colonnes de largeurs différentes, suivies d'un autre texte sur la même page, les lignes ne sont pas réparties de même : Word en a mis 11 sur 12 dans la plus large, les moteurs 6 ou 8.
 - La mise en forme que les moteurs [perdent](#mise-en-forme-perdue-par-les-moteurs) manque aussi dans le PDF.
 - Un dessin VML à habillage « rapproché » ou « au travers » cache le début des lignes si le modèle ne donne pas son contour (`wrapcoords`). Word l'a écrit dans tous les documents relevés, et n'a pas été interrogé sur un modèle sans contour.
@@ -670,19 +670,19 @@ La liste des modèles refusés :
 - **`.doc`** : le service le [convertit en DOCX](adr/0007-modeles-doc-lus-par-le-moteur.md), auquel s'applique tout le reste de cette liste. Il le refuse si la conversion perd du texte, un trait d'union insécable, une cellule de tableau, une image ou un autre dessin. Il refuse aussi un champ verrouillé, un champ `DOCPROPERTY`, dont la conversion peut perdre la propriété, et des mises en forme ajoutées par un enregistrement rapide, qu'elle perd. Il refuse enfin des macros, un mot de passe, un tableau dans un tableau, un modèle `.dot`, un format d'avant Word 97 et un texte de plus de trois millions de caractères environ, trop long pour être converti.
 - **DOTX donné à [`Documents.Add`](#nouveau-document)** : tout champ que Word met alors à jour, comme `AUTHOR`, `CREATEDATE`, `IF`, `MERGEFIELD` ou `REF`. Sont acceptés ceux dont Word garde le résultat, comme `HYPERLINK`, `PAGE`, `TOC`, un calcul ou un champ de formulaire ([liste](../engine-adapter/fields.py)). `NUMPAGES` ne l'est que dans un en-tête ou un pied de page. `DATE` et `TIME` suivent la même règle que dans un DOCX.
 - **Suivi des modifications** : suivi activé, déplacement, cellule de tableau insérée ou supprimée, contrôle de contenu inséré ou supprimé.
-- **Contrôles de contenu** : groupe verrouillé, contrôle autour d'une ligne ou d'une cellule de tableau, contrôle lié à une propriété du document ou à des données XML. Word remplace aussi le repère dans la propriété ou dans les données ; les moteurs l'y laissent, et Word l'afficherait de nouveau à l'ouverture du document rendu.
+- **Contrôles de contenu** : groupe verrouillé, contrôle autour d'une ligne ou d'une cellule de tableau, contrôle lié à une propriété du document ou à des données XML. Word remplace aussi le repère dans la propriété ou dans les données ; les moteurs l'y laissent, et Word l'afficherait de nouveau à l'ouverture du document enregistré.
 - **Champs** : `SAVEDATE`, champ marqué comme périmé (`w:dirty`), réglage qui met à jour tous les champs (`w:updateFields`). Word les recalcule à l'ouverture, les moteurs gardent l'ancien résultat. `DOCVARIABLE` est refusé aussi : les moteurs perdent les variables du document, et Word y mettrait une erreur à la prochaine mise à jour des champs.
 - **Date du jour** (`DATE`, `TIME`) : seulement si elle est verrouillée (`w:fldLock`), ou placée dans le code d'un autre champ. Dans le corps, aussi si son résultat enregistré est vide, ou si ce résultat ou son format contient [un signe étranger aux dates](#selon-le-texte-cherché).
 - **XML** : préfixe inhabituel pour un espace de noms de Word (`w`, `r`, `m`, `a`, `wp`, `dgm`, `mc` ou `v`) ; texte en plusieurs versions (`mc:AlternateContent`), ou dans un balisage étranger à Word (`mc:ProcessContent`) ; plus de 256 éléments imbriqués. Les moteurs perdent ce contenu. Word écrit lui-même en deux versions un emoji choisi dans le panneau de Windows.
 - **Texte** : guide phonétique, sens d'écriture imposé, trait d'union conditionnel, tabulation d'alignement, numéro de page ou date d'un ancien format.
-- **Graphiques** ([détail](findings.md#limites-constatées)) : en bulles, en secteurs de secteur, en aires ou en surface 3D, que les moteurs changent en un autre genre ; aux étiquettes prises dans des cellules, qu'Euro-Office perd ; sans classeur, car Word pourrait ne plus ouvrir le document rendu ; d'un genre récent, comme la cascade, l'entonnoir ou l'histogramme, jamais comparé à Word.
+- **Graphiques** ([détail](findings.md#limites-constatées)) : en bulles, en secteurs de secteur, en aires ou en surface 3D, que les moteurs changent en un autre genre ; aux étiquettes prises dans des cellules, qu'Euro-Office perd ; sans classeur, car Word pourrait ne plus ouvrir le document enregistré ; d'un genre récent, comme la cascade, l'entonnoir ou l'histogramme, jamais comparé à Word.
 - **Symboles** : dans un graphique, un SmartArt ou une formule, un symbole dont les moteurs effacent la police ou le signe ([détail](findings.md#limites-constatées)).
-- **Images** ([détail](findings.md#limites-constatées)) : tout format que l'un des moteurs peut perdre, ou imprimer en noir. Ils gardent PNG, JPEG, GIF, SVG, WMF, EMF et le BMP ordinaire : sans compression ni transparence, avec un en-tête de 40 octets. TIFF, WebP, AVIF et EMZ sont donc refusés. Sont refusées aussi une image seulement liée à un fichier, sans copie dans le document, et une image introuvable sous le nom exact que donne son lien, majuscules comprises. Une fois convertie en PNG et copiée dans le document, l'image est acceptée.
+- **Images** ([détail](findings.md#limites-constatées)) : tout format que l'un des moteurs peut perdre, ou dessiner en noir. Ils gardent PNG, JPEG, GIF, SVG, WMF, EMF et le BMP ordinaire : sans compression ni transparence, avec un en-tête de 40 octets. TIFF, WebP, AVIF et EMZ sont donc refusés. Sont refusées aussi une image seulement liée à un fichier, sans copie dans le document, et une image introuvable sous le nom exact que donne son lien, majuscules comprises. Une fois convertie en PNG et copiée dans le document, l'image est acceptée.
 - **Autres** : balisage XML personnalisé, ligne de tableau masquée, document importé, sous-document, protection contre les modifications. Une protection inactive est acceptée, sauf celle qui impose le suivi des modifications : les moteurs activent alors ce suivi.
 
 La liste vient d'essais. Sauf pour les images, un contenu qui n'y figure pas et que le moteur perdrait n'est donc pas détecté.
 
-Les autres modèles qui affichent la date du jour sont acceptés, mais ne sont rendus [qu'en DOCX](#pdf). Word y met la date du jour à chaque ouverture, comme dans le modèle. Un logiciel qui ne met pas les champs à jour, comme les deux moteurs, montre la date enregistrée dans le modèle.
+Les autres modèles qui affichent la date du jour sont acceptés, mais ne s'enregistrent [qu'en DOCX](#pdf). Word y met la date du jour à chaque ouverture, comme dans le modèle. Un logiciel qui ne met pas les champs à jour, comme les deux moteurs, montre la date enregistrée dans le modèle.
 
 ## Mise en forme perdue par les moteurs
 

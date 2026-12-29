@@ -20,6 +20,10 @@ _Éviter_ : adaptateur (seul), faux Word, shim
 Une instance de Word telle que la voit l'application cliente, de son démarrage à sa fermeture.
 _Éviter_ : instance, connexion
 
+**Impression** :
+La remise du rendu d'un document à Windows, pour une imprimante. Elle est faite quand Windows a tout reçu, et non quand le papier est sorti.
+_Éviter_ : imprimer, pour un PDF
+
 ### Côté serveur
 
 **Proxy** :
@@ -59,6 +63,10 @@ _Éviter_ : curseur, point d'insertion
 
 **Champ** :
 Un élément que Word calcule lui-même : date, numéro de page, publipostage. Ce n'est jamais un repère.
+
+**Rendu** :
+Les pages d'un document telles que le moteur les dessine dans un PDF.
+_Éviter_ : impression ; rendu, pour un fichier que le service renvoie
 
 **Référence** :
 Ce que le vrai Word produit pour la même demande, et à quoi tout résultat est comparé.

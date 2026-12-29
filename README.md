@@ -56,9 +56,9 @@ Les documents restent en mémoire vive et disparaissent à la fermeture. Si `doc
 
 ## Ajouter des polices
 
-Un PDF s'imprime avec les polices du moteur, toutes libres. Celles qui manquent sont [au journal](#lire-le-journal), sauf Arial, Arial Narrow, Calibri, Cambria, Courier New et Times New Roman, remplacées par des polices de mêmes largeurs.
+Un PDF emploie les polices du moteur, toutes libres. Celles qui manquent sont [au journal](#lire-le-journal), sauf Arial, Arial Narrow, Calibri, Cambria, Courier New et Times New Roman, remplacées par des polices de mêmes largeurs.
 
-Les cases ☐ et ☑, le signe ✓, les flèches et les puces courantes de Symbol, Wingdings et Webdings s'impriment sans rien ajouter. Leurs [autres symboles](docs/compatibility-matrix.md#symboles), comme ☒ en Wingdings, font refuser le PDF tant que la police n'est pas ajoutée.
+Les cases ☐ et ☑, le signe ✓, les flèches et les puces courantes de Symbol, Wingdings et Webdings sont dessinés dans un PDF sans rien ajouter. Leurs [autres symboles](docs/compatibility-matrix.md#symboles), comme ☒ en Wingdings, font refuser le PDF tant que la police n'est pas ajoutée.
 
 Vérifier d'abord la licence d'une police. Microsoft [ne permet pas](https://learn.microsoft.com/en-us/typography/fonts/font-faq) de copier celles de Windows sur un serveur.
 
@@ -145,9 +145,9 @@ Teamworks retient ces choix pour chaque catégorie de fiches : individus, contra
 | `time` | Heure de la réponse, en temps universel |
 | `operation` | `create`, `open`, `replace`, `home` (sélection ramenée au début), `find` (recherche sans remplacement), `type` (saisie à la place du texte trouvé), `save`, `close`, `quit`, `alive`, `expire` (session supprimée après un silence) ou `health` (état du service) |
 | `session`, `document` | Numéros internes, donnés dans l'ordre depuis le démarrage du proxy et dans la session |
-| `bytes` | Taille du modèle reçu ou du document rendu |
+| `bytes` | Taille du modèle reçu ou du document renvoyé |
 | `count` | Nombre d'occurrences remplacées |
-| `missing_fonts` | Pour un PDF rendu, ou refusé faute de police, [polices](#ajouter-des-polices) du texte latin et des puces que le moteur n'a pas, ou pas en entier, vingt au plus |
+| `missing_fonts` | Pour un PDF renvoyé, ou refusé faute de police, [polices](#ajouter-des-polices) du texte latin et des puces que le moteur n'a pas, ou pas en entier, vingt au plus |
 | `repeated` | `true` quand l'appelant a renvoyé sa dernière demande : seul un enregistrement est alors refait |
 | `result` | `ok`, ou l'identifiant de l'erreur rendue |
 | `seconds` | Durée de l'opération |
