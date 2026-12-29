@@ -10,7 +10,7 @@
   const literal = (text) => text.replace(/\^/g, "^^");
 
   /* Dans une case à cocher, les moteurs prennent ☐, ☑, ○ et ◉ en Segoe UI Symbol dans une police à eux. L'image ne l'a
-     pas : ils imprimeraient un autre signe. Sans la fonction qui le décide, ils les dessinent comme partout ailleurs.
+     pas : ils dessineraient un autre signe. Sans la fonction qui le décide, ils les dessinent comme partout ailleurs.
      Elle n'est pas documentée, et ONLYOFFICE en change le nom : on la reconnaît donc à son code. */
   for (const [name, content] of Object.entries(AscCommon)) {
     if (typeof content === "function" && String(content).includes("Segoe UI Symbol")) {
@@ -435,7 +435,7 @@
 
   /* Caractères de tout le document, puces, en-têtes et notes compris, par police des lettres latines. Il y manque
      ceux des groupes de dessins, que le moteur ne donne pas.
-     Renvoie plutôt la raison de ne pas l'imprimer si les majuscules en changeraient un symbole. */
+     Renvoie plutôt la raison de refuser le PDF si les majuscules en changeraient un symbole. */
   const charactersByFont = () => {
     const found = {};
     const cache = new Map();

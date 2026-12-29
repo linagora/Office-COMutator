@@ -1,4 +1,4 @@
-"""Texte des groupes de dessins, que les moteurs impriment sans le donner aux scripts.
+"""Texte des groupes de dessins, que les moteurs dessinent sans le donner aux scripts.
 
 Pour contrôler ses symboles et ses polices avant un PDF, il est recopié dans un DOCX dont il est le seul texte.
 """

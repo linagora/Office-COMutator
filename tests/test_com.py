@@ -1716,7 +1716,7 @@ class PrintTest(FolderTest):
         template = self.folder / name
         shutil.copy(TEMPLATE, template)
         with zipfile.ZipFile(template, "a") as archive:
-            archive.writestr("imprimé.pdf", pdf)
+            archive.writestr("rendu.pdf", pdf)
         return self.open(template)
 
     def test_prints_the_pages_of_the_pdf(self):
