@@ -1,6 +1,6 @@
 # Constats
 
-Relevés du 22 au 28 décembre 2026. Tout ce qui n'a pas été testé est signalé comme tel.
+Relevés du 22 au 29 décembre 2026. Tout ce qui n'a pas été testé est signalé comme tel.
 
 ## Résultat de la porte G4
 
@@ -514,12 +514,12 @@ Faits d'un coup, trois documents ne mêlent pas leurs valeurs : chacun n'a que c
 - **Le repère `{QUALIFICATIONS}` reste écrit dans les deux fiches**, comme avec Word : pour ces deux personnes, Teamworks n'a pas de valeur à y mettre.
 - **Des DOCX nommés en `.doc`** : Teamworks donne toujours ce nom à ses documents, sans demander de format. Il reçoit donc un DOCX, [comme avec Word](compatibility-matrix.md#enregistrement).
 - **Impression refusée** : si « Impression » est cochée, comme au départ, Teamworks enregistre le premier document, affiche « Erreur : Impossible d'imprimer le document » et s'arrête là. Le journal de l'adaptateur COM a noté `PrintOut` avec « rien n'a été imprimé », et les files d'attente des imprimantes étaient vides avant et après.
-- **Aperçu bloqué** : Teamworks enregistre le premier document, puis demande `Application.Activate`, qui manque à l'adaptateur COM. Son code traite mal cette erreur : l'assistant ne se ferme plus, et « Arrêter » relance le même travail, qui se bloque de nouveau. Il faut arrêter Teamworks par le Gestionnaire des tâches.
+- **Aperçu vide** : si « Aperçu avant impression sous WORD » est cochée, Teamworks attend un clic sur « Continuer » après chaque document, sauf le dernier, pour laisser le temps de le lire dans Word. Aucune fenêtre ne s'affiche, mais les trois fiches vont au bout avec chaque moteur (essai du 29 décembre). La veille, Teamworks se bloquait : `Application.Activate` manquait encore à l'adaptateur COM.
 - **Modèles à préparer ailleurs** : « créer un document » échoue, car Teamworks passe par [`EnsureDispatch`](compatibility-matrix.md#appels-de-lapplication-cliente). « Modifier le document » ouvre bien le modèle, mais dans aucune fenêtre.
 - **Application cliente de démonstration** : inchangée, elle demande elle aussi `Word.Application`. Elle a produit trois documents conformes sur trois avec chaque moteur, PDF compris.
 - **Retour arrière** : les trois clés ont été retirées après chaque essai. Le vrai Word répondait alors à son nom, et c'est lui qui a relu les documents.
 - **Journaux** : ni nom, ni valeur, ni chemin.
-- **Version essayée** : celle du commit `841e92b`. Le second passage a employé l'adaptateur COM que GitHub a compilé et essayé pour ce code. Pour le premier, l'aperçu, les deux boutons des modèles et les appels rejoués, le même code avait été compilé sur un Mac.
+- **Version essayée** : celle du commit `841e92b`. Le second passage a employé l'adaptateur COM que GitHub a compilé et essayé pour ce code. Pour le premier, les deux boutons des modèles et les appels rejoués, le même code avait été compilé sur un Mac. L'aperçu du 29 décembre a été essayé avec le code qui ajoute `Application.Activate` ([PR #115](https://github.com/linagora/Office-COMutator/pull/115)), compilé lui aussi sur un Mac.
 - **Teamworks n'a pas été installé par son installeur**, qui n'est pas signé et demande les droits d'administrateur. Lancé une fois, il a été arrêté à cette demande, et n'avait rien installé. Ses fichiers en ont été extraits avec `innoextract`, sans en changer aucun, puis copiés dans la VM. Un dossier `Portable`, prévu par Teamworks, lui fait garder ses données à côté de lui.
 - **Ce que l'essai ne dit pas** : seuls les modèles livrés avec Teamworks ont été essayés, avec quelques fiches, sur un seul poste. Teamworks les livre aussi en `.odt`, pour OpenOffice Writer, et en partie dans le format de son propre traitement de texte : il peut donc se passer de Word sans l'adaptateur COM. Cela n'a pas été essayé.
 
