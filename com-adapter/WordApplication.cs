@@ -62,6 +62,11 @@ public sealed class WordApplication : ComObject
         set => ChosenPrinter = value == "" ? null : Printing.FindPrinter(value);
     }
 
+    /// <summary>Toujours 0 : quand PrintOut rend la main, il ne reste rien à envoyer à Windows.</summary>
+    public int BackgroundPrintingStatus => 0;
+
+    public WordOptions Options { get; } = new WordOptions();
+
     public WordDocuments Documents { get; }
 
     public WordDocument ActiveDocument =>
@@ -82,6 +87,14 @@ public sealed class WordApplication : ComObject
             throw new WordError(0x800A11F9, "Word est caché : mettre d'abord Visible à True.");
         }
         Journal.Remark("Aucune fenêtre ne s'affiche.");
+    }
+
+    /// <summary>Imprime le document actif. Donner le nom d'un fichier à imprimer est refusé.</summary>
+    public void PrintOut(Dictionary<string, object> arguments)
+    {
+        Files.RefuseName(arguments, "FileName");
+        WordDocument active = Documents.Active ?? throw new WordError(0x800A11FD, "Aucun document n'est actif.");
+        active.PrintOut(arguments);
     }
 
     public void Quit(Dictionary<string, object> arguments)

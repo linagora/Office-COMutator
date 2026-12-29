@@ -20,6 +20,12 @@ public interface _Application
     [DispId(66), TextOnly]
     string ActivePrinter { get; set; }
 
+    [DispId(86)]
+    int BackgroundPrintingStatus { get; }
+
+    [DispId(93)]
+    Options Options { get; }
+
     [DispId(23)]
     bool Visible { get; set; }
 
@@ -32,9 +38,27 @@ public interface _Application
     [DispId(385)]
     void Activate();
 
+    [DispId(448)]
+    void PrintOut([In, Optional] ref object Background, [In, Optional] ref object Append,
+        [In, Optional] ref object Range, [In, Optional] ref object OutputFileName,
+        [In, Optional, TextOnly] ref object From, [In, Optional, TextOnly] ref object To,
+        [In, Optional] ref object Item, [In, Optional] ref object Copies, [In, Optional, TextOnly] ref object Pages,
+        [In, Optional] ref object PageType, [In, Optional] ref object PrintToFile, [In, Optional] ref object Collate,
+        [In, Optional] ref object FileName, [In, Optional] ref object ActivePrinterMacGX,
+        [In, Optional] ref object ManualDuplexPrint, [In, Optional] ref object PrintZoomColumn,
+        [In, Optional] ref object PrintZoomRow, [In, Optional] ref object PrintZoomPaperWidth,
+        [In, Optional] ref object PrintZoomPaperHeight);
+
     [DispId(1105)]
     void Quit([In, Optional] ref object SaveChanges, [In, Optional] ref object OriginalFormat,
         [In, Optional] ref object RouteDocument);
+}
+
+[Guid("60C30D81-B6DC-477D-880D-BB54A37365AD"), InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]
+public interface Options
+{
+    [DispId(37)]
+    bool PrintBackground { get; set; }
 }
 
 [Guid("B264DE05-FD25-4F5B-B8EF-910FB7A26F0E"), InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]

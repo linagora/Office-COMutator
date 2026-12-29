@@ -1,4 +1,12 @@
 {"case": "numéros de Application.ActivePrinter", "result": {"ActivePrinter": 66}}
+{"case": "numéros de Application.BackgroundPrintingStatus", "result": {"BackgroundPrintingStatus": 86}}
+{"case": "numéros de Application.Options", "result": {"Options": 93}}
+{"case": "numéros de Options.PrintBackground", "result": {"PrintBackground": 37}}
+{"case": "BackgroundPrintingStatus sans document", "result": 0}
+{"case": "BackgroundPrintingStatus = 0", "python": "AttributeError"}
+{"case": "Options.PrintBackground", "result": true}
+{"case": "Options.PrintBackground = False", "result": false}
+{"case": "Options.PrintBackground = True", "result": true}
 {"case": "ActivePrinter au départ", "result": "{name}"}
 {"case": "ActivePrinter = '{name}'", "result": "{name}"}
 {"case": "ActivePrinter = '{name} on {port}'", "result": "{name}"}
@@ -81,5 +89,7 @@
 {"case": "Trois sections.docx, Item=9", "hresult": "0x80020009", "scode": "0x800A1200", "seen": []}
 {"case": "Trois sections.docx, Background=False, Append=False, Range=0, OutputFileName='', From='', To='', Item=0, Copies=1, Pages='', PageType=0, PrintToFile=0, Collate=True", "result": null, "seen": [["Microsoft Word - Trois sections.docx", 6]]}
 {"case": "Trois sections.docx, Background=False, Append=False, Range=0, OutputFileName='', From='', To='', Item=0, Copies=1, Pages='', PageType=0, PrintToFile=0, Collate=True, ActivePrinterMacGX='', ManualDuplexPrint=False, PrintZoomColumn=0, PrintZoomRow=0, PrintZoomPaperWidth=0, PrintZoomPaperHeight=0", "result": null, "seen": [["Microsoft Word - Trois sections.docx", 6]]}
+{"case": "Application.PrintOut sans document", "hresult": "0x80020009", "scode": "0x800A11FD", "seen": []}
+{"case": "macro enregistrée", "result": null, "seen": [["Microsoft Word - Contrat d'essai.docx", 5]]}
 {"case": "document ouvert avec Visible=False", "hresult": "0x80020009", "scode": "0x800A11FD", "seen": []}
 {"case": "nouveau document", "result": null, "seen": [["Microsoft Word - Document1", 1]]}

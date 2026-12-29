@@ -68,7 +68,7 @@ from installed_adapter import (
 )
 from old_doc import old_doc
 from pdf_objects import A4, blank_pages
-from printing_answers import print_only
+from printing_answers import PRINT_ACTIVE, print_only
 from probe_objects import OPEN
 from probe_word import OMITTED, execute_only
 from win32com.shell import shell, shellcon
@@ -212,6 +212,21 @@ Call $document "SaveAs2" ([ordered]@{ FileFormat = 12; FileName = "$output.docx"
 Call $document "ExportAsFixedFormat" ([ordered]@{ ExportFormat = 17; OutputFileName = "$output.pdf" })
 Call $document "Close" @{ SaveChanges = 0 }
 Call $word "Quit" @{ SaveChanges = 0 }
+"""
+# L'appel et l'attente d'une macro enregistrée dans Word, avec les noms de ses treize arguments.
+PRINT_LIKE_A_MACRO = """
+param([string]$first, [string]$last)
+$word = New-Object -ComObject PocWord.Application
+foreach ($file in $first, $last) { $null = $word.Documents.Open($file) }
+$word.Documents.Item((Split-Path $first -Leaf)).Activate()
+$arguments = [ordered]@{
+    FileName = ""; Range = 0; Item = 7; Copies = 1; Pages = ""; PageType = 0; Collate = $true; Background = $true
+    PrintToFile = $false; PrintZoomColumn = 0; PrintZoomRow = 0; PrintZoomPaperWidth = 0; PrintZoomPaperHeight = 0
+}
+$values, $names = [object[]]@($arguments.Values), [string[]]@($arguments.Keys)
+[System.__ComObject].InvokeMember("PrintOut", "InvokeMethod", $null, $word, $values, $null, $null, $names)
+while ($word.BackgroundPrintingStatus -ne 0) { Start-Sleep 1 }
+$word.Quit(0)
 """
 # Il sait aussi donner la valeur d'une cellule Excel qui affiche #N/A. pywin32 en ferait un argument omis.
 EXECUTE_WITH_AN_ERROR = """
@@ -890,7 +905,10 @@ class ApplicationTest(ComTest):
         document = word.Documents.Open(str(TEMPLATE), False, True)
         find = document.Content.Find
         described = {}
-        for thing in (word, word.Documents, document, document.Content, word.Selection, find, find.Replacement):
+        for thing in (
+            *(word, word.Options, word.Documents, document),
+            *(document.Content, word.Selection, find, find.Replacement),
+        ):
             types = thing._oleobj_.GetTypeInfo()
             ids = {types.GetFuncDesc(i).memid for i in range(types.GetTypeAttr().cFuncs)}
             described[types.GetDocumentation(-1)[0]] = {types.GetNames(one)[0].lower() for one in ids}
@@ -1724,13 +1742,14 @@ class PrintTest(FolderTest):
         document = self.open_rendered_as(pdf)
         pages = [reduce(image) for image in draw_with_windows(pdf)]
         choices = (
-            ({"Range": 3, "From": "2", "To": "3"}, [2, 3]),
-            ({"Range": 4, "Pages": "5-4,1,1"}, [5, 4, 1, 1]),
-            ({"PageType": 2, "Copies": 2, "Collate": True}, [2, 4, 2, 4]),
+            ((document,), {"Range": 3, "From": "2", "To": "3"}, [2, 3]),
+            ((document,), {"Range": 4, "Pages": "5-4,1,1"}, [5, 4, 1, 1]),
+            ((document,), {"PageType": 2, "Copies": 2, "Collate": True}, [2, 4, 2, 4]),
+            ((document.Application, PRINT_ACTIVE), {"Range": 4, "Pages": "2", "Copies": 2}, [2, 2]),
         )
-        for arguments, numbers in choices:
+        for target, arguments, numbers in choices:
             with self.subTest(arguments):
-                print_only(document, **arguments)
+                print_only(*target, **arguments)
                 expected = [pages[number - 1] for number in numbers]
                 self.assertLess(largest_difference(self.read_paper(), expected), TOLERANCE)
 
@@ -1754,6 +1773,29 @@ class PrintTest(FolderTest):
         with self.assertFails(0x80020009, 0x800A1460):
             word.ActivePrinter = "Bureau de Dupont"
         self.assertNotRegex(json.dumps(read_journal()[start:]), f"{OTHER_PRINTER}|Dupont")
+
+    def test_prints_the_active_document_like_a_recorded_macro(self):
+        first, last = (shutil.copy(TEMPLATE, self.folder / name) for name in ("actif.docx", "autre.docx"))
+        run_script("System32", "ps1", PRINT_LIKE_A_MACRO, first, last)
+        self.assertEqual([job["pDocument"] for job in self.jobs()], ["actif.docx"])
+
+    def test_never_prints_without_an_active_document(self):
+        """Un document caché ne le devient pas. Word n'a été interrogé que sans aucun document."""
+        word = self.start()
+        word.Documents.Open(str(TEMPLATE), *[OMITTED] * 10, False)
+        with self.assertFails(0x80020009, 0x800A11FD):
+            word.PrintOut()
+        self.assertEqual(self.jobs(), ())
+
+    def test_keeps_the_only_option_it_knows(self):
+        """Elle ne change rien à l'attente. Le journal nomme les autres."""
+        word = self.start()
+        word.Options.PrintBackground = False
+        self.assertIs(word.Options.PrintBackground, False)
+        with self.assertRaises(AttributeError):
+            _ = word.Options.PrintDraft
+        line = read_journal()[-1]
+        self.assertEqual([line[name] for name in ("object", "member")], ["Options", "PrintDraft"])
 
     def test_changes_neither_the_document_nor_saved(self):
         document = self.open()
@@ -1798,11 +1840,11 @@ class PrintTest(FolderTest):
     def test_never_sends_the_name_of_a_file_or_of_a_printer(self):
         """Même pour le faire refuser par le proxy."""
         relay = self.add_relay()
-        document = self.open()
-        for name in ("OutputFileName", "ActivePrinterMacGX"):
+        word = self.open().Application
+        for name in ("OutputFileName", "ActivePrinterMacGX", "FileName"):
             with self.subTest(name):
                 with self.assertFails(0x80020009, 0x80004001):
-                    print_only(document, **{name: "Dupont"})
+                    print_only(word, PRINT_ACTIVE, **{name: "Dupont"})
                 self.assertIn(name, read_journal()[-1]["message"])
         self.assertNotIn(b"Dupont", b"".join(relay.requests))
 

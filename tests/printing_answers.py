@@ -17,7 +17,7 @@ from damaged_docx import damaged
 from installed_adapter import refuse_if_named_word, wait_until
 from probe_objects import cancel_windows
 from probe_word import OMITTED
-from word_answers import WORD, Program, ask_for_numbers
+from word_answers import WORD, Program, ask_for_numbers, set_and_read
 
 PRINT = (
     *("Background", "Append", "Range", "OutputFileName", "From", "To", "Item", "Copies", "Pages", "PageType"),
@@ -27,6 +27,13 @@ PRINT = (
 # L'appel de la bibliothèque Word d'AutoIt, puis celui d'un programme qui donne tout.
 AUTOIT = dict(zip(PRINT, (False, False, 0, "", "", "", 0, 1, "", 0, 0, True), strict=False))
 EVERY_ARGUMENT = dict(zip(PRINT, (*AUTOIT.values(), "", False, 0, 0, 0, 0), strict=True))
+# L'appel qu'écrit l'enregistreur de macros. Application.PrintOut a un argument de plus, le treizième : un fichier.
+PRINT_ACTIVE = (*PRINT[:12], "FileName", *PRINT[12:])
+MACRO = {
+    **{"FileName": "", "Range": 0, "Item": 7, "Copies": 1, "Pages": "", "PageType": 0, "Collate": True},
+    **{"Background": True, "PrintToFile": False, "PrintZoomColumn": 0, "PrintZoomRow": 0},
+    **{"PrintZoomPaperWidth": 0, "PrintZoomPaperHeight": 0},
+}
 
 # Ce qu'on écrit dans ActivePrinter. `{name}` est l'imprimante par défaut de Windows, `{port}` son port, et `{alias}`
 # celui que Windows lui donne dans la session, comme « Ne01: ».
@@ -77,13 +84,13 @@ DOCUMENTS = {
 }
 
 
-def print_only(document, **arguments):
-    """Appelle `PrintOut` avec ces seuls arguments. Les autres sont omis."""
-    values = [arguments.get(name, OMITTED) for name in PRINT]
+def print_only(target, names=PRINT, /, **arguments):
+    """Appelle `PrintOut` d'un document, ou de Word avec `PRINT_ACTIVE`. Les arguments absents sont omis."""
+    values = [arguments.get(name, OMITTED) for name in names]
     while values and values[-1] is OMITTED:
         values.pop()
     # pywin32 oublierait tout argument nommé qui en suit un omis.
-    document.PrintOut(*values)
+    target.PrintOut(*values)
 
 
 def numbered(template, sections):
@@ -154,14 +161,21 @@ def main(name, fixtures):
     template = (folder / "template.docx").read_bytes()
     threading.Thread(target=cancel_windows, args=([],), daemon=True).start()
     program = Program(name)
-    queue = Queue(program)
+    word, queue = program.application, Queue(program)
 
-    def ask(case, document, **arguments):
+    def ask(case, *target, **arguments):
         queue.check()
-        program.ask(case, lambda: print_only(document, **arguments), queue.empty)
+        program.ask(case, lambda: print_only(*target, **arguments), queue.empty)
 
     try:
-        ask_for_numbers(program, "Application", program.application, ("ActivePrinter",))
+        ask_for_numbers(program, "Application", word, ("ActivePrinter", "BackgroundPrintingStatus", "Options"))
+        ask_for_numbers(program, "Options", word.Options, ("PrintBackground",))
+        program.ask("BackgroundPrintingStatus sans document", lambda: word.BackgroundPrintingStatus)
+        program.ask("BackgroundPrintingStatus = 0", lambda: set_and_read(word, "BackgroundPrintingStatus", 0))
+        program.ask("Options.PrintBackground", lambda: word.Options.PrintBackground)
+        for value in (False, True):
+            case = f"Options.PrintBackground = {value}"
+            program.ask(case, lambda value=value: set_and_read(word.Options, "PrintBackground", value))
         program.ask("ActivePrinter au départ", queue.read)
         for text in PRINTERS:
             program.ask(f"ActivePrinter = {text!r}", lambda text=text: queue.choose(text))
@@ -174,6 +188,10 @@ def main(name, fixtures):
                 given = ", ".join(f"{argument}={value!r}" for argument, value in arguments.items())
                 ask(f"{file}, {given or 'sans argument'}", document, **arguments)
             program.close_all()
+        ask("Application.PrintOut sans document", word)
+        program.open(str(folder / "Contrat d'essai.docx"), False, True)
+        ask("macro enregistrée", word, PRINT_ACTIVE, **MACRO)
+        program.close_all()
         ask("document ouvert avec Visible=False", program.open(str(folder / file), *[OMITTED] * 10, False))
         ask("nouveau document", program.add(str(folder / "template.docx")))
     finally:
