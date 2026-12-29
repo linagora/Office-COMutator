@@ -264,6 +264,27 @@ def ask_which_is_active(program, folder):
         program.close_all()
 
 
+def ask_to_come_to_front(program, folder):
+    """Demande au programme de passer au premier plan, caché puis visible, et regarde ce que cela change."""
+    application = program.application
+    ask_for_numbers(program, "Application", application, ("Activate",))
+    # Sans parenthèses, comme Teamworks : pywin32 n'appelle rien, mais demande si le membre existe.
+    program.ask("Application.Activate sans parenthèses", lambda: callable(application.Activate))
+    for visible in (False, True):
+        application.Visible = visible
+        program.ask(
+            f"Visible={visible}, sans document, Application.Activate",
+            lambda: [application.Activate(), application.Visible],
+        )
+        first, _ = (program.open(str(folder / f"{name}.docx"), False, True) for name in "ab")
+        first.Activate()
+        program.ask(
+            f"Visible={visible}, deux documents, Application.Activate",
+            lambda: [application.Activate(), application.Visible, application.ActiveDocument.Name],
+        )
+        program.close_all()
+
+
 def ask_for_a_document(program, folder):
     """Demande un document par son numéro ou son nom, dont deux du même nom."""
     documents = program.application.Documents
@@ -1334,6 +1355,7 @@ def ask_after_quit(program, folder):
 SUBJECTS = {
     "sans-document": ask_without_document,
     "actif": ask_which_is_active,
+    "premier-plan": ask_to_come_to_front,
     "documents": ask_for_a_document,
     "proprietes": ask_about_state,
     "range": ask_about_range,
