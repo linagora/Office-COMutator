@@ -34,6 +34,7 @@ Les tests lancent cette commande avec chaque moteur.
 | [Chercher](#chercher) | `POST /v1/sessions/{session}/documents/{document}/find` | oui |
 | [Taper](#taper) | `POST /v1/sessions/{session}/documents/{document}/type` | oui |
 | [Enregistrer](#enregistrer) | `POST /v1/sessions/{session}/documents/{document}/save` | oui |
+| [Donner les pages à imprimer](#donner-les-pages-à-imprimer) | `POST /v1/sessions/{session}/documents/{document}/print` | oui |
 | [Fermer un document](#fermer-un-document) | `POST /v1/sessions/{session}/documents/{document}/close` | oui |
 | [Quitter](#quitter) | `POST /v1/sessions/{session}/quit` | oui |
 | [Donner signe de vie](#donner-signe-de-vie) | `POST /v1/sessions/{session}/alive` | non |
@@ -172,6 +173,32 @@ Trois d'entre eux acceptent d'autres valeurs, et toute autre est refusée :
 - `IncludeDocProps` : `true`. Le PDF reçoit alors les propriétés du document (titre, sujet, auteur, mots-clés), comme avec `SaveAs2`.
 - `CompatibilityMode`, pour un DOCX : le [mode que le modèle a déjà](compatibility-matrix.md#save-et-arguments-courants).
 
+### Donner les pages à imprimer
+
+Donne les pages qu'imprimerait `Document.PrintOut`, sans rien changer au document :
+
+```json
+{"Background": false, "Copies": 1}
+```
+
+La réponse est le contenu d'un PDF. L'appelant l'envoie lui-même à l'imprimante, dont le proxy ne sait rien. Un document qui ne s'enregistre pas [en PDF](compatibility-matrix.md#pdf) ne s'imprime pas non plus. Est refusé aussi celui dont une police n'a pas pu être [corrigée pour Windows](findings.md#limites-constatées).
+
+Seul le document entier s'imprime, en un exemplaire. Tous les arguments peuvent être omis, ou donnés à leur valeur par défaut :
+
+| Arguments de `PrintOut` | Valeur |
+|---|---|
+| `Append`, `PrintToFile`, `ManualDuplexPrint` | `false` |
+| `Background`, `Collate` | `true` |
+| `Range`, `PageType`, `PrintZoomColumn`, `PrintZoomRow`, `PrintZoomPaperWidth`, `PrintZoomPaperHeight` | `0` |
+| `Item` | `7` |
+| `Copies` | `1` |
+| `OutputFileName`, `From`, `To`, `Pages`, `ActivePrinterMacGX` | `""` |
+
+Deux d'entre eux acceptent une autre valeur, qui ne change rien aux pages, et toute autre est refusée :
+
+- `Background` : `false`.
+- `Item` : `0`, le document sans ses marques. Celui qui en a n'a pas de PDF.
+
 ### Fermer un document
 
 ```json
@@ -228,7 +255,7 @@ Comme Word, l'adaptateur COM rend `0x80010108` et `0x800706BA` directement, comm
 
 ## Coupures et pannes
 
-**Connexion coupée, ou réponse qui tarde trop** : renvoyer la dernière demande avec le même numéro, le même chemin et le même contenu, octet pour octet. Elle n'est pas appliquée deux fois et reçoit la même réponse ; si la première s'exécute encore, elle l'attend. Seul un enregistrement est refait, sans effet sur le document : le fichier a le même contenu, mais pas les mêmes octets, car il porte l'heure de l'enregistrement. Renvoyé pendant que le premier s'exécute, il peut donc durer deux fois plus longtemps. Une demande plus ancienne est refusée. La fin d'une session peut être renvoyée pendant dix minutes.
+**Connexion coupée, ou réponse qui tarde trop** : renvoyer la dernière demande avec le même numéro, le même chemin et le même contenu, octet pour octet. Elle n'est pas appliquée deux fois et reçoit la même réponse ; si la première s'exécute encore, elle l'attend. Seuls un enregistrement et des pages à imprimer sont refaits, sans effet sur le document : le fichier a le même contenu, mais pas les mêmes octets, car il porte l'heure où il est produit. Renvoyés pendant que les premiers s'exécutent, ils peuvent donc durer deux fois plus longtemps. Une demande plus ancienne est refusée. La fin d'une session peut être renvoyée pendant dix minutes.
 
 **Proxy injoignable** : renvoyer de même la demande pendant 30 secondes. Ensuite, l'adaptateur COM répond `0x800706BA`, comme si Word s'était arrêté, et s'arrête lui aussi. Il fait de même pour la demande de l'objet `Application`. Un réseau devenu muet ne se voit qu'après le délai d'attente d'une réponse, qui s'ajoute à ces 30 secondes.
 

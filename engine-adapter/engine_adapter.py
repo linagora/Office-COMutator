@@ -267,12 +267,13 @@ class Document:
             with reader:
                 return read_answer(reader)
 
-    def save(self, extension, with_properties):
+    def save(self, extension, with_properties, for_printer=False):
         """Enregistre en « docx » ou en « pdf », et renvoie le contenu du fichier.
 
         Sans `with_properties`, le fichier n'a ni titre, ni auteur, ni sujet, ni mots-clés ; le document les garde.
         Un PDF demande d'abord `check_printing`, sans quoi il pourrait différer de celui de Word. Ses polices sont
-        corrigées pour le lecteur de PDF de Windows.
+        corrigées pour le lecteur de PDF de Windows. Avec `for_printer`, c'est lui qui dessinera les pages : lève
+        `Unsupported` si une police ne peut pas l'être.
         """
         output = self.folder / f"output.{extension}"
         self.ask("save", extension, str(output), with_properties)
@@ -287,7 +288,9 @@ class Document:
             except Exception:
                 # Le PDF est bon, mais Windows le dessinera peut-être en Arial.
                 log_unexpected_error()
-                return content
+            if for_printer:
+                raise Unsupported("Windows remplacerait une police du PDF")
+            return content
         raise EngineFailure
 
     def close(self):
