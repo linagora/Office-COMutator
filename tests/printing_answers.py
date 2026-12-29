@@ -61,6 +61,13 @@ DOCUMENTS = {
             *({"Range": 4}, {"Range": 4, "Pages": 3}, {"Range": 4, "Pages": "-2"}, {"Range": 4, "Pages": "4-"}),
             *({"Pages": "2"}, {"Range": 0, "Pages": "2"}, {"PageType": 1}, {"PageType": 2}),
             {"Range": 4, "Pages": "2-5", "PageType": 1},
+            *({"Range": 4, "Pages": pages} for pages in ("2,9", "9-4", "1-3,2-4", "5-4,1,1", "02", " 2", "2 - 3")),
+            *({"Range": 4, "Pages": pages} for pages in ("0-2", "2-", "2,", ",2", "-", "２")),
+            *({"Range": 3, "From": "0"}, {"Range": 3, "From": "2", "To": ""}, {"Range": 3, "From": "", "To": "2"}),
+            *({"Range": 4, "Pages": pages, "PageType": 1} for pages in ("5-2", "5,4,3", "3,3", "2")),
+            *({"Range": 3, "From": "2", "To": "5", "PageType": 2}, {"PageType": 1, "Copies": 2, "Collate": True}),
+            *({"PageType": -1}, {"PageType": "1"}, {"Range": -1}, {"Range": "4", "Pages": "2"}, {"Append": True}),
+            *({"From": 2, "To": 3}, {"Pages": 3}, {"Background": "abc"}),
         ],
     ),
     "Commence à 5.docx": (
@@ -81,6 +88,8 @@ DOCUMENTS = {
             *({"Copies": copies} for copies in (0, -1, 2.6, "abc", None, True)),
             *({"Range": 9}, {"Range": "abc"}, {"Range": 4, "Pages": "2", "Copies": 2}, {"PageType": 3}),
             *({"Item": 7}, {"Item": 0}, {"Item": 9}, AUTOIT, EVERY_ARGUMENT),
+            *({"Copies": copies, "Collate": True} for copies in ("0", "32768", 32768, "-1", "2,5", "deux")),
+            *({"Copies": copies, "Collate": True} for copies in ("0000002", " 2", 1.5)),
         ],
     ),
 }
@@ -113,7 +122,8 @@ class Queue:
     """La file d'attente de l'imprimante par défaut de Windows, qui doit écrire dans un fichier de ce poste."""
 
     def __init__(self, program):
-        self.program, self.name = program, win32print.GetDefaultPrinter()
+        # Sans le « W », pywin32 lit une ancienne valeur du registre, qui n'est pas toujours la bonne.
+        self.program, self.name = program, win32print.GetDefaultPrinterW()
         self.printer = win32print.OpenPrinter(self.name)
         port = win32print.GetPrinter(self.printer, 2)["pPortName"]
         if not re.match(r"[A-Za-z]:\\", port):
@@ -169,8 +179,13 @@ def main(name, fixtures):
         queue.check()
         program.ask(case, lambda: print_only(*target, **arguments), queue.empty)
 
+    def ask_with(case, arguments, *target):
+        given = ", ".join(f"{argument}={value!r}" for argument, value in arguments.items())
+        ask(f"{case}, {given or 'sans argument'}", *target, **arguments)
+
     try:
-        ask_for_numbers(program, "Application", word, ("ActivePrinter", "BackgroundPrintingStatus", "Options"))
+        members = "ActivePrinter", "BackgroundPrintingStatus", "Options", "PrintOut"
+        ask_for_numbers(program, "Application", word, members)
         ask_for_numbers(program, "Options", word.Options, ("PrintBackground",))
         program.ask("BackgroundPrintingStatus sans document", lambda: word.BackgroundPrintingStatus)
         program.ask("BackgroundPrintingStatus = 0", lambda: set_and_read(word, "BackgroundPrintingStatus", 0))
@@ -187,14 +202,21 @@ def main(name, fixtures):
             (folder / file).write_bytes(numbered(template, sections))
             document = program.open(str(folder / file), False, True)
             for arguments in questions:
-                given = ", ".join(f"{argument}={value!r}" for argument, value in arguments.items())
-                ask(f"{file}, {given or 'sans argument'}", document, **arguments)
+                ask_with(file, arguments, document)
             program.close_all()
         ask("Application.PrintOut sans document", word)
-        program.open(str(folder / "Contrat d'essai.docx"), False, True)
+        document = program.open(str(folder / "Contrat d'essai.docx"), False, True)
+        ask_for_numbers(program, "Document", document, ("Application",))
         ask("macro enregistrée", word, PRINT_ACTIVE, **MACRO)
+        for arguments in ({"Range": 4, "Pages": "2,4-5"}, {"PageType": 1}, {"Range": 4, "Pages": ""}, {"Copies": 0}):
+            ask_with("Application.PrintOut", arguments, word, PRINT_ACTIVE)
         program.close_all()
-        ask("document ouvert avec Visible=False", program.open(str(folder / file), *[OMITTED] * 10, False))
+        hidden = program.open(str(folder / file), *[OMITTED] * 10, False)
+        ask("document ouvert avec Visible=False", hidden)
+        ask("de même, par Application.PrintOut", word)
+        hidden.Activate()
+        ask("puis après Activate", hidden)
+        ask("document créé avec Visible=False", program.add(str(folder / "template.docx"), OMITTED, OMITTED, False))
         ask("nouveau document", program.add(str(folder / "template.docx")))
     finally:
         program.quit()
