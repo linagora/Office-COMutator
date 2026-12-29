@@ -58,6 +58,8 @@ Le script en tire cinq fichiers suivis par Git. Les tests comparent le service a
 
 S'ils changent, la réponse de Word a changé : relire la différence avant de la verser. Le compte Windows doit être en français, avec ses formats d'origine (`Set-Culture fr-FR`) : Word en tire le texte des dates et des nombres. `tests/word_answers.jsonl` commence par ces réglages.
 
+Un sixième relevé, `tests/printing_answers.jsonl`, garde les réponses de Word sur l'impression. **Le script ne le refait pas, car Word imprime vraiment.** Pour le refaire à la main, dans Windows et sans Word ouvert, mettre d'abord par défaut une imprimante qui écrit dans un fichier, puis lancer `python tests\printing_answers.py Word.Application fixtures`.
+
 ## 4. Produire les documents avec l'adaptateur COM
 
 Prendre un autre snapshot depuis le Mac, car cette étape touche au registre :

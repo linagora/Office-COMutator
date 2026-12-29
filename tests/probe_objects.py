@@ -72,13 +72,16 @@ OPEN = {
 def cancel_windows(titles):
     """Annule les fenêtres que Word ouvre, et note leur titre. Sans cela, l'appel qui les ouvre ne finirait pas."""
     kinds = ("#32770", "NUIDialog", "bosa_sdm_msword")
+    # Fermer la fenêtre qui montre l'avancée d'une impression annulerait celle-ci.
+    progress = ("Printing", "Impression")
 
     def look(window, _):
         if win32gui.IsWindowVisible(window) and win32gui.GetClassName(window) in kinds:
             _, number = win32process.GetWindowThreadProcessId(window)
             process = win32api.OpenProcess(win32con.PROCESS_QUERY_INFORMATION | win32con.PROCESS_VM_READ, False, number)
-            if win32process.GetModuleFileNameEx(process, 0).upper().endswith("WINWORD.EXE"):
-                titles.append(win32gui.GetWindowText(window))
+            title = win32gui.GetWindowText(window)
+            if win32process.GetModuleFileNameEx(process, 0).upper().endswith("WINWORD.EXE") and title not in progress:
+                titles.append(title)
                 win32gui.PostMessage(window, win32con.WM_CLOSE, 0, 0)
 
     while True:

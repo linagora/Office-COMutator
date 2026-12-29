@@ -1,0 +1,158 @@
+"""Pose à Word et à l'adaptateur COM des questions sur l'impression.
+
+Usage : python printing_answers.py NOM_DU_PROGRAMME DOSSIER_DES_MODELES
+L'imprimante par défaut de Windows doit écrire dans un fichier : sinon, des pages sortiraient sur papier.
+Écrit une ligne JSON par question, comme word_answers.py. printing_answers.jsonl garde les réponses de Word, avec le nom
+et le nombre de pages de chaque travail qu'il a mis dans la file d'attente.
+"""
+
+import re
+import sys
+import threading
+from pathlib import Path
+
+import win32print
+from damaged_docx import damaged
+from installed_adapter import refuse_if_named_word, wait_until
+from probe_objects import cancel_windows
+from probe_word import OMITTED
+from word_answers import WORD, Program
+
+PRINT = (
+    *("Background", "Append", "Range", "OutputFileName", "From", "To", "Item", "Copies", "Pages", "PageType"),
+    *("PrintToFile", "Collate", "ActivePrinterMacGX", "ManualDuplexPrint", "PrintZoomColumn", "PrintZoomRow"),
+    *("PrintZoomPaperWidth", "PrintZoomPaperHeight"),
+)
+# L'appel de la bibliothèque Word d'AutoIt, puis celui d'un programme qui donne tout.
+AUTOIT = dict(zip(PRINT, (False, False, 0, "", "", "", 0, 1, "", 0, 0, True), strict=False))
+EVERY_ARGUMENT = dict(zip(PRINT, (*AUTOIT.values(), "", False, 0, 0, 0, 0), strict=True))
+
+# Les sections de chaque document, avec leur nombre de pages et le numéro de la première, puis ce qu'on y demande.
+# Ne jamais essayer Copies="" dans Word : il imprimerait sans fin.
+DOCUMENTS = {
+    "Contrat d'essai.docx": (
+        [(5, 1)],
+        [
+            *({}, {"Background": False}, {"Background": True}, {"Range": 0}, {"Range": 2}, {"Range": 1}),
+            *({"Range": 3, "From": "2", "To": "3"}, {"Range": 3, "From": 2, "To": 3}, {"Range": 3, "From": "2"}),
+            *({"Range": 3, "To": "2"}, {"Range": 3, "From": "4", "To": "2"}, {"Range": 3, "From": "4", "To": "9"}),
+            *({"Range": 3, "From": "8", "To": "9"}, {"Range": 3}, {"From": "2", "To": "3"}),
+            *({"Range": 3, "From": "", "To": ""}, {"Range": 3, "From": "0", "To": "2"}),
+            *({"Range": 4, "Pages": pages} for pages in ("2", "2,4-5", "2, 4-5", "2;4-5", "4,2", "2,2", "5-4", "4-9")),
+            *({"Range": 4, "Pages": pages} for pages in ("9", "", "abc")),
+            *({"Range": 4}, {"Range": 4, "Pages": 3}, {"Range": 4, "Pages": "-2"}, {"Range": 4, "Pages": "4-"}),
+            *({"Pages": "2"}, {"Range": 0, "Pages": "2"}, {"PageType": 1}, {"PageType": 2}),
+            {"Range": 4, "Pages": "2-5", "PageType": 1},
+        ],
+    ),
+    "Commence à 5.docx": (
+        [(5, 5)],
+        [
+            *({"Range": 3, "From": "6", "To": "7"}, {"Range": 3, "From": "1", "To": "2"}),
+            *({"Range": 4, "Pages": "6-7"}, {"Range": 4, "Pages": "2"}),
+        ],
+    ),
+    "Trois sections.docx": (
+        [(2, 1), (2, 1), (2, 1)],
+        [
+            *({"Range": 3, "From": "2", "To": "2"}, {"Range": 3, "From": "1", "To": "3"}),
+            *({"Range": 4, "Pages": pages} for pages in ("2", "4", "p2s2", "s2", "p2s1-p1s3")),
+            {"Range": 3, "From": "p1s2", "To": "p2s2"},
+            # Omis, Collate garde la dernière valeur donnée à Word.
+            *({"Copies": 2}, {"Copies": 2, "Collate": True}, {"Copies": 2, "Collate": False}, {"Copies": "2"}),
+            *({"Copies": copies} for copies in (0, -1, 2.6, "abc", None, True)),
+            *({"Range": 9}, {"Range": "abc"}, {"Range": 4, "Pages": "2", "Copies": 2}, {"PageType": 3}),
+            *({"Item": 7}, {"Item": 0}, {"Item": 9}, AUTOIT, EVERY_ARGUMENT),
+        ],
+    ),
+}
+
+
+def print_only(document, **arguments):
+    """Appelle `PrintOut` avec ces seuls arguments. Les autres sont omis."""
+    values = [arguments.get(name, OMITTED) for name in PRINT]
+    while values and values[-1] is OMITTED:
+        values.pop()
+    # pywin32 oublierait tout argument nommé qui en suit un omis.
+    document.PrintOut(*values)
+
+
+def numbered(template, sections):
+    """Remplace le corps d'un modèle par des pages. Chaque section a leur nombre, et le numéro de la première."""
+    body = ""
+    for pages, first in sections:
+        settings = f'<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgNumType w:start="{first}"/></w:sectPr>'
+        next_section = f"<w:p><w:pPr>{settings}</w:pPr></w:p>"
+        text = "<w:p><w:r><w:t>Une feuille</w:t></w:r>{}</w:p>"
+        body += text.format('<w:r><w:br w:type="page"/></w:r>') * (pages - 1) + text.format("") + next_section
+    # La dernière section est décrite par le corps lui-même, et non par un paragraphe.
+    body = body.removesuffix(next_section) + settings
+    changed = f"<w:body>{body}</w:body>".encode()
+    return damaged(template, "word/document.xml", lambda part: re.sub(rb"(?s)<w:body>.*</w:body>", changed, part))
+
+
+class Queue:
+    """La file d'attente de l'imprimante par défaut de Windows, qui doit écrire dans un fichier de ce poste."""
+
+    def __init__(self, program):
+        self.program, self.name = program, win32print.GetDefaultPrinter()
+        self.printer = win32print.OpenPrinter(self.name)
+        if not re.match(r"[A-Za-z]:\\", win32print.GetPrinter(self.printer, 2)["pPortName"]):
+            raise RuntimeError("L'imprimante par défaut n'écrit pas dans un fichier : ses pages sortiraient.")
+
+    def check(self):
+        """Avant chaque impression : Word a sa propre imprimante, qui n'est pas toujours celle de Windows."""
+        if self.program.is_word:
+            self.program.application.ActivePrinter = self.name
+            if self.program.application.ActivePrinter != self.name:
+                raise RuntimeError("Word n'a pas pris l'imprimante par défaut de Windows.")
+
+    def jobs(self):
+        return win32print.EnumJobs(self.printer, 0, 100, 1)
+
+    def is_ready(self):
+        """Dit si Word a remis toutes ses pages."""
+        spooling = any(job["Status"] & win32print.JOB_STATUS_SPOOLING for job in self.jobs())
+        return not spooling and self.program.application.BackgroundPrintingStatus == 0
+
+    def empty(self):
+        """Attend que Word ait tout remis, relève ses travaux et leur nombre de pages, puis les supprime."""
+        wait_until(self.is_ready, 60)
+        seen = [[job["pDocument"], job["TotalPages"]] for job in self.jobs()]
+        for job in self.jobs():
+            win32print.SetJob(self.printer, job["JobId"], 0, None, win32print.JOB_CONTROL_DELETE)
+        wait_until(lambda: not self.jobs())
+        return seen
+
+
+def main(name, fixtures):
+    if name == WORD:
+        refuse_if_named_word()
+    folder = Path(fixtures).resolve()
+    template = (folder / "template.docx").read_bytes()
+    threading.Thread(target=cancel_windows, args=([],), daemon=True).start()
+    program = Program(name)
+    queue = Queue(program)
+
+    def ask(case, document, **arguments):
+        queue.check()
+        program.ask(case, lambda: print_only(document, **arguments), queue.empty)
+
+    try:
+        for file, (sections, questions) in DOCUMENTS.items():
+            (folder / file).write_bytes(numbered(template, sections))
+            document = program.open(str(folder / file), False, True)
+            for arguments in questions:
+                given = ", ".join(f"{argument}={value!r}" for argument, value in arguments.items())
+                ask(f"{file}, {given or 'sans argument'}", document, **arguments)
+            program.close_all()
+        ask("document ouvert avec Visible=False", program.open(str(folder / file), *[OMITTED] * 10, False))
+        ask("nouveau document", program.add(str(folder / "template.docx")))
+    finally:
+        program.quit()
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3:
+        sys.exit(__doc__)
+    main(*sys.argv[1:])
