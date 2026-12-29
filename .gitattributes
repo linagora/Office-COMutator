@@ -1,2 +1,4 @@
 # Jamais de conversion de fins de ligne : le client doit rester identique, octet pour octet.
 client/generate.py -text
+# Git prendrait une page blanche pour du texte.
+fixtures/pdf/* binary

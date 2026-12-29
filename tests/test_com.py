@@ -35,6 +35,7 @@ import win32file
 import win32gui
 import win32process
 from damaged_docx import as_kind, with_zeros
+from drawn_pages import RESOLUTION, TOLERANCE, largest_difference, read_bmp, read_ppm
 from installed_adapter import (
     CLIENT,
     CLSID,
@@ -69,6 +70,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from find_missing_members import INTERFACES_FILE, read_interfaces  # noqa: E402
 
+RENDERED = ROOT / "fixtures" / "pdf"
 WINDOWS_DOCUMENTS = Path(shell.SHGetFolderPath(0, shellcon.CSIDL_PERSONAL, None, 0))
 TOKEN = secrets.token_hex(32)
 MAX_SIZE_MB = 50
@@ -326,6 +328,34 @@ $document = $word.Documents.Open($template, $false, $true)
 """,
 }
 
+# Dessine chaque page d'un PDF avec le lecteur de Windows, en images BMP. PowerShell ne sait pas attendre WinRT seul.
+DRAW_WITH_WINDOWS = """
+param($pdf, $folder, $resolution)
+$ErrorActionPreference = "Stop"
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$null = [Windows.Data.Pdf.PdfDocument, Windows.Data.Pdf, ContentType = WindowsRuntime]
+$null = [Windows.Storage.Streams.InMemoryRandomAccessStream, Windows.Storage.Streams, ContentType = WindowsRuntime]
+$waits = [WindowsRuntimeSystemExtensions].GetMethods() | Where-Object Name -eq "AsTask" |
+    Where-Object { $_.GetParameters().Count -eq 1 }
+$waitForResult = $waits | Where-Object { $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' }
+$waitForEnd = $waits | Where-Object { $_.GetParameters()[0].ParameterType.Name -eq "IAsyncAction" }
+$source = [IO.WindowsRuntimeStreamExtensions]::AsRandomAccessStream([IO.File]::OpenRead($pdf))
+$reading = [Windows.Data.Pdf.PdfDocument]::LoadFromStreamAsync($source)
+$document = $waitForResult.MakeGenericMethod([Windows.Data.Pdf.PdfDocument]).Invoke($null, @($reading)).Result
+for ($number = 0; $number -lt $document.PageCount; $number++) {
+    $page = $document.GetPage($number)
+    $options = New-Object Windows.Data.Pdf.PdfPageRenderOptions
+    $options.DestinationWidth = [Math]::Round($page.Size.Width / 96 * $resolution)
+    $options.DestinationHeight = [Math]::Round($page.Size.Height / 96 * $resolution)
+    $options.BitmapEncoderId = "69be8bb4-d66d-47c8-865a-ed1589433782"
+    $image = New-Object Windows.Storage.Streams.InMemoryRandomAccessStream
+    $waitForEnd.Invoke($null, @($page.RenderToStreamAsync($image, $options))).Wait()
+    $file = [IO.File]::Create((Join-Path $folder ("{0:d4}.bmp" -f $number)))
+    [IO.WindowsRuntimeStreamExtensions]::AsStream($image).CopyTo($file)
+    $file.Close()
+}
+"""
+
 
 def run(*command, **options):
     command = list(map(str, command))
@@ -513,6 +543,15 @@ def read_orders(file):
 def read_replacements(file):
     """Relève les remplacements que le moteur a reçus : caractères acceptés à chaque position, et valeur."""
     return [(order["find"], *order["paragraphs"]) for action, order in read_orders(file) if action == "replace"]
+
+
+def draw_with_windows(pdf):
+    """Dessine les pages d'un PDF avec le lecteur de Windows."""
+    with tempfile.TemporaryDirectory() as folder:
+        file = Path(folder, "document.pdf")
+        file.write_bytes(pdf)
+        run_script("System32", "ps1", DRAW_WITH_WINDOWS, file, folder, RESOLUTION)
+        return [read_bmp(image.read_bytes()) for image in sorted(Path(folder).glob("*.bmp"))]
 
 
 def read_answers(lines):
@@ -1907,6 +1946,18 @@ class DocumentTest(FolderTest):
         sent = b"".join(relay.requests)
         self.assertIn(b"Dupont", sent)
         self.assertNotIn(b"confidentiel", sent)
+
+
+class RenderedPdfTest(unittest.TestCase):
+    """Un PDF du service. fixtures/pdf/ en garde un de chaque moteur, car ils ne tournent pas sous Windows."""
+
+    def test_windows_draws_it_with_its_own_fonts(self):
+        """Il met Arial à la place d'une police qu'il écarte, comme dans un PDF que le service n'a pas corrigé."""
+        expected = read_ppm((RENDERED / "template.ppm").read_bytes())
+        for name, has_its_fonts in {"onlyoffice": True, "euro-office": True, "sans-correction": False}.items():
+            with self.subTest(name):
+                difference = largest_difference(draw_with_windows((RENDERED / f"{name}.pdf").read_bytes()), expected)
+                self.assertEqual(difference < TOLERANCE, has_its_fonts, difference)
 
 
 class OutageTest(FolderTest):
