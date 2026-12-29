@@ -88,14 +88,24 @@ def without_sizes(pdf):
     return objects
 
 
-def blank_pages(*sizes):
-    """Fabrique un PDF aux pages blanches, de ces largeurs et hauteurs, en points."""
-    pages = [b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %d %d] >>" % size for size in sizes]
-    numbers = b" ".join(b"%d 0 R" % number for number in range(3, len(pages) + 3))
+def blank_pages(*sizes, mark=None):
+    """Fabrique un PDF aux pages blanches, de ces largeurs et hauteurs, en points.
+
+    Avec `mark`, chacune porte un carré noir d'un pouce, à cette distance de sa gauche et de son haut.
+    """
+    drawings = [b"%f %f 72 72 re f" % (mark[0], height - mark[1] - 72) if mark else b"" for _, height in sizes]
+    first = 3 + len(sizes)
+    pages = [
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %f %f] /Contents %d 0 R >>" % (*size, number)
+        for number, size in enumerate(sizes, first)
+    ]
+    contents = [b"<< /Length %d >>\nstream\n%s\nendstream" % (len(drawing), drawing) for drawing in drawings]
+    numbers = b" ".join(b"%d 0 R" % number for number in range(3, first))
     start = b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [%s] /Count %d >>" % (numbers, len(pages))
-    pdf, places = b"%PDF-1.4\n", b""
-    for number, content in enumerate((*start, *pages), 1):
+    pdf, places, objects = b"%PDF-1.4\n", b"", (*start, *pages, *contents)
+    for number, content in enumerate(objects, 1):
         places += b"%010d 00000 n \n" % len(pdf)
         pdf += b"%d 0 obj\n%s\nendobj\n" % (number, content)
-    table = b"xref\n0 %d\n0000000000 65535 f \n%s" % (len(pages) + 3, places)
-    return pdf + table + b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(pages) + 3, len(pdf))
+    size = len(objects) + 1
+    table = b"xref\n0 %d\n0000000000 65535 f \n%s" % (size, places)
+    return pdf + table + b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (size, len(pdf))

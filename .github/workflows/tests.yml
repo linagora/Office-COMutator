@@ -28,7 +28,7 @@ jobs:
   com-adapter:
     name: ${{ matrix.windows }}
     runs-on: ${{ matrix.windows }}
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:

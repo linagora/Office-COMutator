@@ -27,28 +27,31 @@ sealed class PrintSettings
 
     /// <summary>
     /// Donne ces pages pour tous les exemplaires, dans l'ordre où elles s'impriment. En recto verso, une feuille a deux
-    /// côtés : le dernier peut rester blanc, pour qu'un exemplaire ne commence pas au dos du précédent.
+    /// côtés. Le second reste blanc quand la page suivante est d'un autre papier, ou commence un exemplaire.
     /// </summary>
-    public IEnumerable<(int Page, bool IsBlank)> Arrange(int sides)
+    public IEnumerable<(int Page, bool IsBlank)> Arrange(bool isTwoSided, Func<int, string> paperOf)
     {
+        // Un exemplaire, avec les côtés de chacune de ses feuilles.
+        var copy = new List<(int Page, bool IsBlank)[]>();
         int[] pages = ListPages();
-        int count = pages.Length;
-        var copy = Enumerable.Range(0, (count + sides - 1) / sides).Select(
-            sheet => Enumerable.Range(sheet * sides, sides).Select(
-                place => (pages[Math.Min(place, count - 1)], place >= count)));
-        var sheets = Collate
+        for (int i = 0; i < pages.Length; i++)
+        {
+            int page = pages[i];
+            bool hasBack = i + 1 < pages.Length && paperOf(pages[i + 1]) == paperOf(page);
+            copy.Add(!isTwoSided ? new[] { (page, false) }
+                : hasBack ? new[] { (page, false), (pages[++i], false) }
+                : new[] { (page, false), (page, true) });
+        }
+        var all = Collate
             ? Enumerable.Repeat(copy, Copies).SelectMany(one => one)
-            : copy.SelectMany(sheet => Enumerable.Repeat(sheet, Copies));
-        return sheets.SelectMany(sheet => sheet);
+            : copy.SelectMany(sides => Enumerable.Repeat(sides, Copies));
+        return all.SelectMany(sides => sides);
     }
 }
 
 /// <summary>Imprime les pages d'un document sur une imprimante du poste. Aucune fenêtre ne s'ouvre.</summary>
 static class Printing
 {
-    // Deux millimètres, en centièmes de pouce : l'écart permis entre une page et sa feuille.
-    const double Tolerance = 8;
-
     // Sans progrès pendant ce temps, l'impression est abandonnée.
     static readonly TimeSpan patience = TimeSpan.FromMinutes(1);
 
@@ -152,15 +155,18 @@ static class Printing
         int[] chosen = settings.ListPages();
         // Une fois par format, et non par page : une imprimante peut être longue à donner ses réglages.
         var sheets = chosen.Select(page => pages.Sizes[page]).Distinct()
-            .ToDictionary(size => size, size => ChooseSheet(printer, size));
-        int unfit = Array.FindIndex(chosen, page => sheets[pages.Sizes[page]] == null);
+            .ToDictionary(size => size, size => Sheet.Choose(printer, size));
+        Sheet SheetOf(int page) => sheets[pages.Sizes[page]];
+        int unfit = Array.FindIndex(chosen, page => !SheetOf(page).IsLargeEnough);
         if (unfit >= 0)
         {
-            throw new WordError(WordError.Refused, $"La page {chosen[unfit] + 1} n'a pas le format de la feuille par "
-                + "défaut de l'imprimante : rien n'a été imprimé.");
+            throw new WordError(WordError.Refused, $"La page {chosen[unfit] + 1} est plus grande que la feuille par "
+                + "défaut de l'imprimante, qui n'a pas ce format : rien n'a été imprimé.");
         }
+        // Un seul exemplaire part tel quel, sans page blanche ajoutée.
         bool isTwoSided = settings.Copies > 1 && printer.Duplex is Duplex.Vertical or Duplex.Horizontal;
-        pages.Print(printer, settings.Arrange(isTwoSided ? 2 : 1), sheets, title, job =>
+        var order = settings.Arrange(isTwoSided, page => SheetOf(page).Paper);
+        pages.Print(printer, order, SheetOf, title, job =>
         {
             if (queue.IsBeingDeleted(job))
             {
@@ -168,21 +174,5 @@ static class Printing
             }
             advance();
         }, abandoned);
-    }
-
-    /// <summary>
-    /// Donne la feuille par défaut, tournée dans le sens de la page, ou null si la page n'a pas son format. Les autres
-    /// réglages, comme le recto verso, sont ceux de l'utilisateur.
-    /// </summary>
-    static PageSettings ChooseSheet(PrinterSettings printer, (double Width, double Height) page)
-    {
-        PaperSize sheet = printer.DefaultPageSettings.PaperSize;
-        bool HasSize(double across, double down)
-        {
-            return Math.Abs(across - sheet.Width) <= Tolerance && Math.Abs(down - sheet.Height) <= Tolerance;
-        }
-        bool isUpright = HasSize(page.Width, page.Height);
-        return isUpright || HasSize(page.Height, page.Width)
-            ? new PageSettings(printer) { Landscape = !isUpright } : null;
     }
 }
