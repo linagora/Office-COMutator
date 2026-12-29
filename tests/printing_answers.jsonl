@@ -11,6 +11,7 @@
 {"case": "ActivePrinter = '{name}'", "result": "{name}"}
 {"case": "ActivePrinter = '{name} on {port}'", "result": "{name}"}
 {"case": "ActivePrinter = '{name} on {alias}'", "result": "{name}"}
+{"case": "ActivePrinter = '{name} on Ne99:'", "result": "{name}"}
 {"case": "ActivePrinter = '{lower}'", "result": "{lower}"}
 {"case": "ActivePrinter = 'Inconnue'", "hresult": "0x80020009", "scode": "0x800A1460"}
 {"case": "ActivePrinter = '{name} on'", "hresult": "0x80020009", "scode": "0x800A1460"}
@@ -19,6 +20,8 @@
 {"case": "ActivePrinter = '{name} sur {alias}'", "hresult": "0x80020009", "scode": "0x800A1460"}
 {"case": "ActivePrinter = '{name} auf {alias}'", "hresult": "0x80020009", "scode": "0x800A1460"}
 {"case": "ActivePrinter = 3", "hresult": "0x80020005", "scode": null}
+{"case": "ActivePrinter = '{name} ON {alias}'", "hresult": "0x80020009", "scode": "0x800A1460"}
+{"case": "ActivePrinter = '{name}  on {alias}'", "hresult": "0x80020009", "scode": "0x800A1460"}
 {"case": "ActivePrinter après ces refus", "result": "{lower}"}
 {"case": "ActivePrinter = ''", "result": "{name}"}
 {"case": "Contrat d'essai.docx, sans argument", "result": null, "seen": [["Microsoft Word - Contrat d'essai.docx", 5]]}

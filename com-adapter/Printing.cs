@@ -62,12 +62,14 @@ static class Printing
     static readonly string[] askingPorts = { "PORTPROMPT:", "FILE:", "XPSPort:", "SHRFAX:" };
 
     /// <summary>
-    /// Renvoie le nom de l'imprimante que ce texte désigne dans Word : son nom, seul ou suivi de « on » et d'un de ses
-    /// ports.
+    /// Renvoie le nom de l'imprimante que ce texte désigne dans Word : son nom, seul ou suivi de « on » et d'un port.
+    /// Word ne vérifie pas ce port.
     /// </summary>
     public static string FindPrinter(string text)
     {
-        string found = PrinterSettings.InstalledPrinters.Cast<string>().FirstOrDefault(name => IsNamed(text, name))
+        // Le nom le plus long, car il peut lui-même contenir « on ».
+        string found = PrinterSettings.InstalledPrinters.Cast<string>().Where(name => IsNamed(text, name))
+            .OrderByDescending(name => name.Length).FirstOrDefault()
             ?? throw new WordError(UnknownPrinter, "Windows n'a pas d'imprimante de ce nom.");
         // Word garde les majuscules qu'on lui donne.
         return text.Substring(0, found.Length);
@@ -81,13 +83,7 @@ static class Printing
             return false;
         }
         string end = text.Substring(name.Length);
-        return end == "" || (end.StartsWith(on, StringComparison.Ordinal) && HasPort(name, end.Substring(on.Length)));
-    }
-
-    static bool HasPort(string name, string port)
-    {
-        using var queue = new PrinterQueue(name);
-        return queue.ReadPorts().Contains(port, StringComparer.OrdinalIgnoreCase);
+        return end == "" || (end.StartsWith(on, StringComparison.Ordinal) && end.Length > on.Length);
     }
 
     /// <summary>Donne les réglages d'une imprimante, ou de celle par défaut de Windows si `name` est null.</summary>

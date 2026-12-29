@@ -382,8 +382,9 @@ for ($number = 0; $number -lt $document.PageCount; $number++) {
 
 
 # Deux imprimantes de Windows. Chacune écrit dans un fichier du dossier donné, au lieu de demander son nom, et garde ses
-# travaux dans sa file.
-PRINTER, OTHER_PRINTER = "Essai d'Office-COMutator", "Autre essai d'Office-COMutator"
+# travaux dans sa file. Le nom de la seconde ressemble à celui de la première suivi d'un port.
+PRINTER = "Essai d'Office-COMutator"
+OTHER_PRINTER = f"{PRINTER} on autre"
 ADD_PRINTERS = """
 param($folder, $first, $second)
 $ErrorActionPreference = "Stop"
