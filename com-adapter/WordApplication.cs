@@ -52,6 +52,16 @@ public sealed class WordApplication : ComObject
             ? value : throw new WordError(0x800A16D3, "DisplayAlerts ne peut valoir que 0, -1 ou -2.");
     }
 
+    /// <summary>L'imprimante que l'application cliente a choisie, ou null : celle par défaut de Windows.</summary>
+    internal string ChosenPrinter { get; private set; }
+
+    /// <summary>Un choix ne vaut que pour cette session. Word changerait aussi l'imprimante de Windows.</summary>
+    public string ActivePrinter
+    {
+        get => ChosenPrinter ?? Printing.ReadSettings(null).PrinterName;
+        set => ChosenPrinter = value == "" ? null : Printing.FindPrinter(value);
+    }
+
     public WordDocuments Documents { get; }
 
     public WordDocument ActiveDocument =>

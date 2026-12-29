@@ -432,7 +432,8 @@ Fonctions de la bibliothèque `Word.au3`, d'après la [commande qui cherche les 
 | `_Word_DocOpen`, `_Word_DocAdd`, `_Word_DocGet`, `_Word_DocSave`, `_Word_DocSaveAs`, `_Word_DocExport`, `_Word_DocClose`, `_Word_Quit` | tous leurs membres sont pris en charge |
 | `_Word_DocFindReplace` | de même, sauf dans la sélection (`-1`) |
 | `_Word_DocAttach` | de même, sauf pour chercher un document par son texte |
-| `_Word_DocFind`, `_Word_DocRangeSet`, `_Word_DocTableRead`, `_Word_DocTableWrite`, `_Word_DocPictureAdd`, `_Word_DocLinkAdd`, `_Word_DocLinkGet`, `_Word_DocPrint` | non : elles lisent ou changent une plage, un tableau, une image ou un lien, ou impriment |
+| `_Word_DocPrint` | de même, sauf pour changer le sens des pages. Pas encore essayée |
+| `_Word_DocFind`, `_Word_DocRangeSet`, `_Word_DocTableRead`, `_Word_DocTableWrite`, `_Word_DocPictureAdd`, `_Word_DocLinkAdd`, `_Word_DocLinkGet` | non : elles lisent ou changent une plage, un tableau, une image ou un lien |
 
 ## Une macro enregistrée
 

@@ -210,7 +210,7 @@ public abstract class ComObject : LinkedObject, IDispatch, ICustomQueryInterface
             case PropertyInfo when asMethod:
                 throw new WordError(0x800A16E7, member.Name + " n'est pas une méthode.");
             case PropertyInfo { CanWrite: true }:
-                Write(member.Name, ComDate.Check(member, values.Single()));
+                Write(member.Name, Check(member, member.Name, values.Single()));
                 return null;
             default:
                 throw new WordError(0x80020003, "Numéro inconnu, ou propriété en lecture seule.");
@@ -297,11 +297,7 @@ public abstract class ComObject : LinkedObject, IDispatch, ICustomQueryInterface
             // Windows donne d'abord les arguments nommés, puis les autres, du dernier au premier.
             ParameterInfo parameter = parameters[i < arguments.cNamedArgs
                 ? Marshal.ReadInt32(arguments.rgdispidNamedArgs, i * sizeof(int)) : values.Length - 1 - i];
-            if (parameter.IsDefined(typeof(TextOnlyAttribute)) && values[i] is not (string or Missing))
-            {
-                throw new WordError(0x80020005, parameter.Name + " n'accepte qu'un texte.");
-            }
-            object value = ComDate.Check(parameter, values[i]);
+            object value = Check(parameter, parameter.Name, values[i]);
             if (value != Type.Missing || (IsTyped(parameter) && !parameter.IsOptional))
             {
                 named[parameter.Name] = IsTyped(parameter)
@@ -315,6 +311,13 @@ public abstract class ComObject : LinkedObject, IDispatch, ICustomQueryInterface
                 IsTyped(missing) ? 0x8002000E : 0x8002000F, "Argument obligatoire absent : " + missing.Name + ".");
         }
         return named;
+    }
+
+    /// <summary>Refuse, pour un argument ou une propriété, une valeur que Word ne convertirait pas.</summary>
+    static object Check(ICustomAttributeProvider receiver, string name, object value)
+    {
+        return !receiver.IsDefined(typeof(TextOnlyAttribute), false) || value is string or Missing
+            ? ComDate.Check(receiver, value) : throw new WordError(0x80020005, name + " n'accepte qu'un texte.");
     }
 
     /// <summary>Dit si Word impose le type d'un argument, au lieu d'en recevoir la valeur telle quelle.</summary>
@@ -345,8 +348,8 @@ public abstract class ComObject : LinkedObject, IDispatch, ICustomQueryInterface
         [MarshalAs(UnmanagedType.Struct)] ref object value, short flags, short type);
 }
 
-/// <summary>Un argument où Word n'accepte qu'un texte : ni un nombre ni une date n'y est converti.</summary>
-[AttributeUsage(AttributeTargets.Parameter)]
+/// <summary>Ici, Word n'accepte qu'un texte : ni un nombre ni une date n'y est converti.</summary>
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter)]
 sealed class TextOnlyAttribute : Attribute
 {
 }

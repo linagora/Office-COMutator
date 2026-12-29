@@ -75,7 +75,7 @@ Une saisie (`Selection.TypeText`) passe par le même code qu'un remplacement, ma
 ## Trajet d'une impression
 
 1. L'application cliente appelle `PrintOut`. Le proxy vérifie les arguments, et rend le document entier dans un PDF, avec la liste des pages à imprimer et le nombre d'exemplaires. L'adaptateur COM le garde en mémoire, sans l'écrire sur le poste.
-2. L'adaptateur COM cherche l'imprimante par défaut de Windows, et compare chacune de ces pages à sa feuille. Si l'une ne convient pas, il refuse avant d'envoyer quoi que ce soit.
+2. L'adaptateur COM prend l'imprimante qu'a choisie l'application cliente, ou celle par défaut de Windows, et compare chacune de ces pages à sa feuille. Si l'une ne convient pas, il refuse avant d'envoyer quoi que ce soit.
 3. Le lecteur de PDF de Windows dessine les pages une à une dans la file d'attente de l'imprimante, pour chaque exemplaire. L'adaptateur COM y met le nom du document, que le service ne connaît pas : il peut se lire depuis d'autres postes si l'imprimante est partagée.
 4. L'application cliente reprend la main quand Windows a tout reçu. Après une minute sans progrès, l'adaptateur COM annule le travail et rend une erreur.
 
