@@ -63,6 +63,12 @@
 {"case": "+a +b +c !a : Documents", "result": ["a.docx", "c.docx", "b.docx"]}
 {"case": "+a +b >a : ActiveDocument", "result": "b.docx"}
 {"case": "+a +b >a : Documents", "result": ["b.docx", "a-2.docx"]}
+{"case": "numéros de Application.Activate", "result": {"Activate": 385}}
+{"case": "Application.Activate sans parenthèses", "result": true}
+{"case": "Visible=False, sans document, Application.Activate", "hresult": "0x80020009", "scode": "0x800A11F9"}
+{"case": "Visible=False, deux documents, Application.Activate", "hresult": "0x80020009", "scode": "0x800A11F9"}
+{"case": "Visible=True, sans document, Application.Activate", "result": [null, true]}
+{"case": "Visible=True, deux documents, Application.Activate", "result": [null, true, "a.docx"]}
 {"case": "Documents(1)", "result": "autre/a.docx"}
 {"case": "Documents(2)", "result": "b.docx"}
 {"case": "Documents(3)", "result": "a.docx"}
