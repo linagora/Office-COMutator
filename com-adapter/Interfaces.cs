@@ -26,6 +26,9 @@ public interface _Application
     [DispId(6)]
     Documents Documents { get; }
 
+    [DispId(385)]
+    void Activate();
+
     [DispId(1105)]
     void Quit([In, Optional] ref object SaveChanges, [In, Optional] ref object OriginalFormat,
         [In, Optional] ref object RouteDocument);

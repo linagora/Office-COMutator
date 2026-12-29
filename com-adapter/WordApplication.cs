@@ -64,6 +64,16 @@ public sealed class WordApplication : ComObject
     /// <summary>La version de Word dont les réponses ont été relevées. Une application cliente peut l'exiger.</summary>
     public string Version => "16.0";
 
+    /// <summary>Ne fait rien, faute de fenêtre. Comme dans Word, c'est une erreur si Visible vaut False.</summary>
+    public void Activate(Dictionary<string, object> arguments)
+    {
+        if (!visible)
+        {
+            throw new WordError(0x800A11F9, "Word est caché : mettre d'abord Visible à True.");
+        }
+        Journal.Remark("Aucune fenêtre ne s'affiche.");
+    }
+
     public void Quit(Dictionary<string, object> arguments)
     {
         WordDocument.CompleteSaveChanges(arguments, Documents.AreSaved);

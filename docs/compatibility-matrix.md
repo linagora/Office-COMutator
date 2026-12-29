@@ -1,6 +1,6 @@
 # Matrice de compatibilité
 
-Ce que l'application cliente demande à Word, ce que Word répond, et ce que font à sa place l'adaptateur COM et le proxy. Relevé du 22 au 27 décembre 2026 avec Word 16.0.20625 et pywin32 312.
+Ce que l'application cliente demande à Word, ce que Word répond, et ce que font à sa place l'adaptateur COM et le proxy. Relevé du 22 au 29 décembre 2026 avec Word 16.0.20625 et pywin32 312.
 
 « Comme Word » veut dire que l'application cliente reçoit la même réponse, ou la même erreur. « Refusé » veut dire qu'elle reçoit l'erreur `0x80004001`, sans effet sur le document. C'est le sort de toute demande dont le résultat n'est pas garanti identique à celui de Word, à sept exceptions près :
 
@@ -20,6 +20,7 @@ L'adaptateur COM sert les applications qui ouvrent un modèle ou en tirent un no
 |---|---|---|---|
 | Demande de l'objet `Application` | Sous le nom `PocWord.Application` et, [sur demande](../README.md#répondre-au-nom-de-word), sous celui de Word | Un nouvel objet à chaque demande, jamais celui d'une autre application | [Demande](#demande-de-wordapplication) |
 | `Application.Visible`, `DisplayAlerts` | Lecture et écriture | Aucune fenêtre ne s'affiche | [Appels](#appels-de-lapplication-cliente) |
+| `Application.Activate` | Oui, si `Visible` vaut `True` | Aucune fenêtre ne passe au premier plan | [Documents ouverts](#documents-ouverts) |
 | `Application.Version`, `ActiveDocument` | Lecture | Aucun | [Documents ouverts](#documents-ouverts) |
 | `Documents.Open` | DOCX, DOTX et `.doc`, avec les 16 arguments à leurs valeurs courantes | Certains modèles sont refusés, comme ceux d'un autre format. Un `.doc` ne s'enregistre que sous un autre nom, en DOCX ou en PDF | [Ouverture](#ouverture), [`.doc` ouvert](#doc-ouvert), [modèles refusés](#modèles-refusés-à-louverture) |
 | `Documents.Add` | Nouveau document d'après un DOCX, un DOTX ou un `.doc` | Refusé sans modèle, avec `NewTemplate=True`, d'après un DOTX dont Word recalculerait un champ, et d'après un `.doc` que la conversion en DOCX ne rendrait pas en entier | [Nouveau document](#nouveau-document), [modèles refusés](#modèles-refusés-à-louverture) |
@@ -40,7 +41,7 @@ L'adaptateur COM sert les applications qui ouvrent un modèle ou en tirent un no
 
 | Appel | DISPID | Nature | Arguments transmis | Retour | Adaptateur COM |
 |---|---|---|---|---|---|
-| `Application.Visible` | 23 | écriture | `False` | | se relit, sans autre effet : `True` n'affiche aucune fenêtre et laisse une remarque au journal |
+| `Application.Visible` | 23 | écriture | `False` | | se relit : `True` n'affiche aucune fenêtre et laisse une remarque au journal, et `False` fait refuser [`Application.Activate`](#documents-ouverts), comme dans Word |
 | `Application.DisplayAlerts` | 94 | écriture | `0` | | se relit, sans autre effet |
 | `Application.Documents` | 6 | lecture | | `Documents` | rend toujours le même objet |
 | `Documents.Open` | 19 | méthode | `FileName`, `ConfirmConversions=False`, `ReadOnly=True` (3 sur 16) | `Document` | lit le fichier et ouvre son contenu, ou rend le document [déjà ouvert](#ouverture) |
@@ -187,6 +188,7 @@ Sauf mention contraire, un code d'erreur est ici celui de Word (`scode`), dans u
 |---|---|---|
 | `Application.Version` | 24 | `"16.0"` |
 | `Application.ActiveDocument` | 3 | le document actif |
+| `Application.Activate` | 385 | Word passe au premier plan, sans changer de document actif. Si `Visible` vaut `False`, l'erreur est `0x800A11F9` |
 | `Documents.Count` | 2 | le nombre de documents ouverts |
 | `Documents.Item`, ou `Documents(…)` | 0 | un document, par sa place ou par son nom |
 | `Documents._NewEnum`, ou `For Each` | -4 | chaque document, du dernier ouvert au premier |
@@ -364,6 +366,7 @@ Un DOCX nommé en `.doc`, comme [ceux du service](#enregistrement), s'ouvre et s
 | Propriété lue avec un argument, comme `Visible` ou `Content` | `0x80020011` | | comme Word |
 | `Application.Documents` lu avec un argument, si l'appel ne demande pas aussi une méthode | `0x80020009` | `0x800A16E6` | comme Word |
 | `ActiveDocument` sans document actif | `0x80020009` | `0x800A1098` | comme Word |
+| `Application.Activate` alors que `Visible` vaut `False` | `0x80020009` | `0x800A11F9` | comme Word |
 | `Documents(index)`, place hors limites ou valeur vide | `0x80020009` | `0x800A1735` | comme Word |
 | `Documents(index)`, nom d'un document qui n'est pas ouvert | `0x80020009` | `0x800A1040` | comme Word |
 | `Documents(index)`, valeur nulle ou omise | `0x80020009` | `0x80020005` | comme Word pour une valeur nulle ; `0x8002000F` si elle est omise |
