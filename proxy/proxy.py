@@ -125,9 +125,32 @@ EXPORT = {
     "BitmapMissingFonts": [None, True],
     "UseISO19005_1": [None, False],
 }
+# `Document.PrintOut`, pour imprimer tout le document en un exemplaire.
+PRINT = {
+    # L'adaptateur COM attend toujours que Windows ait reçu toutes les pages.
+    "Background": [None, True, False],
+    "Append": [None, False],
+    "Range": [None, 0],
+    "OutputFileName": [None, ""],
+    "From": [None, ""],
+    "To": [None, ""],
+    # 7 ajoute les marques de révision et les commentaires. Aucun document imprimable n'en a.
+    "Item": [None, 0, 7],
+    "Copies": [None, 1],
+    "Pages": [None, ""],
+    "PageType": [None, 0],
+    "PrintToFile": [None, False],
+    "Collate": [None, True],
+    "ActivePrinterMacGX": [None, ""],
+    "ManualDuplexPrint": [None, False],
+    "PrintZoomColumn": [None, 0],
+    "PrintZoomRow": [None, 0],
+    "PrintZoomPaperWidth": [None, 0],
+    "PrintZoomPaperHeight": [None, 0],
+}
 # Rien n'est enregistré : les deux derniers arguments sont sans effet.
 CLOSE = {"SaveChanges": [0], "OriginalFormat": [None, 0, 1, 2], "RouteDocument": [None, False, True]}
-DOCUMENT_OPERATIONS = ("replace", "home", "find", "type", "save", "close")
+DOCUMENT_OPERATIONS = ("replace", "home", "find", "type", "save", "print", "close")
 
 # Code « ^ » d'une valeur, avec le caractère qui le précise. Seul en fin de valeur, il n'en a pas.
 CODE = re.compile(r"\^.?")
@@ -436,12 +459,15 @@ class Session:
         if json.loads(self.order(document, "compatibility-mode")) != str(15 if mode == 65535 else mode):
             raise Refusal("not-compared", "CompatibilityMode")
 
-    def save(self, document, extension, with_properties):
-        """Enregistre le document, qui reste ouvert et modifiable."""
+    def save(self, document, extension, with_properties, for_printer=False):
+        """Enregistre le document, qui reste ouvert et modifiable.
+
+        Avec `for_printer`, refuse un PDF dont Windows n'imprimerait pas bien les pages.
+        """
         missing_fonts = None
         if extension == "pdf":
             missing_fonts = json.loads(self.order(document, "check-printing"))
-        settings = {"extension": extension, "with_properties": with_properties}
+        settings = {"extension": extension, "with_properties": with_properties, "for_printer": for_printer}
         content = self.order(document, "save", json.dumps(settings))
         return SavedFile(content, extension, missing_fonts)
 
@@ -663,6 +689,11 @@ class Handler(BaseHTTPRequestHandler):
                 # SaveAs2 copie dans un PDF les propriétés du document. ExportAsFixedFormat ne le fait que sur demande.
                 with_properties = arguments["method"] == "SaveAs2" or bool(arguments.get("IncludeDocProps"))
                 file = session.save(document, extension, with_properties)
+                self.entry.update(bytes=len(file.content), missing_fonts=file.missing_fonts)
+                return file
+            case "print":
+                check(read_arguments(content), PRINT)
+                file = session.save(document, "pdf", with_properties=False, for_printer=True)
                 self.entry.update(bytes=len(file.content), missing_fonts=file.missing_fonts)
                 return file
             case "close":

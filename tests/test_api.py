@@ -164,6 +164,27 @@ EXPORT_DEFAULTS = {
     "BitmapMissingFonts": True,
     "UseISO19005_1": False,
 }
+# De même pour `Document.PrintOut`.
+PRINT_DEFAULTS = {
+    "Background": True,
+    "Append": False,
+    "Range": 0,
+    "OutputFileName": "",
+    "From": "",
+    "To": "",
+    "Item": 7,
+    "Copies": 1,
+    "Pages": "",
+    "PageType": 0,
+    "PrintToFile": False,
+    "Collate": True,
+    "ActivePrinterMacGX": "",
+    "ManualDuplexPrint": False,
+    "PrintZoomColumn": 0,
+    "PrintZoomRow": 0,
+    "PrintZoomPaperWidth": 0,
+    "PrintZoomPaperHeight": 0,
+}
 
 
 def compose(*arguments, override=None):
@@ -301,6 +322,19 @@ def with_title(*texts):
     return damaged(TEMPLATE, "word/document.xml", lambda part: part.replace(title.encode(), xml.encode()))
 
 
+def with_five_pages():
+    """template.docx, suivi de quatre pages, dont la première en paysage. Chacune porte son numéro en grand."""
+    with zipfile.ZipFile(io.BytesIO(TEMPLATE)) as archive:
+        portrait = re.search(r"<w:sectPr>.*</w:sectPr>", archive.read("word/document.xml").decode())[0]
+    landscape = portrait.replace('w:w="11906" w:h="16838"', 'w:w="16838" w:h="11906" w:orient="landscape"')
+    next_page = "<w:pageBreakBefore/>"
+    numbers = (
+        f'<w:p><w:pPr>{properties}</w:pPr><w:r><w:rPr><w:sz w:val="144"/></w:rPr><w:t>{number}</w:t></w:r></w:p>'
+        for number, properties in enumerate((portrait, landscape, "", next_page, next_page), 1)
+    )
+    return with_body(TEMPLATE, "".join(numbers))
+
+
 def count_pages(pdf):
     """Vérifie qu'un PDF est entier et compte ses pages, que les deux moteurs y décrivent en clair."""
     end = re.search(rb"startxref\s+(\d+)\s+%%EOF\s*$", pdf)
@@ -414,6 +448,10 @@ class Document:
         """Demande un PDF comme l'application cliente, avec les valeurs par défaut que pywin32 ajoute."""
         return self.send("save", {"method": "ExportAsFixedFormat", "ExportFormat": 17, **EXPORT_DEFAULTS, **arguments})
 
+    def print(self, **arguments):
+        """Demande les pages à imprimer, en PDF."""
+        return self.send("print", arguments)
+
     def text(self):
         """Texte du document enregistré, un paragraphe par ligne, en-têtes, pieds et notes compris."""
         return "\n".join(line for lines in texts(io.BytesIO(self.save())).values() for line in lines)
@@ -507,10 +545,12 @@ class DocumentationTest(unittest.TestCase):
         api, readme, compose_yaml = ((ROOT / name).read_text() for name in names)
         errors = re.findall(r"^\| `([a-z-]+)` \| (\d+) \| `(\w+)` \|", api, re.MULTILINE)
         self.assertEqual({name: (int(status), code) for name, status, code in errors}, ERRORS)
-        rows = re.findall(r"^\| (`[^|]+`) \| `([^|]+)` \|$", api, re.MULTILINE)
-        # En JSON, car Python confond 0 et False.
-        defaults = {name: json.dumps(value) for name, value in (SAVE_AS_DEFAULTS | EXPORT_DEFAULTS).items()}
-        self.assertEqual({name: value for names, value in rows for name in re.findall(r"\w+", names)}, defaults)
+        saving, _, printing = api.partition("\n### Donner les pages à imprimer\n")
+        for section, defaults in ((saving, SAVE_AS_DEFAULTS | EXPORT_DEFAULTS), (printing, PRINT_DEFAULTS)):
+            rows = re.findall(r"^\| (`[^|]+`) \| `([^|]+)` \|$", section, re.MULTILINE)
+            described = {name: value for names, value in rows for name in re.findall(r"\w+", names)}
+            # En JSON, car Python confond 0 et False.
+            self.assertEqual(described, {name: json.dumps(value) for name, value in defaults.items()})
         described = re.findall(r"^\| `(COMUTATOR_\w+)` \| (?:aucune|`([^`]+)`)", readme, re.MULTILINE)
         self.assertEqual(set(described), set(re.findall(r"\$\{(COMUTATOR_\w+):(?:\?|-([^}]+))", compose_yaml)))
 
@@ -1835,6 +1875,7 @@ class ApiTest(ServiceTest):
         docx = document.save()
         self.assertEqual(texts(io.BytesIO(session.repeat())), texts(io.BytesIO(docx)))
         self.assertEqual(count_pages(document.export()), count_pages(session.repeat()))
+        self.assertEqual(without_dates(document.print()), without_dates(session.repeat()))
         for name, operation in (
             ("corrupted-template", lambda: session.open(b"pas un zip")),
             ("not-compared", lambda: document.replace("{{nom}}", "^t")),
@@ -1987,7 +2028,7 @@ class ApiTest(ServiceTest):
         for operation, arguments, argument in (
             ("replace", {"FindText": "{{nom}}", "ReplaceWith": "Dupont"}, "Replace"),
             ("close", {}, "SaveChanges"),
-            ("print", {}, "opération"),
+            ("undo", {}, "opération"),
         ):
             with self.subTest(operation), self.assertRefused("not-compared", argument):
                 document.send(operation, arguments)
@@ -2025,6 +2066,58 @@ class ApiTest(ServiceTest):
                 with self.subTest(argument, omitted=omitted):
                     self.assertEqual(count_pages(document.export(**{argument: omitted})), 1)
             self.assertEqual(count_pages(document.export(**dict.fromkeys(exports | flags, omitted))), 1)
+
+    def test_gives_the_pages_to_print_of_the_document_as_it_is(self):
+        """Ce sont celles du PDF. Le document reste le même."""
+        document = self.session().open()
+        blank = without_dates(document.print())
+        document.replace("{{nom}}", "Dupont")
+        before = document.text()
+        filled = without_dates(document.print())
+        self.assertNotEqual(filled, blank)
+        self.assertEqual(filled, without_dates(document.export()))
+        self.assertEqual(document.text(), before)
+
+    def test_prints_only_the_whole_document_once(self):
+        document = self.session().open()
+        whole = without_dates(document.print())
+        # Les arguments qu'écrit la bibliothèque Word d'AutoIt pour tout imprimer.
+        autoit = {"Background": False, "Item": 0, "PrintToFile": 0}
+        for arguments in (
+            PRINT_DEFAULTS,
+            PRINT_DEFAULTS | autoit,
+            *(dict.fromkeys(PRINT_DEFAULTS, no) for no in OMITTED),
+        ):
+            with self.subTest(**arguments):
+                self.assertEqual(without_dates(document.print(**arguments)), whole)
+        for argument, *values in (
+            ("Background", 2),
+            ("Append", True),
+            ("Range", 1, 2, 3, 4, True),
+            ("OutputFileName", "a.pdf"),
+            ("From", "1", 1),
+            ("To", "1", 1),
+            ("Item", 1, 2, 4),
+            ("Copies", 0, 2, "1", "", True),
+            ("Pages", "1", 1),
+            ("PageType", 1, 2),
+            ("PrintToFile", True),
+            ("Collate", False),
+            ("ActivePrinterMacGX", "Imprimante"),
+            ("ManualDuplexPrint", True),
+            *((zoom, 1) for zoom in PRINT_DEFAULTS if zoom.startswith("PrintZoom")),
+            ("FileName", ""),
+        ):
+            for value in values:
+                with self.subTest(argument, value=value), self.assertRefused("not-compared", argument):
+                    document.print(**{argument: value})
+
+    def test_refuses_to_print_a_document_whose_pdf_is_refused(self):
+        reason, template = next(iter(unprintable_templates(TEMPLATE)))
+        document = self.session().open(template)
+        for ask in (document.export, document.print):
+            with self.assertRefused("not-compared", f"PDF d'un modèle qui contient {reason}"):
+                ask()
 
     def test_accepts_the_arguments_that_change_nothing_when_a_document_is_saved_or_closed(self):
         """Pour Word non plus, comme le montre tests/application_answers.py."""
@@ -2170,6 +2263,9 @@ class ApiTest(ServiceTest):
             document.type("Durand")
         docx = document.save()
         same_docx = session.repeat()
+        pages = document.print()
+        with self.assertRefused("not-compared"):
+            document.print(Pages="Durand")
         with self.assertRefused("not-compared"):
             document.replace("{{prenom}}", "Marie", Wrap=2)
         with self.assertRefused("not-compared"):
@@ -2213,6 +2309,8 @@ class ApiTest(ServiceTest):
             ("type", 1, 1, None, None, None, "not-compared"),
             ("save", 1, 1, len(docx), None, None, "ok"),
             ("save", 1, 1, len(same_docx), None, True, "ok"),
+            ("print", 1, 1, len(pages), None, None, "ok"),
+            ("print", 1, 1, None, None, None, "not-compared"),
             ("replace", 1, 1, None, None, None, "not-compared"),
             ("replace", 1, 1, None, None, True, "not-compared"),
             ("replace", 1, 1, None, None, None, "unexpected-number"),
@@ -2235,6 +2333,7 @@ class ApiTest(ServiceTest):
         durations = [line.pop("seconds") for line in lines]
         self.assertGreater(durations[3], 0, "ouverture du document")
         self.assertLess(sum(durations), elapsed)
+        self.assertEqual([line.pop("missing_fonts") for line in lines if "missing_fonts" in line], [[]])
         first = lines[0]["session"]
         for line in lines:
             if "session" in line:
@@ -2775,15 +2874,19 @@ class PdfFontsTest(ServiceTest):
                 ours, theirs = without_sizes(pdf), without_sizes(engine_pdf)
                 self.assertEqual([number for number in ours | theirs if ours.get(number) != theirs.get(number)], [])
 
-    def test_the_example_for_windows_is_the_pdf_of_today(self):
-        """tests/test_com.py fait dessiner cet exemple par Windows, où les moteurs ne tournent pas."""
+    def test_the_examples_for_windows_are_the_pdfs_of_today(self):
+        """tests/test_com.py les fait dessiner et imprimer par Windows, où les moteurs ne tournent pas."""
         self.after_each_conversion("true")
-        example = FIXTURES / "pdf" / f"{os.environ['COMUTATOR_ENGINE']}.pdf"
-        latest = ROOT / "artifacts" / "pdf" / example.name
-        latest.parent.mkdir(parents=True, exist_ok=True)
-        latest.write_bytes(self.session().open().export())
-        advice = f"si le changement est voulu, regarder {latest}, puis le copier dans fixtures/pdf/"
-        self.assertEqual(without_dates(latest.read_bytes()), without_dates(example.read_bytes()), advice)
+        engine = os.environ["COMUTATOR_ENGINE"]
+        examples = {engine: TEMPLATE} | ({"cinq-pages": with_five_pages()} if engine == "onlyoffice" else {})
+        for name, template in examples.items():
+            example = FIXTURES / "pdf" / f"{name}.pdf"
+            latest = ROOT / "artifacts" / "pdf" / example.name
+            latest.parent.mkdir(parents=True, exist_ok=True)
+            latest.write_bytes(self.session().open(template).export())
+            advice = f"si le changement est voulu, regarder {latest}, puis le copier dans fixtures/pdf/"
+            with self.subTest(name):
+                self.assertEqual(without_dates(latest.read_bytes()), without_dates(example.read_bytes()), advice)
 
     def test_returns_a_right_pdf_as_it_is(self):
         """Il en sera ainsi le jour où les moteurs seront corrigés."""
@@ -2793,16 +2896,18 @@ class PdfFontsTest(ServiceTest):
         self.after_each_conversion("cp /dev/shm/right.pdf /tmp/*/output.pdf")
         self.assertEqual(self.session().open(with_title("Autre titre")).export(), pdf)
 
-    def test_still_gives_a_pdf_whose_fonts_it_cannot_correct(self):
+    def test_saves_but_does_not_print_a_pdf_whose_fonts_it_cannot_correct(self):
         change_file, change_description = "s|/Length1 |/Length9 |", "s|/FontDescriptor|/FontDescriptoR|"
         for change in (change_file, f"{change_file}; {change_description}"):
             self.after_each_conversion(f"sed -i '{change}' /tmp/*/output.pdf\ncp /tmp/*/output.pdf /dev/shm/engine.pdf")
             with self.subTest(change):
                 skipped = len(read_log("engine"))
-                pdf = self.session().open().export()
-                self.assertEqual(pdf, self.engine_file("cat", "/dev/shm/engine.pdf"))
-                (line,) = read_log("engine", skipped, 1)
-                self.assertRegex(line["at"][-1], r"/pdf_fonts\.py:\d+$")
+                document = self.session().open()
+                self.assertEqual(document.export(), self.engine_file("cat", "/dev/shm/engine.pdf"))
+                with self.assertRefused("not-compared", "Windows remplacerait une police du PDF"):
+                    document.print()
+                for line in read_log("engine", skipped, 2):
+                    self.assertRegex(line["at"][-1], r"/pdf_fonts\.py:\d+$")
         self.assertNothingSensitiveInLogs()
 
 
