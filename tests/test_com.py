@@ -1291,6 +1291,12 @@ class OpenTest(FolderTest):
         self.assertEqual(second._oleobj_, first._oleobj_)
         self.assertEqual([value for _, value in self.replacements(second)], ["Dupont"])
 
+    def test_a_document_gives_its_application(self):
+        word = self.start()
+        for document in (word.Documents.Open(str(self.template)), word.Documents.Add(str(TEMPLATE))):
+            with self.subTest(document.Name):
+                self.assertEqual(document.Application._oleobj_, word._oleobj_)
+
     def test_gives_a_new_document_once_the_former_is_closed(self):
         for closing in ("Close", "Revert"):
             with self.subTest(closing):

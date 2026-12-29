@@ -23,6 +23,7 @@ L'adaptateur COM sert les applications qui ouvrent un modèle ou en tirent un no
 | `Application.Visible`, `DisplayAlerts` | Lecture et écriture | Aucune fenêtre ne s'affiche | [Appels](#appels-de-lapplication-cliente) |
 | `Application.Activate` | Oui, si `Visible` vaut `True` | Aucune fenêtre ne passe au premier plan | [Documents ouverts](#documents-ouverts) |
 | `Application.Version`, `ActiveDocument` | Lecture | Aucun | [Documents ouverts](#documents-ouverts) |
+| `Document.Application` | Lecture | Non comparé | [Documents ouverts](#documents-ouverts) |
 | `Documents.Open` | DOCX, DOTX et `.doc`, avec les 16 arguments à leurs valeurs courantes | Certains modèles sont refusés, comme ceux d'un autre format. Un `.doc` ne s'enregistre que sous un autre nom, en DOCX ou en PDF | [Ouverture](#ouverture), [`.doc` ouvert](#doc-ouvert), [modèles refusés](#modèles-refusés-à-louverture) |
 | `Documents.Add` | Nouveau document d'après un DOCX, un DOTX ou un `.doc` | Refusé sans modèle, avec `NewTemplate=True`, d'après un DOTX dont Word recalculerait un champ, et d'après un `.doc` que la conversion en DOCX ne rendrait pas en entier | [Nouveau document](#nouveau-document), [modèles refusés](#modèles-refusés-à-louverture) |
 | `Documents.Count`, `Item` et `For Each` ; `Document.Activate`, `Name`, `Path`, `FullName`, `ReadOnly`, `Saved` | Les documents que l'application cliente a ouverts ou créés | Un fichier ouvert sous son nom court prend son nom long | [Documents ouverts](#documents-ouverts) |
@@ -215,6 +216,8 @@ L'adaptateur COM répond de même, à quatre détails près :
 - la description de ses types ne donne pas le numéro de `_NewEnum`. `For Each` marche tout de même avec VBScript, PowerShell et pywin32.
 
 Pour connaître `ReadOnly` quand l'application cliente ne demande pas la lecture seule, il ouvre un instant le fichier en écriture, sans rien y écrire.
+
+`Document.Application` (1) rend l'application qui a ouvert le document. Une bibliothèque comme celle d'AutoIt y lit l'imprimante. Ce membre n'a pas encore été relevé dans Word.
 
 ### Plage et sélection
 

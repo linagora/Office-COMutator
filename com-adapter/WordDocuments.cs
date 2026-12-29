@@ -18,10 +18,13 @@ public sealed class WordDocuments : ComObject
     // Le numéro du dernier nouveau document : « Document2 » est le deuxième.
     int lastNumber;
 
-    internal WordDocuments(Session session) : base(typeof(Documents))
+    internal WordDocuments(WordApplication application, Session session) : base(typeof(Documents))
     {
+        Application = application;
         this.session = session;
     }
+
+    internal WordApplication Application { get; }
 
     public object _NewEnum => new DocumentWalk(Opened);
 

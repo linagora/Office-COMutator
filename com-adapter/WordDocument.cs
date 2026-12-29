@@ -37,6 +37,8 @@ public sealed class WordDocument : ComObject
         keepsFormat = isOldFormat || SameName(System.IO.Path.GetExtension(name), ".dotx");
     }
 
+    public WordApplication Application => documents.Application;
+
     public string Name => System.IO.Path.GetFileName(FullName);
 
     public string Path => FullName == "" ? "" : System.IO.Path.GetDirectoryName(FullName);
