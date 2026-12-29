@@ -48,13 +48,12 @@ sealed class WindowsPages
 
     /// <summary>
     /// Imprime des pages dans cet ordre, et rend la main quand Windows les a toutes reçues. Une page blanche a le
-    /// format de celle dont elle porte le numéro. `sheets` donne les réglages de la feuille pour chaque format de page.
-    /// Appelle `advance` à chaque progrès, avec le numéro du travail dans la file, ou 0 tant que Windows ne l'a pas
-    /// donné. Annule le travail en cas d'échec, ou si l'appelant abandonne.
+    /// format de celle dont elle porte le numéro. `sheetOf` donne la feuille d'une page, la même pour toutes celles de
+    /// ce format. Appelle `advance` à chaque progrès, avec le numéro du travail dans la file, ou 0 tant que Windows ne
+    /// l'a pas donné. Annule le travail en cas d'échec, ou si l'appelant abandonne.
     /// </summary>
-    public void Print(PrinterSettings printer, IEnumerable<(int Page, bool IsBlank)> order,
-        Dictionary<(double Width, double Height), PageSettings> sheets, string title, Action<int> advance,
-        CancellationToken abandoned)
+    public void Print(PrinterSettings printer, IEnumerable<(int Page, bool IsBlank)> order, Func<int, Sheet> sheetOf,
+        string title, Action<int> advance, CancellationToken abandoned)
     {
         using var tickets = new TicketWriter(printer);
         using var native = new NativeObjects();
@@ -74,8 +73,10 @@ sealed class WindowsPages
 
         abandoned.ThrowIfCancellationRequested();
         var targets = (IPrintDocumentPackageTargetFactory)native.Create("348EF17D-6C81-4982-92B4-EE188A43867A");
-        targets.CreateDocumentPackageTargetForPrintJob(printer.PrinterName, title, null,
-            tickets.Write(new PageSettings(printer), TicketWriter.WholeJob), out IPrintDocumentPackageTarget target);
+        // Comme avec Word, le travail a les réglages de sa première feuille.
+        IStream whole = tickets.Write(sheetOf(order.First().Page).Settings, TicketWriter.WholeJob);
+        targets.CreateDocumentPackageTargetForPrintJob(
+            printer.PrinterName, title, null, whole, out IPrintDocumentPackageTarget target);
         native.Keep(target);
         try
         {
@@ -84,14 +85,18 @@ sealed class WindowsPages
             var properties = new PrintControlProperties { RasterDpi = 600, ColorSpace = 1 };
             Check(Method<CreatePrintControl>(device, 5)(device, images, target, ref properties, out IntPtr control));
             native.Keep(control);
-            var written = sheets.ToDictionary(
-                sheet => sheet.Key, sheet => tickets.Write(sheet.Value, TicketWriter.OnePage));
+            var written = new Dictionary<Sheet, IStream>();
             foreach ((int page, bool isBlank) in order)
             {
                 abandoned.ThrowIfCancellationRequested();
+                Sheet sheet = sheetOf(page);
+                if (!written.ContainsKey(sheet))
+                {
+                    written[sheet] = tickets.Write(sheet.Settings, TicketWriter.OnePage);
+                }
                 // Une copie par page, car Windows avance dans celle qu'il lit.
-                written[Sizes[page]].Clone(out IStream ticket);
-                AddPage(page, isBlank, control, context, renderer, ticket);
+                written[sheet].Clone(out IStream ticket);
+                AddPage(page, isBlank, sheet, control, context, renderer, ticket);
                 advance(news.Job);
             }
             Check(Method<Close>(control, 4)(control));
@@ -107,27 +112,29 @@ sealed class WindowsPages
         }
     }
 
-    void AddPage(int index, bool isBlank, IntPtr control, IntPtr context, IntPtr renderer, IStream ticket)
+    void AddPage(int index, bool isBlank, Sheet sheet, IntPtr control, IntPtr context, IntPtr renderer, IStream ticket)
     {
         using PdfPage page = document.GetPage((uint)index);
         using var native = new NativeObjects();
-        var size = new PageSize { Width = (float)page.Size.Width, Height = (float)page.Size.Height };
+        static float ToPixels(double hundredths) => (float)(hundredths / HundredthsPerPixel);
         // Le fond est blanc, même si Windows est réglé en contraste élevé.
         var parameters = new RenderParameters
         {
-            Width = (int)Math.Round(size.Width * Magnification),
-            Height = (int)Math.Round(size.Height * Magnification),
+            Width = (int)Math.Round(page.Size.Width * Magnification),
+            Height = (int)Math.Round(page.Size.Height * Magnification),
             Red = 1, Green = 1, Blue = 1, Alpha = 1,
             IgnoreHighContrast = 1,
         };
-        var reduction = new Matrix { M11 = 1f / Magnification, M22 = 1f / Magnification };
+        float scale = (float)(sheet.Scale / Magnification);
+        var placement = new Matrix { M11 = scale, M22 = scale, X = ToPixels(sheet.Left), Y = ToPixels(sheet.Top) };
+        var size = new SheetSize { Width = ToPixels(sheet.Width), Height = ToPixels(sheet.Height) };
         IntPtr pagePointer = native.Keep(Marshal.GetIUnknownForObject(page));
 
         Check(Method<CreateCommandList>(context, 67)(context, out IntPtr drawing));
         native.Keep(drawing);
         Method<SetTarget>(context, 74)(context, drawing);
         Method<BeginDraw>(context, 48)(context);
-        Method<SetTransform>(context, 30)(context, ref reduction);
+        Method<SetTransform>(context, 30)(context, ref placement);
         if (!isBlank)
         {
             Check(Method<RenderPageToDeviceContext>(renderer, 4)(renderer, pagePointer, context, ref parameters));
@@ -302,7 +309,7 @@ sealed class WindowsPages
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    struct PageSize
+    struct SheetSize
     {
         public float Width, Height;
     }
@@ -340,7 +347,7 @@ sealed class WindowsPages
     delegate int RenderPageToDeviceContext(
         IntPtr renderer, IntPtr page, IntPtr context, ref RenderParameters parameters);
     delegate int AddPageToJob(
-        IntPtr control, IntPtr list, PageSize size, IStream ticket, IntPtr firstTag, IntPtr secondTag);
+        IntPtr control, IntPtr list, SheetSize size, IStream ticket, IntPtr firstTag, IntPtr secondTag);
     delegate int Close(IntPtr target);
 
     [ComImport, Guid("D2959BF7-B31B-4A3D-9600-712EB1335BA4"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

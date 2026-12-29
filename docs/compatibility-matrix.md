@@ -11,7 +11,7 @@ Ce que l'application cliente demande à Word, ce que Word répond, et ce que fon
 - le texte d'une [date](#dates) n'a été comparé qu'avec un Windows en français ;
 - [`Selection.HomeKey`](#plage-et-sélection) ne dit pas de combien la sélection a bougé ;
 - le [PDF](#pdf) est jugé sur son texte, pas sur sa mise en page ;
-- une [impression](#impression) a les pages de ce PDF, et `PrintOut` rend la main plus tard.
+- une [impression](#impression) a les pages de ce PDF, `PrintOut` rend la main plus tard, et une page d'un format rare sort parfois sur une autre feuille.
 
 ## En bref
 
@@ -34,7 +34,7 @@ L'adaptateur COM sert les applications qui ouvrent un modèle ou en tirent un no
 | `Document.ExportAsFixedFormat` | PDF (`17`) du document entier | XPS et choix de pages refusés. Le PDF de certains documents est refusé, et les lignes changent de place si une police manque | [PDF](#pdf) |
 | `Application.ActivePrinter` | Lecture et écriture | Le choix ne vaut que pour cette session. Word changerait aussi l'imprimante par défaut de Windows | [Impression](#impression) |
 | `Options.PrintBackground`, `Application.BackgroundPrintingStatus` | Le premier en lecture et en écriture, le second en lecture | Le premier ne change rien, et le second vaut toujours `0`. Les autres options manquent | [Impression](#impression) |
-| `Document.PrintOut`, `Application.PrintOut` | Le document entier ou un choix de pages, en un ou plusieurs exemplaires | Rend la main quand Windows a reçu toutes les pages. La sélection, la page courante et l'impression dans un fichier sont refusées. De même pour un choix dans un document qui ne numérote pas ses pages de 1 à n, et pour une page qui n'a pas le format des feuilles de l'imprimante | [Impression](#impression) |
+| `Document.PrintOut`, `Application.PrintOut` | Le document entier ou un choix de pages, en un ou plusieurs exemplaires | Rend la main quand Windows a reçu toutes les pages. La sélection, la page courante et l'impression dans un fichier sont refusées. De même pour un choix dans un document qui ne numérote pas ses pages de 1 à n, et pour une page plus grande que la feuille par défaut, si l'imprimante n'a pas son format | [Impression](#impression) |
 | `Document.Close`, `Application.Quit` | Sans enregistrer (`SaveChanges=0`, ou omis si rien ne serait perdu) | Refusés quand Word enregistrerait, ou poserait une question à l'écran | [Fermeture](#fermeture-sans-savechanges) |
 | Erreurs de ces appels | Celles de Word | Quelques codes diffèrent, et les messages sont en français | [Erreurs](#erreurs) |
 | Tout le reste, dont les signets (`Bookmarks`), les champs (`Fields`) et les tableaux (`Tables`) | Non | Erreur `0x80020006`, comme pour un membre que Word n'a pas. Le [journal](../README.md#lire-le-journal) le nomme | |
@@ -681,6 +681,8 @@ Comme avec Word :
 - les pages se choisissent de `From` à `To` (`Range=3`), dans une liste comme `Pages="2,4-5"` (`Range=4`), ou une sur deux (`PageType`). L'ordre et les répétitions sont gardés, comme dans `4,2`, `5-4` et `2,2`, et les pages après la fin ignorées. Un choix vide ou sans aucun chiffre donne l'erreur `0x800A1415`. Les demandes plus longues, comme `5-4,1,1`, suivent les mêmes règles, sans avoir été comparées ;
 - `Copies` va de 1 à 32767, en nombre entier ou en chiffres dans un texte. Un autre nombre entier donne l'erreur `0x800A141C`, et un mot `0x800A141A`. Le reste est refusé, comme `2.6`, dont Word fait 2 ;
 - `Collate` omis garde la dernière valeur donnée, `True` au départ. Avec `True`, les exemplaires sortent l'un après l'autre ; avec `False`, chaque page sort autant de fois ;
+- chaque page sort sur une feuille de son format, à 2 mm près, et dans son sens. Un document peut en mêler plusieurs, comme A4, A5 et paysage. Si l'imprimante n'a pas ce format, une page plus petite que la feuille par défaut y garde sa taille. Elle est en haut et centrée en largeur, ou, en paysage, centrée en hauteur et contre le bord qui entre le premier dans l'imprimante. Le travail a les réglages de sa première feuille ;
+- une page au format américain Lettre est réduite et centrée si la feuille par défaut de l'imprimante est au format A4. De même pour une page A4 sur une feuille Lettre ;
 - ni le document ni `Saved` ne changent ;
 - un document ouvert avec `Visible=False` est refusé, avec `0x800A11FD`. L'adaptateur COM refuse de même un document créé ainsi, ce qui n'a pas été comparé ;
 - **la file d'attente de l'imprimante montre le nom du document**, ou « Document1 » s'il n'a pas encore de fichier. D'autres postes peuvent le lire si l'imprimante est partagée. Word écrit « Microsoft Word - » devant ce nom, pas l'adaptateur COM. Un document qui a [perdu son nom](#nouveau-document) après un PDF s'appelle « Document » dans cette file.
@@ -697,7 +699,7 @@ Le reste est voulu :
 | Moment où `PrintOut` rend la main | aussitôt, sauf avec `Background=False`. Quitter Word à ce moment-là perd l'impression, sans erreur | quand Windows a reçu toutes les pages, quels que soient `Background` et `Options.PrintBackground` : rien n'est perdu, et un échec se voit. `BackgroundPrintingStatus` vaut donc toujours `0` |
 | `Application.PrintOut` avec le nom d'un fichier (`FileName`) | non comparé | refusé |
 | Plusieurs exemplaires | avec `Collate=True`, répète lui-même les pages. Sinon, laisse faire l'imprimante, qui peut [perdre cette demande](adr/0008-pages-dessinees-par-windows.md#conséquences) sans erreur | envoie toujours les pages de chaque exemplaire, dans l'ordre demandé : deux exemplaires prennent deux fois plus de temps. Une imprimante qui agrafe devrait les prendre pour un seul document |
-| Plusieurs exemplaires en recto verso | non comparé | chacun commence sur une nouvelle feuille : le dos de la dernière peut rester blanc. Avec `Collate=False`, c'est chaque feuille qui sort autant de fois. Pas encore essayé avec une imprimante |
+| Recto verso | non comparé | un seul exemplaire part tel quel. S'il y en a plusieurs, chacun commence sur une nouvelle feuille, comme une page d'un autre papier que la précédente : un dos peut donc rester blanc. Avec `Collate=False`, c'est chaque feuille qui sort autant de fois. Essayé seulement avec une fausse imprimante du réseau |
 | `Copies=""` | imprime sans fin avec `Collate=True` | refusé |
 | Choix de pages toutes après la fin | n'imprime rien, sans erreur | erreur `0x800A1415` |
 | Choix de pages dans un document qui ne les numérote pas de 1 à n, en chiffres | suit le numéro que porte chaque page. Avec trois sections numérotées 1 et 2, `Pages="2"` imprime cinq pages sur six | refusé. Le document s'imprime toujours en entier |
@@ -705,7 +707,8 @@ Le reste est voulu :
 | Sélection (`Range=1`), page courante (`Range=2`), page d'une section (`p2s1`) | les imprime | refusé |
 | Suite à l'envers qui commence après la fin, comme `9-4` dans cinq pages | non comparé | refusé |
 | Imprimante qui demande un nom de fichier ou un numéro à l'écran, comme « Microsoft Print to PDF » | non comparé | refusé, sans fenêtre |
-| Page qui n'a pas le format de la feuille par défaut de l'imprimante, à 2 mm près, dans un sens ou dans l'autre | cherche une autre feuille, ou coupe la page | refusé, et aucune page n'est imprimée |
+| Page d'un format que l'imprimante n'a pas, et plus grande que sa feuille par défaut | la coupe, sans erreur. Une page de 330 × 500 mm est même sortie blanche, sur une feuille Lettre au lieu de l'A4 | refusé, et aucune page n'est imprimée |
+| Page d'un format que l'imprimante n'a pas, mais qui tient sur une autre de ses feuilles | prend parfois cette feuille : une bande de 200 × 100 mm est sortie sur une enveloppe DL (220 × 110 mm), et non sur l'A4 par défaut. Avec Lettre par défaut, une page de 205 × 290 mm est sortie sur la feuille américaine Legal | garde la feuille par défaut, et refuse la page si elle n'y tient pas |
 | Aucune imprimante par défaut, ou imprimante choisie que Windows n'a plus | non comparé | erreur `0x800A1460`, celle de Word pour une imprimante inconnue |
 | Imprimante qui ne répond plus | non comparé | erreur `0x80004005` après une minute sans progrès. Le travail est annulé, mais des pages ont pu sortir |
 | Travail supprimé de la file pendant l'envoi | non comparé | erreur `0x80004005` |

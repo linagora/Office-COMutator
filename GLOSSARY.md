@@ -24,6 +24,10 @@ _Éviter_ : instance, connexion
 La remise du rendu d'un document à Windows, pour une imprimante. Elle est faite quand Windows a tout reçu, et non quand le papier est sorti.
 _Éviter_ : imprimer, pour un PDF
 
+**Feuille** :
+Ce qui sort de l'imprimante, dans le format et le sens de son papier. Une page, elle, a la taille que lui donne le document.
+_Éviter_ : page
+
 ### Côté serveur
 
 **Proxy** :

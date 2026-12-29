@@ -2,8 +2,8 @@
 
 Usage, sous Windows, une fois l'adaptateur COM compilé : python -X utf8 tests/test_com.py
 Ils ajoutent ses clés de registre pour le compte courant, et par moments celle du nom de Word, puis les retirent.
-PrintTest ajoute aussi une imprimante, la met par défaut le temps des essais, et suspend une minute le service
-d'impression de Windows : il lui faut un compte administrateur. Le proxy est le vrai, devant un faux moteur.
+PrintTest ajoute aussi des imprimantes d'essai, en met une par défaut, et suspend une minute le service d'impression de
+Windows : il lui faut un compte administrateur. Le proxy est le vrai, devant un faux moteur.
 """
 
 import contextlib
@@ -66,6 +66,7 @@ from installed_adapter import (
     word_calls,
     write_changed_client,
 )
+from ipp_printer import IppPrinter
 from old_doc import old_doc
 from pdf_objects import A4, blank_pages
 from printing_answers import PRINT_ACTIVE, print_only
@@ -402,6 +403,19 @@ $first, $second | ForEach-Object { Remove-Printer $_ }
 Restart-Service Spooler -Force
 $first, $second | ForEach-Object { Remove-PrinterPort (Join-Path $folder "$_.pdf") }
 """
+# Une imprimante du réseau, avec le pilote que Windows a pour toutes celles d'aujourd'hui.
+NETWORK_PRINTER = "Essai en réseau d'Office-COMutator"
+ADD_NETWORK_PRINTER = """
+param($name, $address)
+$ErrorActionPreference = "Stop"
+Add-Printer -Name $name -IppURL $address
+"""
+REMOVE_NETWORK_PRINTER = """
+param($name)
+$ErrorActionPreference = "Stop"
+Get-PrintJob $name | Remove-PrintJob
+Remove-Printer $name
+"""
 
 
 def run(*command, **options):
@@ -599,6 +613,16 @@ def draw_with_windows(pdf):
         file.write_bytes(pdf)
         run_script("System32", "ps1", DRAW_WITH_WINDOWS, file, folder, RESOLUTION)
         return [read_bmp(image.read_bytes()) for image in sorted(Path(folder).glob("*.bmp"))]
+
+
+def read_sheet(image):
+    """Donne la largeur et la hauteur d'une feuille, puis la gauche, le haut et le côté de sa marque, en points."""
+    width, height, pixels = image
+    # Le rouge suffit : la marque est noire.
+    rows = [pixels[3 * width * y : 3 * width * (y + 1) : 3] for y in range(height)]
+    top = next(y for y, row in enumerate(rows) if min(row) < 128)
+    dark = [x for x, color in enumerate(rows[top]) if color < 128]
+    return [count * 72 / RESOLUTION for count in (width, height, dark[0], top, len(dark))]
 
 
 def read_answers(lines, with_seen=False):
@@ -1687,6 +1711,21 @@ class PrintTest(FolderTest):
         description = win32print.GetPrinter(self.printer, 2) | {"pPortName": str(port), "pSecurityDescriptor": None}
         win32print.SetPrinter(self.printer, 2, description, 0)
 
+    @staticmethod
+    def choose(printer, **settings):
+        """Change des réglages de l'imprimante, comme l'utilisateur dans Windows, pour ce compte seulement."""
+        flags = {
+            "PaperSize": win32con.DM_PAPERSIZE,
+            "Duplex": win32con.DM_DUPLEX,
+            "Color": win32con.DM_COLOR,
+            "DefaultSource": win32con.DM_DEFAULTSOURCE,
+        }
+        chosen = win32print.GetPrinter(printer, 2)["pDevMode"]
+        for name, value in settings.items():
+            chosen.Fields |= flags[name]
+            setattr(chosen, name, value)
+        win32print.SetPrinter(printer, 9, {"pDevMode": chosen}, 0)
+
     def jobs(self, printer=None):
         """Les travaux dans la file d'attente de l'imprimante, y compris ceux qui sont finis."""
         return win32print.EnumJobs(printer or self.printer, 0, 100, 1)
@@ -1872,7 +1911,76 @@ class PrintTest(FolderTest):
         )
         self.assertNotRegex(json.dumps(read_journal()[start:]), f"confidentiel|{PRINTER}")
 
-    def test_refuses_a_page_of_another_size_than_the_sheet(self):
+    def test_puts_each_page_on_its_sheet_like_word(self):
+        """Relevé dans Word le 29 décembre 2026, en points, avec une imprimante réglée en A4 puis au format Lettre."""
+        mark = 42.48, 42.40
+        cases = {
+            win32con.DMPAPER_A4: (
+                # La page, sa feuille, puis la place et le côté de la marque.
+                ((595.3, 841.9), 595, 842, *mark, 72),
+                ((841.9, 595.3), 842, 595, *mark, 72),
+                ((419.5, 595.3), 420, 595, *mark, 72),
+                ((841.9, 1190.6), 842, 1191, *mark, 72),
+                # Une page de 150 mm, sur une feuille de 148 mm.
+                ((283.5, 425.2), 283, 420, *mark, 72),
+                ((425.2, 283.5), 420, 283, *mark, 72),
+                # Au format américain Lettre, elle est réduite à l'A4 et placée au milieu.
+                ((612, 792), 595, 842, 41.40, 76.98, 70),
+                ((792, 612), 842, 595, 77.16, 41.22, 70),
+                # L'imprimante n'a pas de feuille de ce format : la page garde sa taille, en haut et au milieu.
+                ((340.2, 340.2), 595, 842, 170.04, 42.40, 72),
+                ((581.1, 822.0), 595, 842, 49.56, 42.40, 72),
+                # En largeur, le haut de la feuille est à droite de la page.
+                ((822.0, 581.1), 842, 595, 62.40, 49.48, 72),
+            ),
+            win32con.DMPAPER_LETTER: (
+                ((612, 792), 612, 792, *mark, 72),
+                ((419.5, 595.3), 420, 595, *mark, 72),
+                ((595.3, 841.9), 612, 792, 65.88, 39.84, 68),
+            ),
+        }
+        self.addCleanup(self.choose, self.printer, PaperSize=win32con.DMPAPER_A4)
+        for paper, expected_sheets in cases.items():
+            self.choose(self.printer, PaperSize=paper)
+            self.open_rendered_as(blank_pages(*[page for page, *_ in expected_sheets], mark=mark)).PrintOut()
+            for (page, *expected), image in zip(expected_sheets, self.read_paper(), strict=True):
+                with self.subTest(page, paper=paper):
+                    measures = read_sheet(image)
+                    self.assertLess(max(abs(a - b) for a, b in zip(measures, expected)), 1.5, (measures, expected))
+
+    def test_follows_the_settings_of_the_printer(self):
+        """Le recto verso, la couleur et le bac choisis dans Windows restent, même si l'A5 remplace le papier choisi."""
+        network = self.enterContext(IppPrinter())
+        self.addCleanup(run_script, "System32", "ps1", REMOVE_NETWORK_PRINTER, NETWORK_PRINTER)
+        run_script("System32", "ps1", ADD_NETWORK_PRINTER, NETWORK_PRINTER, network.address)
+        printer = win32print.OpenPrinter(NETWORK_PRINTER, {"DesiredAccess": win32print.PRINTER_ALL_ACCESS})
+        self.addCleanup(win32print.ClosePrinter, printer)
+        port = win32print.GetPrinter(printer, 2)["pPortName"]
+        # Le choix automatique, puis les deux bacs.
+        _, first, second = win32print.DeviceCapabilities(NETWORK_PRINTER, port, win32con.DC_BINS)
+        document = self.open_rendered_as(blank_pages((420, 595), A4))
+        document.Application.ActivePrinter = NETWORK_PRINTER
+        cases = (
+            (win32con.DMDUP_VERTICAL, win32con.DMCOLOR_MONOCHROME, second),
+            (win32con.DMDUP_SIMPLEX, win32con.DMCOLOR_COLOR, first),
+        )
+        for duplex, color, tray in cases:
+            self.choose(printer, Duplex=duplex, Color=color, DefaultSource=tray)
+            document.PrintOut()
+        self.assertTrue(wait_until(lambda: len(network.jobs) == 2 and network.jobs[-1]["document"], 30), network.jobs)
+        a5 = {"x-dimension": 14800, "y-dimension": 21000}
+        received = [
+            (settings["sides"], settings["print-color-mode"], paper["media-source"], paper["media-size"])
+            for settings in (job["settings"] for job in network.jobs)
+            for paper in settings["media-col"]
+        ]
+        expected = [
+            (["two-sided-long-edge"], ["monochrome"], "tray-2", a5),
+            (["one-sided"], ["color"], "tray-1", a5),
+        ]
+        self.assertEqual(received, expected)
+
+    def test_refuses_a_page_larger_than_the_sheet(self):
         """Rien n'est imprimé, pas même les pages qui conviennent. Sans cette page, elles le sont."""
         document = self.open_rendered_as(blank_pages(A4, A4, (900, 842)))
         with self.assertFails(0x80020009, 0x80004001) as caught:
