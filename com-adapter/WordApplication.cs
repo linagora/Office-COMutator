@@ -22,7 +22,7 @@ public sealed class WordApplication : ComObject
         try
         {
             session = Journal.Record(ObjectName, "CreateInstance", () => new Session());
-            Documents = new WordDocuments(session);
+            Documents = new WordDocuments(this, session);
         }
         catch (WordError)
         {
