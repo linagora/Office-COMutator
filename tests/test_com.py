@@ -67,6 +67,7 @@ from installed_adapter import (
     write_changed_client,
 )
 from old_doc import old_doc
+from pdf_objects import A4, blank_pages
 from printing_answers import print_only
 from probe_objects import OPEN
 from probe_word import OMITTED, execute_only
@@ -78,7 +79,6 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from find_missing_members import INTERFACES_FILE, read_interfaces  # noqa: E402
 
 RENDERED = ROOT / "fixtures" / "pdf"
-A4 = 595, 842
 WINDOWS_DOCUMENTS = Path(shell.SHGetFolderPath(0, shellcon.CSIDL_PERSONAL, None, 0))
 TOKEN = secrets.token_hex(32)
 MAX_SIZE_MB = 50
@@ -582,25 +582,13 @@ def draw_with_windows(pdf):
         return [read_bmp(image.read_bytes()) for image in sorted(Path(folder).glob("*.bmp"))]
 
 
-def blank_pages(*sizes):
-    """Un PDF aux pages blanches, de ces largeurs et hauteurs, en points."""
-    pages = [b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %d %d] >>" % size for size in sizes]
-    numbers = b" ".join(b"%d 0 R" % number for number in range(3, len(pages) + 3))
-    start = b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [%s] /Count %d >>" % (numbers, len(pages))
-    pdf, places = b"%PDF-1.4\n", b""
-    for number, content in enumerate((*start, *pages), 1):
-        places += b"%010d 00000 n \n" % len(pdf)
-        pdf += b"%d 0 obj\n%s\nendobj\n" % (number, content)
-    table = b"xref\n0 %d\n0000000000 65535 f \n%s" % (len(pages) + 3, places)
-    return pdf + table + b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(pages) + 3, len(pdf))
-
-
-def read_answers(lines):
-    """Relève les réponses qu'écrit word_answers.py, sans ce que Word est seul à montrer."""
+def read_answers(lines, with_seen=False):
+    """Relève les réponses qu'écrit word_answers.py. Sauf demande, ce que Word est seul à montrer n'y est pas."""
     answers = {}
     for line in lines:
         answer = json.loads(line)
-        answer.pop("seen", None)
+        if not with_seen:
+            answer.pop("seen", None)
         answers[answer.pop("case")] = answer
     return answers
 
@@ -977,12 +965,13 @@ class FolderTest(ComTest):
         document.SaveAs2(str(output), WD_FORMAT_XML_DOCUMENT)
         return read_replacements(output)
 
-    def ask(self, script, *subjects):
+    def ask(self, script, *subjects, with_seen=False):
         """Pose les questions d'un script. Donne les réponses de l'adaptateur COM, puis celles de Word."""
         fixtures = shutil.copytree(ROOT / "fixtures", self.folder / "fixtures")
         file = ROOT / "tests" / script
-        ours = read_answers(run(sys.executable, "-X", "utf8", file, PROG_ID, fixtures, *subjects))
-        return ours, read_answers(file.with_suffix(".jsonl").read_text(encoding="utf-8").splitlines())
+        ours = run(sys.executable, "-X", "utf8", file, PROG_ID, fixtures, *subjects)
+        word = file.with_suffix(".jsonl").read_text(encoding="utf-8").splitlines()
+        return read_answers(ours, with_seen), read_answers(word, with_seen)
 
     def assertUnlike(self, ours, word, different, refused):
         """Compare à Word : les réponses qui diffèrent, puis le nombre des refus. Un refus de trop se verrait aussi."""
@@ -1693,6 +1682,22 @@ class PrintTest(FolderTest):
                 print_only(document, Copies=2, Collate=collate)
                 self.assertLess(largest_difference(self.read_paper(), expected), TOLERANCE)
 
+    def test_prints_the_chosen_pages(self):
+        """Dans l'ordre demandé, et autant de fois qu'elles sont demandées."""
+        pdf = (RENDERED / "cinq-pages.pdf").read_bytes()
+        document = self.open_rendered_as(pdf)
+        pages = [reduce(image) for image in draw_with_windows(pdf)]
+        choices = (
+            ({"Range": 3, "From": "2", "To": "3"}, [2, 3]),
+            ({"Range": 4, "Pages": "5-4,1,1"}, [5, 4, 1, 1]),
+            ({"PageType": 2, "Copies": 2, "Collate": True}, [2, 4, 2, 4]),
+        )
+        for arguments, numbers in choices:
+            with self.subTest(arguments):
+                print_only(document, **arguments)
+                expected = [pages[number - 1] for number in numbers]
+                self.assertLess(largest_difference(self.read_paper(), expected), TOLERANCE)
+
     def test_changes_neither_the_document_nor_saved(self):
         document = self.open()
         document.PrintOut()
@@ -1703,10 +1708,22 @@ class PrintTest(FolderTest):
         self.assertEqual([value for _, value in self.replacements(document)], ["Dupont"])
 
     def test_answers_like_word_or_refuses(self):
-        ours, word = self.ask("printing_answers.py")
+        ours, word = self.ask("printing_answers.py", with_seen=True)
         self.assertEqual(ours.keys(), word.keys())
-        # Refusés : toute demande qui n'est pas celle du document entier.
-        self.assertUnlike(ours, word, {}, 52)
+        pages_in_word = {case: sum(count for _, count in answer.pop("seen")) for case, answer in word.items()}
+        # L'imprimante est en pause : ses travaux attendent, dans l'ordre des questions.
+        printed = [case for case, answer in ours.items() if answer == {"result": None}]
+        pages = dict(zip(printed, (job["TotalPages"] for job in self.jobs()), strict=True))
+        # Avec plusieurs exemplaires, Word peut laisser l'imprimante faire les autres.
+        compared = [case for case in printed if not re.search("Copies='?2", case)]
+        self.assertGreater(len(compared), 25)
+        self.assertEqual({case: pages[case] for case in compared}, {case: pages_in_word[case] for case in compared})
+        # Quand toutes les pages demandées sont après la fin, Word n'imprime rien et ne le dit pas.
+        after_the_end = ("Range=3, From='8', To='9'", "Range=4, Pages='9'")
+        no_page = {"hresult": "0x80020009", "scode": "0x800A1415"}
+        # Refusés : la sélection, la page courante, les documents qui ne numérotent pas leurs pages de 1 à n, et les
+        # valeurs que Word convertit ou ne connaît pas.
+        self.assertUnlike(ours, word, {f"Contrat d'essai.docx, {choice}": no_page for choice in after_the_end}, 21)
 
     def test_names_the_refused_argument_in_the_journal(self):
         """Dans un fichier, plusieurs pages par feuille, recto verso manuel, commentaires seuls."""
@@ -1748,21 +1765,24 @@ class PrintTest(FolderTest):
         """Mais ni le nom du document, ni celui de l'imprimante."""
         start = len(read_journal())
         document = self.open_rendered_as((RENDERED / "cinq-pages.pdf").read_bytes(), "confidentiel.docx")
-        print_only(document, Copies=3)
+        print_only(document, Range=4, Pages="1,3-", Copies=3)
         line = read_journal()[-1]
         self.assertEqual(
             [line[name] for name in ("object", "member", "result", "pages", "copies")],
-            ["Document", "PrintOut", "ok", 5, 3],
+            ["Document", "PrintOut", "ok", 4, 3],
         )
         self.assertNotRegex(json.dumps(read_journal()[start:]), f"confidentiel|{PRINTER}")
 
     def test_refuses_a_page_of_another_size_than_the_sheet(self):
-        """Rien n'est imprimé, pas même les pages qui conviennent."""
+        """Rien n'est imprimé, pas même les pages qui conviennent. Sans cette page, elles le sont."""
+        document = self.open_rendered_as(blank_pages(A4, A4, (900, 842)))
         with self.assertFails(0x80020009, 0x80004001) as caught:
-            self.open_rendered_as(blank_pages(A4, A4, (900, 842))).PrintOut()
+            document.PrintOut()
         self.assertIn("La page 3", caught.exception.excepinfo[2])
         self.assertIn("rien n'a été imprimé", caught.exception.excepinfo[2])
         self.assertEqual(self.jobs(), ())
+        print_only(document, Range=3, To="2")
+        self.assertEqual([job["TotalPages"] for job in self.jobs()], [2])
 
     def test_refuses_a_printer_that_would_ask_for_a_file_name(self):
         """Une fenêtre s'ouvrirait, et l'application attendrait une réponse sans fin."""
@@ -1791,7 +1811,7 @@ class PrintTest(FolderTest):
 
     def test_fails_if_windows_cannot_read_the_pdf(self):
         with self.assertFails(0x80020009, 0x80004005) as caught:
-            self.open_rendered_as(b"%PDF-1.4\n").PrintOut()
+            self.open_rendered_as(b"%PDF-1.4\n<< /Type /Page >>\n").PrintOut()
         self.assertIn("Windows n'a pas pu imprimer", caught.exception.excepinfo[2])
 
     def test_fails_if_its_job_is_deleted_from_the_queue(self):

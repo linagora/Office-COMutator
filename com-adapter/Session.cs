@@ -74,7 +74,7 @@ sealed class Session
         return Perform("documents/" + document + "/save", WriteArguments(arguments));
     }
 
-    /// <summary>Renvoie les pages à imprimer, dans un PDF, et comment les imprimer.</summary>
+    /// <summary>Renvoie le document dans un PDF, et ce qu'il faut en imprimer.</summary>
     public (byte[] Pdf, PrintSettings Settings) Print(string document, Dictionary<string, object> arguments)
     {
         var (pdf, headers) = Exchange("documents/" + document + "/print", WriteArguments(arguments));

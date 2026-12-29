@@ -1,4 +1,4 @@
-"""Contrôle d'un modèle avant de l'enregistrer en PDF.
+"""Contrôle d'un modèle avant de l'enregistrer en PDF, ou d'y choisir des pages à imprimer.
 
 À l'impression, Word recalcule certains champs, cache le texte masqué et tient compte des modifications suivies et des
 commentaires. Les moteurs impriment le document tel qu'il est enregistré. Dans un graphique, ils écrivent les nombres et
@@ -9,7 +9,7 @@ import re
 import xml.sax
 import zipfile
 
-from checks import OFF, Unsupported, contains, elements, field_type, is_date, read_parts, relations
+from checks import OFF, Unsupported, contains, elements, field_type, is_date, read_parts, relations, targets
 
 # Champs dont Word imprime le résultat enregistré, comme les moteurs, sauf dans un en-tête ou un pied de page.
 PRINTED_AS_SAVED = {
@@ -71,6 +71,36 @@ def check_template(docx):
                 raise Unsupported("PDF d'un modèle qui contient un graphique, dont le moteur changerait les nombres")
             with archive.open(name) as part:
                 check_part(part)
+
+
+def check_page_numbers(docx):
+    """Lève `Unsupported` si les pages ne sont pas numérotées de 1 à n, en chiffres.
+
+    Word choisit les pages à imprimer d'après leur numéro, que les moteurs ne donnent pas.
+    """
+    with zipfile.ZipFile(docx) as archive:
+        body = targets(read_parts(archive, ".rels"), "")["officeDocument"]
+        # Lire tout le XML d'un long document prend du temps.
+        if not contains(archive, body, rb"pgNumType|oddPage|evenPage"):
+            return
+        sections = 0
+        with archive.open(body) as part:
+            for name, parent, attributes in elements(part):
+                sections += name == "sectPr"
+                if leaves_numbers(name, parent, attributes, sections == 1):
+                    raise Unsupported("choix de pages dans un modèle qui ne les numérote pas de 1 à n, en chiffres")
+
+
+def leaves_numbers(name, parent, attributes, is_first_section):
+    """Dit si cet élément d'une section fait quitter à ses pages la suite 1, 2, 3."""
+    if name == "type" and parent == "sectPr":
+        # Pour commencer sur une page impaire, ou paire, Word saute un numéro s'il le faut.
+        return attributes.get("val") in ("oddPage", "evenPage")
+    if name != "pgNumType":
+        return False
+    starts = (None, "1") if is_first_section else (None,)
+    is_decimal = attributes.get("fmt", "decimal") == "decimal" and "chapStyle" not in attributes
+    return not is_decimal or attributes.get("start") not in starts
 
 
 def printed_parts(archive):

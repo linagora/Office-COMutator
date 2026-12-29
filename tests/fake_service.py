@@ -16,12 +16,13 @@ import urllib.parse
 import zipfile
 from pathlib import Path
 
+from pdf_objects import A4, blank_pages
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "proxy"))
 import proxy  # noqa: E402
 
 # Termine chaque document rendu : tous les octets possibles doivent arriver tels quels dans le fichier.
 EVERY_BYTE = bytes(range(256))
-PRINTED = Path(__file__).resolve().parent.parent / "fixtures" / "pdf" / "onlyoffice.pdf"
 documents, templates = {}, {}
 
 
@@ -48,12 +49,28 @@ def check_kind(template, method="Open", extension=None):
     return False
 
 
+def read_part(template, name):
+    """Renvoie une partie d'un modèle, vide s'il ne l'a pas ou si c'est un `.doc`."""
+    with contextlib.suppress(zipfile.BadZipFile, KeyError), zipfile.ZipFile(io.BytesIO(template)) as archive:
+        return archive.read(name)
+    return b""
+
+
+def read_pages(template):
+    """Renvoie toutes les pages du document, dans un vrai PDF, car Windows doit pouvoir les dessiner.
+
+    C'est le fichier imprimé.pdf rangé dans le modèle. S'il n'y en a pas, elles sont blanches : une, puis une de plus
+    par saut de page ou de section.
+    """
+    breaks = re.findall(rb'<w:br w:type="page"/>|</w:sectPr></w:pPr>', read_part(template, "word/document.xml"))
+    return read_part(template, "imprimé.pdf") or blank_pages(*[A4] * (1 + len(breaks)))
+
+
 def call_engine(method, path, deadline, content=b""):
     """Remplace l'appel au moteur : note chaque ordre sans l'exécuter.
 
     Tous les repères sont trouvés, sauf {{absent}}. Avec la sélection, ils le sont deux fois, puis plus du tout avant
     un retour au début. Le repère {{panne}} arrête le moteur, et {{erreur}} provoque dans le proxy une erreur imprévue.
-    Les pages à imprimer sont celles du fichier imprimé.pdf rangé dans le modèle, ou de PRINTED s'il n'y en a pas.
     """
     if method != "POST":
         return b""
@@ -69,6 +86,14 @@ def call_engine(method, path, deadline, content=b""):
             return b""
         case "check-printing":
             return b"[]"
+        case "check-page-numbers":
+            # Le numéro donné à la première page de chaque section.
+            numbers = re.findall(rb'<w:pgNumType w:start="(\d+)"', read_part(templates[document], "word/document.xml"))
+            if numbers not in ([], [b"1"]):
+                raise proxy.Refusal("not-compared", "pages qui ne sont pas numérotées de 1 à n")
+            return b""
+        case "count-pages":
+            return json.dumps(len(re.findall(rb"/Type /Page\b", read_pages(templates[document])))).encode()
         case "compatibility-mode":
             with zipfile.ZipFile(io.BytesIO(templates[document])) as template:
                 parts = b"".join(map(template.read, template.namelist()))
@@ -79,10 +104,7 @@ def call_engine(method, path, deadline, content=b""):
             return b""
     order = json.loads(content)
     if action == "save" and order.get("for_printer"):
-        # Windows doit pouvoir les dessiner. Un `.doc` n'est pas une archive.
-        with contextlib.suppress(zipfile.BadZipFile, KeyError):
-            return zipfile.ZipFile(io.BytesIO(templates[document])).read("imprimé.pdf")
-        return PRINTED.read_bytes()
+        return read_pages(templates[document])
     if action == "save":
         # Enregistrer deux fois donne deux fois le même document, comme avec un vrai moteur.
         return json.dumps([*documents[document], [action, order]]).encode() + EVERY_BYTE

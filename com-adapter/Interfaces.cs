@@ -127,13 +127,13 @@ public interface _Document
 
     [DispId(446)]
     void PrintOut([In, Optional] ref object Background, [In, Optional] ref object Append,
-        [In, Optional] ref object Range, [In, Optional] ref object OutputFileName, [In, Optional] ref object From,
-        [In, Optional] ref object To, [In, Optional] ref object Item, [In, Optional] ref object Copies,
-        [In, Optional] ref object Pages, [In, Optional] ref object PageType, [In, Optional] ref object PrintToFile,
-        [In, Optional] ref object Collate, [In, Optional] ref object ActivePrinterMacGX,
-        [In, Optional] ref object ManualDuplexPrint, [In, Optional] ref object PrintZoomColumn,
-        [In, Optional] ref object PrintZoomRow, [In, Optional] ref object PrintZoomPaperWidth,
-        [In, Optional] ref object PrintZoomPaperHeight);
+        [In, Optional] ref object Range, [In, Optional] ref object OutputFileName,
+        [In, Optional, TextOnly] ref object From, [In, Optional, TextOnly] ref object To,
+        [In, Optional] ref object Item, [In, Optional] ref object Copies, [In, Optional, TextOnly] ref object Pages,
+        [In, Optional] ref object PageType, [In, Optional] ref object PrintToFile, [In, Optional] ref object Collate,
+        [In, Optional] ref object ActivePrinterMacGX, [In, Optional] ref object ManualDuplexPrint,
+        [In, Optional] ref object PrintZoomColumn, [In, Optional] ref object PrintZoomRow,
+        [In, Optional] ref object PrintZoomPaperWidth, [In, Optional] ref object PrintZoomPaperHeight);
 
     [DispId(1105)]
     void Close([In, Optional] ref object SaveChanges, [In, Optional] ref object OriginalFormat,

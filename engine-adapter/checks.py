@@ -117,6 +117,11 @@ def is_sound_pdf(pdf):
     return bool(pdf.startswith(b"%PDF-") and end and re.compile(rb"\d+ \d+ obj\s").match(pdf, int(end[1])))
 
 
+def count_pages(pdf):
+    """Compte les pages d'un PDF, que les deux moteurs y décrivent en clair."""
+    return len(re.findall(rb"/Type\s*/Page\b", pdf))
+
+
 def read_kind(docx, max_size=math.inf):
     """Renvoie « docx », « dotx », « docm » ou « dotm » selon le type du corps.
 

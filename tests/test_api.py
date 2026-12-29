@@ -128,6 +128,7 @@ ERRORS = {
     "unknown-export-format": (422, "0x80070057"),
     "not-a-number": (422, "0x800A141A"),
     "wrong-number-of-copies": (422, "0x800A141C"),
+    "no-page": (422, "0x800A1415"),
     "internal-error": (500, "0x80004005"),
     "not-compared": (501, "0x80004001"),
     "engine-failure": (502, "0x80004005"),
@@ -352,6 +353,11 @@ def count_pages(pdf):
     if not (pdf.startswith(b"%PDF-") and end and re.match(rb"\d+ \d+ obj\s", pdf[int(end[1]) :])):
         raise AssertionError("PDF incomplet")
     return len(re.findall(rb"/Type\s*/Page\b", pdf))
+
+
+def chosen_pages(settings):
+    """Donne une à une les pages à imprimer, que `settings` donne par suites : début, fin et pas."""
+    return [page for start, end, step in settings["pages"] for page in range(start, end + step // abs(step), step)]
 
 
 def without_dates(pdf):
@@ -2119,9 +2125,103 @@ class ApiTest(ServiceTest):
             (self.session().open(), {"Copies": 2}, True),
         ):
             with self.subTest(**arguments):
-                self.assertEqual(document.print(**arguments).settings, {"copies": 2, "collate": collate})
+                settings = {"copies": 2, "collate": collate, "pages": [[1, 1, 1]]}
+                self.assertEqual(document.print(**arguments).settings, settings)
 
-    def test_prints_only_the_whole_document(self):
+    def test_chooses_the_same_pages_as_word(self):
+        """Relevé dans Word le 29 décembre 2026, avec un document de cinq pages."""
+        document = self.session().open(with_five_pages())
+        whole = [1, 2, 3, 4, 5]
+        for arguments, pages in (
+            ({}, whole),
+            ({"Range": 0}, whole),
+            ({"Pages": "2"}, whole),
+            ({"Range": 0, "Pages": "2"}, whole),
+            ({"From": "2", "To": "3"}, whole),
+            ({"Range": 3, "From": "2", "To": "3"}, [2, 3]),
+            ({"Range": 3, "From": "2"}, [2, 3, 4, 5]),
+            ({"Range": 3, "To": "2"}, [1, 2]),
+            ({"Range": 3, "From": "4", "To": "2"}, [4, 3, 2]),
+            ({"Range": 3, "From": "4", "To": "9"}, [4, 5]),
+            ({"Range": 3, "From": "0", "To": "2"}, [1, 2]),
+            ({"Range": 4, "Pages": "2"}, [2]),
+            ({"Range": 4, "Pages": "2,4-5"}, [2, 4, 5]),
+            ({"Range": 4, "Pages": "2, 4-5"}, [2, 4, 5]),
+            ({"Range": 4, "Pages": "2;4-5"}, [2, 4, 5]),
+            ({"Range": 4, "Pages": "4,2"}, [4, 2]),
+            ({"Range": 4, "Pages": "2,2"}, [2, 2]),
+            ({"Range": 4, "Pages": "5-4"}, [5, 4]),
+            ({"Range": 4, "Pages": "4-9"}, [4, 5]),
+            ({"Range": 4, "Pages": "-2"}, [1, 2]),
+            ({"Range": 4, "Pages": "4-"}, [4, 5]),
+            ({"PageType": 1}, [1, 3, 5]),
+            ({"PageType": 2}, [2, 4]),
+            ({"Range": 4, "Pages": "2-5", "PageType": 1}, [3, 5]),
+        ):
+            with self.subTest(**arguments):
+                self.assertEqual(chosen_pages(document.print(**arguments).settings), pages)
+        # En JSON, 1.0 est le même nombre que 1.
+        self.assertEqual(chosen_pages(document.print(PageType=1.0).settings), [1, 3, 5])
+        for arguments in (
+            {"Range": 3},
+            {"Range": 3, "From": "", "To": ""},
+            {"Range": 4},
+            {"Range": 4, "Pages": ""},
+            {"Range": 4, "Pages": "abc"},
+            # Word ne donne aucune erreur à ces deux-là, et n'imprime rien.
+            {"Range": 3, "From": "8", "To": "9"},
+            {"Range": 4, "Pages": "9"},
+        ):
+            with self.subTest(**arguments), self.assertRefused("no-page"):
+                document.print(**arguments)
+
+    def test_refuses_a_choice_of_pages_never_compared_to_word(self):
+        """Dont les numéros par section, la sélection et la page courante."""
+        document = self.session().open(with_five_pages())
+        for argument, *choices in (
+            ("Range", {"Range": 1}, {"Range": 2}, {"Range": 9}, {"Range": "3"}, {"Range": True}),
+            ("Pages", *({"Range": 4, "Pages": pages} for pages in ("p2s1", "s2", "2,", "2 - 3", "2.5", "1-2-3", 3))),
+            ("Pages", {"Range": 4, "Pages": "1," * 200 + "1"}),
+            ("From", *({"Range": 3, "From": first} for first in ("p1s2", "1-2", "2,3", " 2", "abc", 2))),
+            ("To", {"Range": 3, "To": "-2"}, {"Range": 3, "From": "1", "To": 2}),
+            ("PageType", {"PageType": 3}, {"PageType": "1"}, {"PageType": True}),
+            ("à l'envers", {"Range": 3, "From": "9", "To": "4"}, {"Range": 4, "Pages": "2,9-4"}),
+        ):
+            for arguments in choices:
+                with self.subTest(**arguments), self.assertRefused("not-compared", argument):
+                    document.print(**arguments)
+
+    def test_chooses_pages_only_if_they_are_numbered_from_one(self):
+        """Word suit les numéros imprimés, et les moteurs ne les donnent pas. Le document entier s'imprime toujours."""
+        section = "<w:p><w:pPr><w:sectPr>{}</w:sectPr></w:pPr></w:p>"
+        number = "<w:pgNumType {}/>"
+        for first, second, is_numbered in (
+            ("", "", True),
+            (number.format('w:start="1"'), "", True),
+            (number.format('w:fmt="decimal"'), number.format('w:fmt="decimal"'), True),
+            ('<w:type w:val="continuous"/>', '<w:type w:val="nextPage"/>', True),
+            (number.format('w:start="5"'), "", False),
+            (number.format('w:start="0"'), "", False),
+            ("", number.format('w:start="1"'), False),
+            (number.format('w:fmt="lowerRoman"'), "", False),
+            ("", number.format('w:fmt="numberInDash"'), False),
+            (number.format('w:chapStyle="1" w:chapSep="hyphen"'), "", False),
+            ("", '<w:type w:val="oddPage"/>', False),
+            ("", '<w:type w:val="evenPage"/>', False),
+        ):
+            template = with_body(TEMPLATE, section.format(first) + section.format(second))
+            document = self.session().open(template)
+            with self.subTest(first=first, second=second):
+                self.assertGreater(len(chosen_pages(document.print().settings)), 1)
+                for choice in ({"Range": 4, "Pages": "1"}, {"Range": 3, "From": "1", "To": "1"}, {"PageType": 1}):
+                    if is_numbered:
+                        self.assertEqual(chosen_pages(document.print(**choice).settings)[0], 1)
+                    else:
+                        with self.assertRefused("not-compared", "numérote"):
+                            document.print(**choice)
+
+    def test_prints_the_whole_document_by_default(self):
+        """Et refuse toute autre demande jamais comparée à Word."""
         document = self.session().open()
         whole = without_dates(document.print().pdf)
         # Les arguments qu'écrit la bibliothèque Word d'AutoIt pour tout imprimer.
@@ -2136,13 +2236,8 @@ class ApiTest(ServiceTest):
         for argument, *values in (
             ("Background", 2),
             ("Append", True),
-            ("Range", 1, 2, 3, 4, True),
             ("OutputFileName", "a.pdf"),
-            ("From", "1", 1),
-            ("To", "1", 1),
             ("Item", 1, 2, 4),
-            ("Pages", "1", 1),
-            ("PageType", 1, 2),
             ("PrintToFile", True),
             ("Collate", 2, "", "False"),
             ("ActivePrinterMacGX", "Imprimante"),
@@ -2307,7 +2402,7 @@ class ApiTest(ServiceTest):
         same_docx = session.repeat()
         pages = document.print().pdf
         with self.assertRefused("not-compared"):
-            document.print(Pages="Durand")
+            document.print(Pages="Durand 2")
         with self.assertRefused("not-a-number"):
             document.print(Copies="Durand")
         with self.assertRefused("not-compared"):
