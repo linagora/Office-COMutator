@@ -1995,8 +1995,8 @@ class AnswersTest(FolderTest):
     REFUSED = {"hresult": "0x80020009", "scode": "0x80004001"}
     # Les sujets d'application_answers.py dont l'adaptateur COM connaît tous les membres.
     SUBJECTS = (
-        *("sans-document", "actif", "documents", "proprietes", "range", "selection", "debut", "saisie", "add"),
-        *("nouveau", "sortes", "ancien-format", "save", "fermer", "arguments", "compatibilite", "apres-close"),
+        *("sans-document", "actif", "premier-plan", "documents", "proprietes", "range", "selection", "debut", "saisie"),
+        *("add", "nouveau", "sortes", "ancien-format", "save", "fermer", "arguments", "compatibilite", "apres-close"),
         "apres-quit",
     )
     # Outre ses refus, les réponses de l'adaptateur COM qui ne sont pas celles de Word, pour application_answers.py puis
@@ -2144,6 +2144,7 @@ class JournalTest(ComTest):
         start = len(read_journal())
         word = self.start()
         word.Visible = True
+        word.Activate()
         with self.assertRaises(AttributeError):
             word.Build  # noqa: B018
         word.Quit(0)
@@ -2153,6 +2154,7 @@ class JournalTest(ComTest):
             [
                 ("Application", "CreateInstance", "ok", None),
                 ("Application", "Visible", "ok", "Réglé à True : aucune fenêtre ne s'affiche."),
+                ("Application", "Activate", "ok", "Aucune fenêtre ne s'affiche."),
                 ("Application", "Build", "0x80020006", "Membre inconnu."),
                 ("Application", "Quit", "ok", None),
             ],
