@@ -1,4 +1,4 @@
-"""Polices d'un PDF : celles qui manquent au moteur, et les caractères qu'il n'imprimerait pas comme Word."""
+"""Polices d'un PDF : celles qui manquent au moteur, et les caractères qu'il ne dessinerait pas comme Word."""
 
 import json
 
@@ -18,7 +18,7 @@ DRAWN_BY_WINE = {
         range(110, 120), range(158, 166), range(183, 195), range(215, 219), range(223, 227), range(231, 235)
     ),
 }
-# Caractères que Word imprime, et que les moteurs cachent même quand la police est installée.
+# Caractères que Word dessine, et que les moteurs cachent même quand la police est installée.
 HIDDEN_BY_ENGINE = set("\u00ad\u2028\u2029")
 # De même pour deux symboles : celui de code 160, écrit comme une espace insécable, et ↑ dans la police Symbol.
 HIDDEN_SYMBOLS = dict.fromkeys(SYMBOL_FONTS, {"\u00a0"}) | {"symbol": {"\u00a0", "\uf0ad"}}
@@ -40,19 +40,19 @@ def read_index(path):
 
 
 def check_characters(printed, installed):
-    """Contrôle les caractères à imprimer, donnés par paires : une police, qui peut revenir, et ses caractères.
+    """Contrôle les caractères à dessiner, donnés par paires : une police, qui peut revenir, et ses caractères.
 
     Renvoie les polices qui manquent et que rien ne remplace avec les mêmes largeurs. Lève `Unsupported` si le moteur
-    n'imprimerait pas les mêmes caractères que Word.
+    ne dessinerait pas les mêmes caractères que Word.
     """
     missing, undrawn = set(), []
     for font, characters in printed:
         name = font.lower()
         if hidden := (HIDDEN_BY_ENGINE | HIDDEN_SYMBOLS.get(name, set())) & set(characters):
             code = f"U+{ord(min(hidden)):04X}"
-            raise Unsupported(f"PDF d'un texte en {font} qui contient {code}, que le moteur n'imprime pas")
+            raise Unsupported(f"PDF d'un texte en {font} qui contient {code}, que le moteur ne dessine pas")
         file = installed.get(name, "")
-        # Une tabulation ou une fin de ligne ne s'imprime pas.
+        # Une tabulation ou une fin de ligne ne se dessine pas.
         lacking = [character for character in characters if character >= " " and not is_drawn(name, file, character)]
         if any(is_symbol(name, character) for character in lacking):
             undrawn.append(font)
@@ -67,7 +67,7 @@ def check_characters(printed, installed):
 
 
 def is_drawn(name, file, character):
-    """Dit si cette police, dont le fichier vaut "" si elle manque, imprime ce caractère comme Word."""
+    """Dit si cette police, dont le fichier vaut "" si elle manque, dessine ce caractère comme Word."""
     if file.startswith(WINE_FOLDER):
         return symbol_code(character) in DRAWN_BY_WINE[name]
     # Le site répond des polices qu'il ajoute. Celles du moteur ont rarement ces caractères : il en prend une autre.

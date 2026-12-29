@@ -59,11 +59,11 @@ def read_part(template, name):
 def read_pages(template):
     """Renvoie toutes les pages du document, dans un vrai PDF, car Windows doit pouvoir les dessiner.
 
-    C'est le fichier imprimé.pdf rangé dans le modèle. S'il n'y en a pas, elles sont blanches : une, puis une de plus
-    par saut de page ou de section.
+    C'est le fichier rendu.pdf rangé dans le modèle. S'il n'y en a pas, elles sont blanches : une, puis une de plus par
+    saut de page ou de section.
     """
     breaks = re.findall(rb'<w:br w:type="page"/>|</w:sectPr></w:pPr>', read_part(template, "word/document.xml"))
-    return read_part(template, "imprimé.pdf") or blank_pages(*[A4] * (1 + len(breaks)))
+    return read_part(template, "rendu.pdf") or blank_pages(*[A4] * (1 + len(breaks)))
 
 
 def call_engine(method, path, deadline, content=b""):

@@ -951,7 +951,7 @@ class ApiTest(ServiceTest):
                 for sheet in properties:
                     self.assertRegex(sheet, rb'ds:itemID="\{[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}\}"')
 
-    def test_prints_a_template_that_lost_its_xml_data(self):
+    def test_renders_a_template_that_lost_its_xml_data(self):
         template = damaged(with_xml_data(TEMPLATE, {1: "<fiche/>"}), "customXml/item1.xml")
         self.assertEqual(count_pages(self.session().open(template).export()), 1)
 
@@ -1497,7 +1497,7 @@ class ApiTest(ServiceTest):
         in_footer = self.session().open(with_footer(TEMPLATE, f"<w:p>{date}</w:p>"))
         self.assertEqual(in_footer.replace("2024", "x")["count"], 0)
 
-    def test_refuses_the_pdf_of_what_word_prints_in_another_way(self):
+    def test_refuses_the_pdf_of_what_word_renders_in_another_way(self):
         """Relevé dans Word. Le DOCX reste possible."""
 
         def refuse(reason, template):
@@ -1516,7 +1516,7 @@ class ApiTest(ServiceTest):
             with self.subTest(reason):
                 self.assertIn("{{nom}}", docx_text.result())
 
-    def test_prints_the_fields_that_word_prints_as_they_are(self):
+    def test_renders_the_fields_that_word_renders_as_they_are(self):
         document = self.session().open(printable_template(TEMPLATE))
         self.assertEqual(count_pages(document.export()), 1)
 
@@ -1658,13 +1658,13 @@ class ApiTest(ServiceTest):
             with self.subTest(content), self.assertRefused("not-compared", "PDF d'un symbole en "):
                 document.export()
 
-    def test_prints_a_symbol_next_to_a_text_in_capitals_in_a_smartart(self):
+    def test_renders_a_symbol_next_to_a_text_in_capitals_in_a_smartart(self):
         title = drawing_paragraph("Titre", capitals=' cap="all"')
         tick = drawing_paragraph("ü", LATIN % "Wingdings", '<a:defRPr cap="all"/>', ' cap="none"')
         document = self.session().open(with_smartart_text(TEMPLATE, title + tick))
         self.assertEqual(count_pages(document.export()), 1)
 
-    def test_prints_thousands_of_symbols_in_time(self):
+    def test_renders_thousands_of_symbols_in_time(self):
         """Lire les majuscules de chaque symbole à part prendrait plus d'une minute."""
         tick = f"<w:p>{symbol('Wingdings', 'F0FC')}</w:p>"
         document = self.session().open(with_body(TEMPLATE, tick * 3000))
@@ -1672,7 +1672,7 @@ class ApiTest(ServiceTest):
         document.export()
         self.assertLess(time.monotonic() - started, 10)
 
-    def test_prints_ticked_boxes_arrows_and_bullets(self):
+    def test_renders_ticked_boxes_arrows_and_bullets(self):
         """Word écrit un symbole de plusieurs façons. Le journal ne dit pas ces polices manquantes."""
         ticked = (
             symbol("Wingdings", "F0FE")
@@ -1696,16 +1696,16 @@ class ApiTest(ServiceTest):
                 (saved,) = read_log("proxy", skipped, 1)
                 self.assertEqual(saved["missing_fonts"], [])
 
-    def test_prints_the_symbols_that_a_text_font_lacks(self):
+    def test_renders_the_symbols_that_a_text_font_lacks(self):
         for template in (
             with_body(TEMPLATE, f"<w:p>{text_in('Calibri', '\U0001f600 ☒ ✓')}</w:p>"),
             with_bullet(TEMPLATE, "Courier New", "o"),
         ):
             self.assertEqual(count_pages(self.session().open(template).export()), 1)
 
-    def test_prints_a_check_box_like_the_same_character_elsewhere(self):
+    def test_renders_a_check_box_like_the_same_character_elsewhere(self):
         """Pour ces signes en Segoe UI Symbol, dans une case à cocher, les moteurs ont une police à part. L'image ne l'a
-        pas : ils imprimeraient un autre signe, tel que « $ », avec le dessin d'une autre police."""
+        pas : ils prendraient dans une autre police le dessin d'un autre signe, tel que « $ »."""
         for character in "☐☑○◉":
             run = text_in("Segoe UI Symbol", character)
             alone, in_box = (
@@ -1715,7 +1715,7 @@ class ApiTest(ServiceTest):
             with self.subTest(character):
                 self.assertEqual(in_box, alone)
 
-    def test_refuses_the_pdf_of_an_invisible_character_that_word_prints(self):
+    def test_refuses_the_pdf_of_an_invisible_character_that_word_draws(self):
         for character in "\u00ad\u2028\u2029":
             with self.subTest(ascii(character)):
                 document = self.session().open()
@@ -1791,7 +1791,7 @@ class ApiTest(ServiceTest):
                 (pdf,) = read_log("proxy", skipped, 1)
                 self.assertEqual(pdf["missing_fonts"], [fonts[-1]])
 
-    def test_prints_six_fonts_of_word_with_others_of_the_same_width(self):
+    def test_renders_six_fonts_of_word_with_others_of_the_same_width(self):
         """Le journal ne les dit donc pas manquantes."""
         replacements = {
             "Arial": "Liberation Sans",
@@ -2604,13 +2604,13 @@ with socket.socket(socket.AF_UNIX) as fake:
                 (port,) = json.loads(config)["services"]["proxy"]["ports"]
                 self.assertEqual((port["host_ip"], port["published"]), expected)
 
-    def test_prints_with_the_fonts_of_the_site_after_a_restart(self):
+    def test_renders_with_the_fonts_of_the_site_after_a_restart(self):
         """Les polices d'essai sont livrées avec les deux moteurs. Carlito prend un nom inventé, et Open Sans celui de
         Wingdings, à la place de la police de Wine."""
         template = damaged(TEMPLATE, "word/styles.xml", lambda part: part.replace(b"Calibri", b"Xarlito"))
         lacking, hidden = (with_body(TEMPLATE, f"<w:p>{symbol('Wingdings', code)}</w:p>") for code in ("F04A", "F0A0"))
 
-        def print_and_log():
+        def render_and_log():
             """Dit si le PDF contient la police, et quelles polices manquent d'après le journal."""
             skipped = len(read_log("proxy"))
             pdf = self.session().open(template).export()
@@ -2636,10 +2636,10 @@ with socket.socket(socket.AF_UNIX) as fake:
             font.write_bytes(content)
         (folder / "abimee.ttf").write_bytes(b"Bonjour")
 
-        self.assertEqual(print_and_log(), (False, ["Xarlito"]))
+        self.assertEqual(render_and_log(), (False, ["Xarlito"]))
         compose("restart", "engine")
         compose("up", "--wait", "engine")
-        self.assertEqual(print_and_log(), (True, []))
+        self.assertEqual(render_and_log(), (True, []))
         self.assertIn("Wingdings", font_names(self.session().open(lacking).export()))
         with self.assertRefused("not-compared", "PDF d'un texte en Wingdings qui contient U+00A0"):
             self.session().open(hidden).export()

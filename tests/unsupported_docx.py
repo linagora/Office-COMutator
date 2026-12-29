@@ -213,8 +213,8 @@ TEXT_BOXES = {
     "zone VML": old_drawing(OLD_TEXT_SHAPE),
     "groupe VML": old_drawing(f"<v:group {OLD_SIZE}>{OLD_TEXT_SHAPE}</v:group>"),
 }
-# Contenus que Word imprime autrement que les moteurs, par motif du refus.
-RECALCULATED = "un champ que Word recalcule à l'impression"
+# Contenus que Word dessine autrement que les moteurs, par motif du refus.
+RECALCULATED = "un champ que Word recalculerait"
 HIDDEN = "un texte masqué"
 UNPRINTABLE = {
     "une modification suivie": [
@@ -242,9 +242,9 @@ UNPRINTABLE = {
     f"{RECALCULATED}, comme DATE": [f"<w:p>{field(' date ', result=OLD_DATE)}</w:p>"],
     f"{RECALCULATED}, comme TIME": [f"<w:p>{simple_field('TIME', result=OLD_DATE)}</w:p>"],
 }
-# Dans un pied de page, Word recalcule aussi la plupart des champs dont il imprime ailleurs le résultat enregistré.
+# Dans un pied de page, Word recalcule aussi la plupart des champs dont il dessine ailleurs le résultat enregistré.
 UNPRINTABLE_IN_FOOTER = [field(" TITLE "), simple_field("PAGE \\* CardText"), field(' PAGE \\# "000" ')]
-# Contenus proches, que Word et les moteurs impriment de la même façon.
+# Contenus proches, que Word et les moteurs dessinent de la même façon.
 PRINTABLE = (
     f"<w:p>{field(' TITLE ')}{simple_field('IF 1 = 1 A B')}{field('=1+1')}{field(' FORMTEXT ')}</w:p>"
     '<w:p><w:r><w:rPr><w:vanish w:val="0"/><w:webHidden/></w:rPr><w:t>visible</w:t></w:r></w:p>'
@@ -544,5 +544,5 @@ def unprintable_templates(template):
 
 
 def printable_template(template):
-    """Renvoie un modèle dont les champs et les textes s'impriment dans les moteurs comme dans Word."""
+    """Renvoie un modèle dont les moteurs dessinent les champs et les textes comme Word."""
     return with_footer(with_body(template, PRINTABLE), PRINTABLE_IN_FOOTER)

@@ -1,9 +1,10 @@
 """Adaptateur moteur : garde un docbuilder allumé pour chaque document ouvert.
 
 Il reçoit du proxy des ordres littéraux : ouvrir, remplacer dans le corps, ramener la sélection au début, chercher à
-partir d'elle, écrire à sa place, dire le mode de compatibilité, contrôler avant d'imprimer, enregistrer, compter les
-pages, fermer. Les règles de Word restent dans le proxy. Seul à lire les documents, l'adaptateur moteur refuse ceux que
-le moteur ne rendrait pas comme Word. Son conteneur n'a pas de réseau : il écoute en HTTP sur un socket Unix.
+partir d'elle, écrire à sa place, dire le mode de compatibilité, contrôler avant un PDF ou un choix de pages,
+enregistrer, compter les pages, fermer. Les règles de Word restent dans le proxy. Seul à lire les documents,
+l'adaptateur moteur refuse ceux que le moteur ne rendrait pas comme Word. Son conteneur n'a pas de réseau : il écoute en
+HTTP sur un socket Unix.
 """
 
 import contextlib

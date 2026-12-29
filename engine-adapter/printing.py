@@ -1,8 +1,8 @@
 """Contrôle d'un modèle avant de l'enregistrer en PDF, ou d'y choisir des pages à imprimer.
 
-À l'impression, Word recalcule certains champs, cache le texte masqué et tient compte des modifications suivies et des
-commentaires. Les moteurs impriment le document tel qu'il est enregistré. Dans un graphique, ils écrivent les nombres et
-les dates à l'américaine.
+Pour dessiner les pages d'un PDF, Word recalcule certains champs, cache le texte masqué et tient compte des
+modifications suivies et des commentaires. Les moteurs dessinent le document tel qu'il est enregistré. Dans un
+graphique, ils écrivent les nombres et les dates à l'américaine.
 """
 
 import re
@@ -11,7 +11,7 @@ import zipfile
 
 from checks import OFF, Unsupported, contains, elements, field_type, is_date, read_parts, relations, targets
 
-# Champs dont Word imprime le résultat enregistré, comme les moteurs, sauf dans un en-tête ou un pied de page.
+# Champs dont Word dessine le résultat enregistré, comme les moteurs, sauf dans un en-tête ou un pied de page.
 PRINTED_AS_SAVED = {
     "=",
     "ADDRESSBLOCK",
@@ -56,14 +56,14 @@ PRINTED_AS_SAVED = {
     "USERINITIALS",
     "USERNAME",
 }
-# Seuls champs que Word et les moteurs impriment de la même façon dans un en-tête ou un pied de page.
+# Seuls champs que Word et les moteurs dessinent de la même façon dans un en-tête ou un pied de page.
 PRINTED_IN_HEADERS = re.compile(
     r"\s*((?i:PAGE|NUMPAGES)(\s+\\\*\s+((?i:MERGEFORMAT|Arabic)|ROMAN))*\s*|(?i:HYPERLINK)\s.*)", re.DOTALL
 )
 
 
 def check_template(docx):
-    """Lève `Unsupported` si les moteurs impriment, ou pourraient imprimer, ce modèle autrement que Word."""
+    """Lève `Unsupported` si les moteurs dessinent, ou pourraient dessiner, ce modèle autrement que Word."""
     with zipfile.ZipFile(docx) as archive:
         links = read_parts(archive, ".rels")
         for name in printed_parts(archive):
@@ -109,7 +109,7 @@ def printed_parts(archive):
 
 
 def read_printed_parts(archive, pattern, reader):
-    """Fait lire à `reader` les parties imprimées qui contiennent ce motif."""
+    """Fait lire à `reader` les parties dessinées qui contiennent ce motif."""
     for name in printed_parts(archive):
         # Lire tout le XML d'un long document prend du temps.
         if contains(archive, name, pattern):
@@ -131,7 +131,7 @@ def check_part(part):
             code = attributes["instr"]
             # Le code d'un champ peut commencer par le nom d'un signet, que le message ne doit pas citer.
             example = field_type(code) if is_date(code) else "REF ou SEQ"
-            reason = f"un champ que Word recalcule à l'impression, comme {example}"
+            reason = f"un champ que Word recalculerait, comme {example}"
         else:
             continue
         raise Unsupported(f"PDF d'un modèle qui contient {reason}")
