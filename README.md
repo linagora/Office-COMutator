@@ -126,7 +126,7 @@ Une application lancée par « Exécuter en tant qu'administrateur » pourrait q
 
 - **étape 2** : choisir « Microsoft WORD » ;
 - **étape 4** : **décocher « Impression »**, cochée au départ. Sinon, une erreur arrête tout après le premier document ;
-- **étape 4** : laisser « Aperçu avant impression sous WORD » **décochée**. Sinon, Teamworks se bloque, et il faut l'arrêter par le Gestionnaire des tâches.
+- **étape 4** : laisser « Aperçu avant impression sous WORD » décochée. Cochée, elle n'affiche aucun aperçu, et Teamworks attend un clic sur « Continuer » après chaque document, sauf le dernier.
 
 Teamworks retient ces choix pour chaque catégorie de fiches : individus, contrats, candidats et candidatures. Pour imprimer un document, l'ouvrir ensuite dans un traitement de texte.
 
