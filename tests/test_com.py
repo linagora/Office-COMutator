@@ -449,7 +449,8 @@ def in_each_program(function):
 class Service:
     """Le proxy, dans un autre processus, et les lignes de son journal."""
 
-    def __init__(self, max_silence_seconds=600):
+    def __init__(self, max_silence_seconds=3600):
+        # Plus long que tous les tests : une session abandonnée par l'un ne doit pas expirer pendant un autre.
         limits = {"MAX_SIZE_MB": MAX_SIZE_MB, "MAX_OPERATION_SECONDS": 60, "MAX_SILENCE_SECONDS": max_silence_seconds}
         settings = {"COMUTATOR_TOKEN": TOKEN} | {f"COMUTATOR_{name}": str(value) for name, value in limits.items()}
         command = [sys.executable, "-X", "utf8", str(ROOT / "tests" / "fake_service.py")]
