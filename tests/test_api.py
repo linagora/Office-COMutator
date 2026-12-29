@@ -1454,7 +1454,7 @@ class ApiTest(ServiceTest):
         self.assertEqual(codes, [html.unescape(braces), " DATE ", " TIME "])
 
     def test_keeps_the_dates_for_word_to_update(self):
-        """Relevé dans Word, qui affiche la date du jour en ouvrant le modèle, puis en ouvrant le DOCX rendu."""
+        """Relevé dans Word, qui affiche la date du jour en ouvrant le modèle, puis en ouvrant le DOCX produit."""
         session, line = self.session(), b'<w:r><w:t xml:space="preserve">CAS-'
         code = 'DATE \\@ "d MMMM yyyy" \\* MERGEFORMAT'
         for kind in field, simple_field:

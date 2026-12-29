@@ -931,7 +931,7 @@ def ask_about_save(program, folder):
     document.Save()
     program.close_all()
     saved = read_parts(path)
-    # Word note dans le DOCX rendu que le modèle a été ouvert en lecture seule : ici, aucun des deux ne l'est.
+    # Word note dans le DOCX produit que le modèle a été ouvert en lecture seule : ici, aucun des deux ne l'est.
     usual = fill_and_save(open_new(), folder / "save-3.docx")
     program.ask("Save, même document que SaveAs2", lambda: saved == usual)
 
@@ -955,7 +955,7 @@ def ask_to_leave_otherwise(program, folder):
 
 
 def ask_about_arguments(program, folder):
-    """Donne aux méthodes les arguments d'autres applications clientes, et dit si le document rendu change."""
+    """Donne aux méthodes les arguments d'autres applications clientes, et dit si le document produit change."""
     template = folder / "a.docx"
     for label in ("omis", "vide", "nul", "0", "1", "2", "2.0", "12", "True", "False", "'abc'"):
         for name, position in {"OriginalFormat": 1, "RouteDocument": 2}.items():
@@ -997,7 +997,7 @@ def ask_about_arguments(program, folder):
 
 
 def ask_about_compatibility(program, folder):
-    """Enregistre des modèles de chaque mode de compatibilité dans tous les modes, et dit si le DOCX rendu change."""
+    """Enregistre des modèles de chaque mode de compatibilité dans tous les modes, et dit si le DOCX produit change."""
     template, target = folder / "a.docx", folder / "arguments.docx"
     # Un modèle qui ne dit pas son mode a celui de Word 2007, soit 12.
     sources = {"aucun": template}
@@ -1222,7 +1222,7 @@ def ask_to_save_a_doc(program, folder, kind, original_bytes):
         return document
 
     def look():
-        """Donne le format de chaque fichier rendu, puis celui du fichier ouvert, et dit s'il a changé."""
+        """Donne le format de chaque fichier produit, puis celui du fichier ouvert, et dit s'il a changé."""
         rendered = {path.name: read_format(path) for path in sorted(folder.glob("rendu*"))}
         return [rendered, read_format(original), original.read_bytes() != original_bytes]
 

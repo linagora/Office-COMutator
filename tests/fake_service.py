@@ -1,7 +1,7 @@
 """Le vrai proxy devant un faux moteur, pour essayer l'adaptateur COM là où les conteneurs ne peuvent pas tourner.
 
 Usage : python fake_service.py, avec les réglages du proxy dans l'environnement. La première ligne écrite est le port,
-les suivantes sont le journal du proxy. Un document rendu contient, en JSON, les ordres que le moteur a reçus pour lui.
+les suivantes sont le journal du proxy. Un document produit contient, en JSON, les ordres reçus pour lui par le moteur.
 """
 
 import contextlib
@@ -21,7 +21,7 @@ from pdf_objects import A4, blank_pages
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "proxy"))
 import proxy  # noqa: E402
 
-# Termine chaque document rendu : tous les octets possibles doivent arriver tels quels dans le fichier.
+# Termine chaque document produit : tous les octets possibles doivent arriver tels quels dans le fichier.
 EVERY_BYTE = bytes(range(256))
 documents, templates = {}, {}
 
