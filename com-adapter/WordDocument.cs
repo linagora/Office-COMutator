@@ -138,8 +138,9 @@ public sealed class WordDocument : ComObject
                 throw new WordError(WordError.Refused, name + " n'est accepté que vide.");
             }
         }
+        var (pdf, settings) = Ask(() => session.Print(identifier, arguments));
         // Un document perd son nom si son PDF est enregistré avant lui : voir WritePdf.
-        Printing.Print(Ask(() => session.Print(identifier, arguments)), Name == "" ? "Document" : Name);
+        Printing.Print(pdf, settings, Name == "" ? "Document" : Name);
     }
 
     public void Close(Dictionary<string, object> arguments)

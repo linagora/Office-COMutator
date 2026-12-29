@@ -100,7 +100,7 @@ L'application cliente peut alors demander `PocWord.Application`, qu'elle soit en
 
 Une application lancée par « Exécuter en tant qu'administrateur » pourrait ne pas trouver l'adaptateur COM : [d'après Microsoft](https://learn.microsoft.com/en-us/windows/win32/com/the-com-elevation-moniker), Windows ignore alors les clés du compte. Ce cas n'est pas essayé.
 
-**L'adaptateur COM imprime sur l'imprimante par défaut de Windows** : le document entier, en un exemplaire ([détail](docs/compatibility-matrix.md#impression)). Comme avec Word, le nom du document se lit dans la file d'attente, même depuis d'autres postes si l'imprimante est partagée. Une imprimante qui demande un nom de fichier à l'écran, comme « Microsoft Print to PDF », est refusée.
+**L'adaptateur COM imprime sur l'imprimante par défaut de Windows** : le document entier, en un ou plusieurs exemplaires ([détail](docs/compatibility-matrix.md#impression)). Comme avec Word, le nom du document se lit dans la file d'attente, même depuis d'autres postes si l'imprimante est partagée. Une imprimante qui demande un nom de fichier à l'écran, comme « Microsoft Print to PDF », est refusée.
 
 **Un nom en `.doc` donne un DOCX**, comme avec Word quand aucun format n'est demandé. Un Word d'avant 2007, ou un logiciel qui attend l'ancien format, ne lira pas ce fichier.
 
@@ -165,7 +165,7 @@ L'adaptateur COM a le sien sur le poste, `%LOCALAPPDATA%\Office-COMutator\adapte
 | `object`, `member` | Objet de Word et membre appelé. `CreateInstance` est la demande de l'objet `Application`. `StayAlive`, le signe de vie de l'adaptateur COM, n'est noté qu'en cas d'échec |
 | `result` | `ok`, ou le code de l'erreur rendue |
 | `message` | Cause de l'erreur, ou remarque : appel sans effet, DOCX écrit sous un nom en `.doc`, `Quit` fait à la place d'une application cliente disparue |
-| `pages` | Pour `PrintOut`, nombre de pages. Ni le nom du document, ni celui de l'imprimante ne sont notés |
+| `pages`, `copies` | Pour `PrintOut`, nombre de pages, puis d'exemplaires. Ni le nom du document, ni celui de l'imprimante ne sont notés |
 | `seconds` | Durée de l'appel |
 | `time` | Heure de la réponse, en temps universel |
 | `process` | Numéro du processus de l'adaptateur COM, un par objet `Application` |

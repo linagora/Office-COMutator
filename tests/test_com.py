@@ -1654,8 +1654,8 @@ class PrintTest(FolderTest):
 
     def read_paper(self):
         """Laisse l'imprimante écrire le travail de sa file, et renvoie ses pages, dessinées par Windows."""
-
         paper = self.folder / "papier.pdf"
+        paper.unlink(missing_ok=True)
 
         def take():
             # Refusé tant que Windows écrit dans ce fichier.
@@ -1665,6 +1665,7 @@ class PrintTest(FolderTest):
 
         self.control(win32print.PRINTER_CONTROL_RESUME)
         self.assertTrue(wait_until(take, 30), f"rien d'imprimé : {self.jobs()}")
+        self.control(win32print.PRINTER_CONTROL_PAUSE)
         return draw_with_windows(paper.read_bytes())
 
     def open_rendered_as(self, pdf, name="modèle.docx"):
@@ -1682,6 +1683,16 @@ class PrintTest(FolderTest):
         expected = [reduce(image) for image in draw_with_windows(pdf)]
         self.assertLess(largest_difference(self.read_paper(), expected), TOLERANCE)
 
+    def test_prints_the_copies_in_the_order_asked(self):
+        """Un exemplaire après l'autre, ou chaque page deux fois : l'imprimante d'essai ne saurait pas le faire."""
+        pdf = (RENDERED / "cinq-pages.pdf").read_bytes()
+        document = self.open_rendered_as(pdf)
+        pages = [reduce(image) for image in draw_with_windows(pdf)]
+        for collate, expected in ((True, [*pages, *pages]), (False, [page for page in pages for _ in range(2)])):
+            with self.subTest(collate=collate):
+                print_only(document, Copies=2, Collate=collate)
+                self.assertLess(largest_difference(self.read_paper(), expected), TOLERANCE)
+
     def test_changes_neither_the_document_nor_saved(self):
         document = self.open()
         document.PrintOut()
@@ -1694,8 +1705,8 @@ class PrintTest(FolderTest):
     def test_answers_like_word_or_refuses(self):
         ours, word = self.ask("printing_answers.py")
         self.assertEqual(ours.keys(), word.keys())
-        # Refusés : toute demande qui n'est pas celle du document entier, en un exemplaire.
-        self.assertUnlike(ours, word, {}, 60)
+        # Refusés : toute demande qui n'est pas celle du document entier.
+        self.assertUnlike(ours, word, {}, 52)
 
     def test_names_the_refused_argument_in_the_journal(self):
         """Dans un fichier, plusieurs pages par feuille, recto verso manuel, commentaires seuls."""
@@ -1733,14 +1744,15 @@ class PrintTest(FolderTest):
         new.PrintOut()
         self.assertEqual([job["pDocument"] for job in self.jobs()], ["Lettre à Zoé.docx", "Document1", "Document"])
 
-    def test_notes_the_number_of_pages(self):
+    def test_notes_the_number_of_pages_and_of_copies(self):
         """Mais ni le nom du document, ni celui de l'imprimante."""
         start = len(read_journal())
         document = self.open_rendered_as((RENDERED / "cinq-pages.pdf").read_bytes(), "confidentiel.docx")
-        document.PrintOut()
+        print_only(document, Copies=3)
         line = read_journal()[-1]
         self.assertEqual(
-            [line[name] for name in ("object", "member", "result", "pages")], ["Document", "PrintOut", "ok", 5]
+            [line[name] for name in ("object", "member", "result", "pages", "copies")],
+            ["Document", "PrintOut", "ok", 5, 3],
         )
         self.assertNotRegex(json.dumps(read_journal()[start:]), f"confidentiel|{PRINTER}")
 

@@ -47,12 +47,14 @@ sealed class WindowsPages
     public (double Width, double Height)[] Sizes { get; }
 
     /// <summary>
-    /// Imprime toutes les pages, et rend la main quand Windows les a toutes reçues. `sheets` donne les réglages de la
-    /// feuille pour chaque format de page. Appelle `advance` à chaque progrès, avec le numéro du travail dans la file,
-    /// ou 0 tant que Windows ne l'a pas donné. Annule le travail en cas d'échec, ou si l'appelant abandonne.
+    /// Imprime des pages dans cet ordre, et rend la main quand Windows les a toutes reçues. Une page blanche a le
+    /// format de celle dont elle porte le numéro. `sheets` donne les réglages de la feuille pour chaque format de page.
+    /// Appelle `advance` à chaque progrès, avec le numéro du travail dans la file, ou 0 tant que Windows ne l'a pas
+    /// donné. Annule le travail en cas d'échec, ou si l'appelant abandonne.
     /// </summary>
-    public void Print(PrinterSettings printer, Dictionary<(double Width, double Height), PageSettings> sheets,
-        string title, Action<int> advance, CancellationToken abandoned)
+    public void Print(PrinterSettings printer, IEnumerable<(int Page, bool IsBlank)> order,
+        Dictionary<(double Width, double Height), PageSettings> sheets, string title, Action<int> advance,
+        CancellationToken abandoned)
     {
         using var tickets = new TicketWriter(printer);
         using var native = new NativeObjects();
@@ -84,12 +86,12 @@ sealed class WindowsPages
             native.Keep(control);
             var written = sheets.ToDictionary(
                 sheet => sheet.Key, sheet => tickets.Write(sheet.Value, TicketWriter.OnePage));
-            for (int i = 0; i < Sizes.Length; i++)
+            foreach ((int page, bool isBlank) in order)
             {
                 abandoned.ThrowIfCancellationRequested();
                 // Une copie par page, car Windows avance dans celle qu'il lit.
-                written[Sizes[i]].Clone(out IStream ticket);
-                AddPage(i, control, context, renderer, ticket);
+                written[Sizes[page]].Clone(out IStream ticket);
+                AddPage(page, isBlank, control, context, renderer, ticket);
                 advance(news.Job);
             }
             Check(Method<Close>(control, 4)(control));
@@ -105,7 +107,7 @@ sealed class WindowsPages
         }
     }
 
-    void AddPage(int index, IntPtr control, IntPtr context, IntPtr renderer, IStream ticket)
+    void AddPage(int index, bool isBlank, IntPtr control, IntPtr context, IntPtr renderer, IStream ticket)
     {
         using PdfPage page = document.GetPage((uint)index);
         using var native = new NativeObjects();
@@ -126,7 +128,10 @@ sealed class WindowsPages
         Method<SetTarget>(context, 74)(context, drawing);
         Method<BeginDraw>(context, 48)(context);
         Method<SetTransform>(context, 30)(context, ref reduction);
-        Check(Method<RenderPageToDeviceContext>(renderer, 4)(renderer, pagePointer, context, ref parameters));
+        if (!isBlank)
+        {
+            Check(Method<RenderPageToDeviceContext>(renderer, 4)(renderer, pagePointer, context, ref parameters));
+        }
         Check(Method<EndDraw>(context, 49)(context, IntPtr.Zero, IntPtr.Zero));
         Method<SetTarget>(context, 74)(context, IntPtr.Zero);
         Check(Method<Close>(drawing, 5)(drawing));

@@ -35,7 +35,7 @@ flowchart LR
 | `com-adapter/WordApplication.cs`, `WordDocuments.cs`, `DocumentWalk.cs` | Objets `Application` et `Documents` ; ouverture et création des documents, et leurs arguments ; parcours des documents ouverts |
 | `com-adapter/WordDocument.cs`, `WordRange.cs` | Objets `Document`, `Range`, `Selection`, `Find` et `Replacement` |
 | `com-adapter/Files.cs` | Noms, lecture et écriture des fichiers |
-| `com-adapter/Printing.cs`, `PrinterQueue.cs` | Impression : imprimante, feuille de chaque page, attente et abandon ; file d'attente de l'imprimante |
+| `com-adapter/Printing.cs`, `PrinterQueue.cs` | Impression : imprimante, feuille de chaque page, ordre des exemplaires, attente et abandon ; file d'attente de l'imprimante |
 | `com-adapter/WindowsPages.cs` | Pages d'un PDF, que [Windows dessine](adr/0008-pages-dessinees-par-windows.md) pour l'imprimante |
 | `com-adapter/Session.cs` | Opérations demandées au proxy, signe de vie |
 | `com-adapter/Transport.cs`, `Json.cs` | Envoi des demandes, et renvoi après une coupure |
@@ -74,9 +74,9 @@ Une saisie (`Selection.TypeText`) passe par le même code qu'un remplacement, ma
 
 ## Trajet d'une impression
 
-1. L'application cliente appelle `PrintOut`. Le proxy vérifie les arguments, et rend les pages à imprimer dans un PDF. L'adaptateur COM le garde en mémoire, sans l'écrire sur le poste.
+1. L'application cliente appelle `PrintOut`. Le proxy vérifie les arguments, et rend les pages à imprimer dans un PDF, avec le nombre et l'ordre des exemplaires. L'adaptateur COM le garde en mémoire, sans l'écrire sur le poste.
 2. L'adaptateur COM cherche l'imprimante par défaut de Windows, et compare chaque page à sa feuille. Si l'une ne convient pas, il refuse avant d'envoyer quoi que ce soit.
-3. Le lecteur de PDF de Windows dessine les pages une à une dans la file d'attente de l'imprimante. L'adaptateur COM y met le nom du document, que le service ne connaît pas : il peut se lire depuis d'autres postes si l'imprimante est partagée.
+3. Le lecteur de PDF de Windows dessine les pages une à une dans la file d'attente de l'imprimante, pour chaque exemplaire. L'adaptateur COM y met le nom du document, que le service ne connaît pas : il peut se lire depuis d'autres postes si l'imprimante est partagée.
 4. L'application cliente reprend la main quand Windows a tout reçu. Après une minute sans progrès, l'adaptateur COM annule le travail et rend une erreur.
 
 ## Durées de vie

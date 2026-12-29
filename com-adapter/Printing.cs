@@ -1,10 +1,34 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing.Printing;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace OfficeComutator;
+
+/// <summary>Comment imprimer les pages que donne le proxy.</summary>
+sealed class PrintSettings
+{
+    public int Copies { get; set; }
+
+    /// <summary>Un exemplaire entier après l'autre, et non chaque page autant de fois.</summary>
+    public bool Collate { get; set; }
+
+    /// <summary>
+    /// Donne les pages de tous les exemplaires, dans l'ordre où elles s'impriment. En recto verso, une feuille a deux
+    /// côtés : le dernier peut rester blanc, pour qu'un exemplaire ne commence pas au dos du précédent.
+    /// </summary>
+    public IEnumerable<(int Page, bool IsBlank)> Arrange(int pages, int sides)
+    {
+        var copy = Enumerable.Range(0, (pages + sides - 1) / sides).Select(
+            sheet => Enumerable.Range(sheet * sides, sides).Select(page => (Math.Min(page, pages - 1), page >= pages)));
+        var sheets = Collate
+            ? Enumerable.Repeat(copy, Copies).SelectMany(one => one)
+            : copy.SelectMany(sheet => Enumerable.Repeat(sheet, Copies));
+        return sheets.SelectMany(sheet => sheet);
+    }
+}
 
 /// <summary>Imprime les pages d'un document sur une imprimante du poste. Aucune fenêtre ne s'ouvre.</summary>
 static class Printing
@@ -22,8 +46,9 @@ static class Printing
     /// Imprime toutes les pages d'un PDF sur l'imprimante par défaut de Windows, et rend la main quand Windows les a
     /// toutes reçues. `title` s'affiche dans la file d'attente de l'imprimante.
     /// </summary>
-    public static void Print(byte[] pdf, string title)
+    public static void Print(byte[] pdf, PrintSettings settings, string title)
     {
+        Journal.Note("copies", settings.Copies);
         var progress = new AutoResetEvent(false);
         var abandon = new CancellationTokenSource();
         WindowsPages pages = null;
@@ -32,7 +57,7 @@ static class Printing
         {
             pages = new WindowsPages(pdf);
             progress.Set();
-            Send(pages, title, () => progress.Set(), abandon.Token);
+            Send(pages, settings, title, () => progress.Set(), abandon.Token);
         }, TaskCreationOptions.LongRunning);
         var news = new[] { progress, ((IAsyncResult)printing).AsyncWaitHandle };
         int which;
@@ -62,7 +87,8 @@ static class Printing
         }
     }
 
-    static void Send(WindowsPages pages, string title, Action advance, CancellationToken abandoned)
+    static void Send(
+        WindowsPages pages, PrintSettings settings, string title, Action advance, CancellationToken abandoned)
     {
         var printer = new PrinterSettings();
         if (!printer.IsValid)
@@ -75,6 +101,7 @@ static class Printing
             throw new WordError(WordError.Refused,
                 "L'imprimante demande un nom de fichier ou un numéro à l'écran : rien n'a été imprimé.");
         }
+        // Les exemplaires sont faits ici. Bien des pilotes n'en feraient qu'un, ou dans un autre ordre, sans erreur.
         printer.Copies = 1;
         printer.Collate = true;
         // Une fois par format, et non par page : une imprimante peut être longue à donner ses réglages.
@@ -85,7 +112,8 @@ static class Printing
             throw new WordError(WordError.Refused, $"La page {unfit + 1} n'a pas le format de la feuille par défaut de "
                 + "l'imprimante : rien n'a été imprimé.");
         }
-        pages.Print(printer, sheets, title, job =>
+        bool isTwoSided = settings.Copies > 1 && printer.Duplex is Duplex.Vertical or Duplex.Horizontal;
+        pages.Print(printer, settings.Arrange(pages.Sizes.Length, isTwoSided ? 2 : 1), sheets, title, job =>
         {
             if (queue.IsBeingDeleted(job))
             {
