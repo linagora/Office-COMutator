@@ -123,6 +123,25 @@ public sealed class WordDocument : ComObject
         WritePdf(name, Ask(() => session.Save(identifier, "ExportAsFixedFormat", arguments)), WordError.Failure);
     }
 
+    /// <summary>Imprime le document tel qu'il est, et rend la main quand Windows a reçu toutes ses pages.</summary>
+    public void PrintOut(Dictionary<string, object> arguments)
+    {
+        if (!documents.HasWindow(this))
+        {
+            throw new WordError(0x800A11FD, "Ce document a été ouvert avec Visible=False : Word ne l'imprime pas.");
+        }
+        foreach (string name in new[] { "OutputFileName", "ActivePrinterMacGX" })
+        {
+            // Même pour être refusé, un nom de fichier ou d'imprimante ne part pas au proxy.
+            if (!string.IsNullOrEmpty(Files.TakeName(arguments, name)))
+            {
+                throw new WordError(WordError.Refused, name + " n'est accepté que vide.");
+            }
+        }
+        // Un document perd son nom si son PDF est enregistré avant lui : voir WritePdf.
+        Printing.Print(Ask(() => session.Print(identifier, arguments)), Name == "" ? "Document" : Name);
+    }
+
     public void Close(Dictionary<string, object> arguments)
     {
         CompleteSaveChanges(arguments, Saved);

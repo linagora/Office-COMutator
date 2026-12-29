@@ -112,15 +112,15 @@ With word.Documents.Add
     End With
     WScript.Echo .Sentences(1).Text
 End With
-For Each opened In word.Documents : opened.PrintOut : Next
-word.Documents(1).PrintOut
+For Each opened In word.Documents : opened.PrintPreview : Next
+word.Documents(1).PrintPreview
 """,
             "Find.Font.Bold : ligne 9",
             "Find.Style : ligne 12",
             "Document.PageSetup : ligne 13",
             "Document.PageSetup.Orientation : ligne 14",
             "Document.Sentences.Text : ligne 16",
-            "Document.PrintOut : lignes 18, 19",
+            "Document.PrintPreview : lignes 18, 19",
         )
 
     def test_reads_powershell(self):
@@ -146,7 +146,7 @@ $document = Open-Template -path $Template -application $word
 Set-Placeholder $document '{{nom}}' "Dupont"
 Write-Host "Pages : $($document.ComputeStatistics(2))"
 foreach ($bookmark in $document.Bookmarks) { $bookmark.Name.ToUpper() }
-$word.Documents | ForEach-Object { $_.PrintOut() }
+$word.Documents | ForEach-Object { $_.PrintPreview() }
 Get-ChildItem *.docx | ForEach-Object { $_.Extension }
 $document.SaveAs2([ref]$Output, [ref]12)
 [System.Runtime.InteropServices.Marshal]::ReleaseComObject($word) | Out-Null
@@ -165,7 +165,7 @@ function Stop-Word { Write-Host End Function; $word.Quit() }
             "Document.ComputeStatistics : ligne 18",
             "Document.Bookmarks : ligne 19",
             "Document.Bookmarks.Name : ligne 19",
-            "Document.PrintOut : ligne 20",
+            "Document.PrintPreview : ligne 20",
             "Application.ScreenRefresh : ligne 25",
             "Document.Repaginate : ligne 27",
             "Document.Protect : ligne 29",
@@ -199,9 +199,9 @@ def archive(letter):
 @contextmanager
 def open_copy(editor):
     copy = editor.open_letter("copie.docx")
-    def print_copy():
-        copy.PrintOut()
-    print_copy()
+    def reload_copy():
+        copy.Reload()
+    reload_copy()
     yield copy
 
 def open_annex(editor):
@@ -231,7 +231,7 @@ excel = win32com.client.gencache.EnsureDispatch("Excel.Application")
 """,
             "Document.Bookmarks : ligne 17",
             "Document.Bookmarks.Range.Text : ligne 17",
-            "Document.PrintOut : ligne 26",
+            "Document.Reload : ligne 26",
             "gencache.EnsureDispatch : ligne 34",
             "Document.ComputeStatistics : ligne 37",
             "Application.ScreenUpdating : ligne 38",
@@ -254,7 +254,7 @@ With $oDoc
     .SaveAs2(@ScriptDir & "\\sortie.docx", _
         12)
 EndWith
-$oDoc.PrintOut()
+$oDoc.PrintPreview()
 
 Func _Open(Const ByRef $oAppl, $sFile)
     Global $oFile = $oAppl.Documents.Open($sFile)
@@ -266,7 +266,7 @@ Func _Save()
 EndFunc
 """,
             "Document.Bookmarks.Item.Range.Text : ligne 6",
-            "Document.PrintOut : ligne 10",
+            "Document.PrintPreview : ligne 10",
             "Document.SaveCopyAs : ligne 18",
         )
 
@@ -290,13 +290,13 @@ Sub Fill()
         .Execute Replace:=wdReplaceAll
     Selection.InsertAfter Text:="Bonjour"
     ActiveDocument.SaveAs2 FileName:="sortie.docx", FileFormat:=12
-    PrintLetter ActiveDocument
+    ProtectLetter ActiveDocument
     Application.ScreenUpdating = True
     Word.Application.StatusBar = "Fini"
     ActiveWindow.Close
 End Sub
-Private Sub PrintLetter(ByVal letter As Word.Document, Optional copies As Long = 1)
-    letter.PrintOut Copies:=copies
+Private Sub ProtectLetter(ByVal letter As Word.Document, Optional kind As Long = 3)
+    letter.Protect Type:=kind
 End Sub
 """,
             "Application.ChangeFileOpenDirectory : ligne 4",
@@ -305,7 +305,7 @@ End Sub
             "Application.ScreenUpdating : ligne 17",
             "Application.StatusBar : ligne 18",
             "Application.ActiveWindow.Close : ligne 19",
-            "Document.PrintOut : ligne 22",
+            "Document.Protect : ligne 22",
         )
 
     def test_a_variable_of_a_macro_may_have_the_name_of_a_member(self):
@@ -338,10 +338,10 @@ Sub Archive
     letter.Attributes = 1
 End Sub
 Sub Publish
-    letter.PrintOut
+    letter.PrintPreview
 End Sub
 """,
-                "Document.PrintOut : ligne 9",
+                "Document.PrintPreview : ligne 9",
             ),
             (
                 "lettre.au3",
@@ -352,10 +352,10 @@ Func _Archive()
     $oFile.CopyHere("lettre.docx")
 EndFunc
 Func _Publish()
-    $oFile.PrintOut()
+    $oFile.PrintPreview()
 EndFunc
 """,
-                "Document.PrintOut : ligne 7",
+                "Document.PrintPreview : ligne 7",
             ),
             (
                 "lettre.py",
@@ -369,10 +369,10 @@ def read(path):
 
 def publish():
     global letter
-    letter.PrintOut()
+    letter.PrintPreview()
     letter = None
 """,
-                "Document.PrintOut : ligne 10",
+                "Document.PrintPreview : ligne 10",
             ),
         ):
             with self.subTest(name):
@@ -390,10 +390,10 @@ Public Property Set Letter(file As Word.Document)
     Set opened = file
 End Property
 Public Sub PrintLetter()
-    Me.Letter.PrintOut
+    Me.Letter.PrintPreview
 End Sub
 """,
-            "Document.PrintOut : ligne 9",
+            "Document.PrintPreview : ligne 9",
         )
 
     def test_reads_a_macro_that_drives_word_from_another_application(self):
@@ -457,7 +457,7 @@ Func _Word_Create()
     Return $oAppl
 EndFunc
 Func _Word_Print($oAppl)
-    $oAppl.PrintOut()
+    $oAppl.PrintPreview()
 EndFunc
 Func _Word_DocOpen($oAppl, $sFile)
     Return __Word_Open($oAppl.Documents, $sFile)
@@ -482,7 +482,7 @@ Word.au3 : 2 membres manquants, 1 pris en charge
   Application.ScreenRefresh : ligne 15
 """
         self.assertEqual(self.run_command({"lettre.au3": script, "Word.au3": library}), (1, report))
-        self.assertIn("Application.PrintOut : ligne 6", self.run_command({"Word.au3": library})[1])
+        self.assertIn("Application.PrintPreview : ligne 6", self.run_command({"Word.au3": library})[1])
 
     def test_names_the_libraries_it_was_not_given(self):
         script = """\

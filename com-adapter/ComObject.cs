@@ -193,11 +193,6 @@ public abstract class ComObject : LinkedObject, IDispatch, ICustomQueryInterface
         Program.CheckNotEnded();
         CheckAlive();
         bool asMethod = kind.HasFlag(INVOKEKIND.INVOKE_FUNC), asRead = kind.HasFlag(INVOKEKIND.INVOKE_PROPERTYGET);
-        if (asMethod && member?.GetCustomAttribute<RefusedAttribute>() is RefusedAttribute refused)
-        {
-            // Avant de lire les arguments, dont le type pourrait donner une autre erreur.
-            throw new WordError(WordError.Refused, refused.Reason);
-        }
         object[] values = ReadValues(arguments);
         switch (member)
         {

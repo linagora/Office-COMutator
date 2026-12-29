@@ -2,7 +2,7 @@
 
 Faire tourner **sans Word** une application Windows qui pilote Word par COM : un adaptateur COM local transmet les appels à un proxy, qui produit les documents avec un moteur libre. L'application demande `PocWord.Application` au lieu de `Word.Application`, et rien d'autre n'y change. Si on ne peut pas la modifier, l'adaptateur COM peut [prendre le nom de Word](#répondre-au-nom-de-word).
 
-**État : deux vraies applications tournent sans Word, et rien n'y change.** Avec chacun des deux moteurs, [Teamworks](docs/findings.md#un-logiciel-de-gestion-déquipes), un logiciel de gestion d'équipes, remplit et enregistre ses neuf modèles, et [Elexis](docs/findings.md#un-logiciel-de-cabinet-médical), un logiciel de cabinet médical, fait les PDF de ses documents. L'impression n'est pas prise en charge. Le proxy remplit un modèle et rend le DOCX et le PDF par son [API](docs/api.md), avec les deux moteurs. L'adaptateur COM fait de même pour l'application cliente de démonstration : dans une VM Windows, ses documents sont conformes à ceux de Word, qui ne démarre pas. C'est vrai dix fois de suite, avec cinq applications à la fois, et après une panne ([phase 4](docs/findings.md#résultat-de-la-porte-g4)). Il ne connaît encore que [peu d'appels COM](docs/compatibility-matrix.md#en-bref). Trois autres programmes écrits pour Word ont été essayés : [docx2pdf](docs/findings.md#une-application-écrite-pour-word), un [script AutoIt](docs/findings.md#un-script-autoit) et une [macro enregistrée](docs/findings.md#une-macro-enregistrée). Cette macro a été récrite en VBScript, et trois de ses instructions changent aussi. Bilan, constats et licences : [docs/findings.md](docs/findings.md). Architecture : [docs/architecture.md](docs/architecture.md).
+**État : deux vraies applications tournent sans Word, et rien n'y change.** Avec chacun des deux moteurs, [Teamworks](docs/findings.md#un-logiciel-de-gestion-déquipes), un logiciel de gestion d'équipes, remplit et enregistre ses neuf modèles, et [Elexis](docs/findings.md#un-logiciel-de-cabinet-médical), un logiciel de cabinet médical, fait les PDF de ses documents. L'adaptateur COM sait aussi [imprimer](docs/compatibility-matrix.md#impression) un document entier, mais cela n'a pas encore été essayé avec ces deux applications. Le proxy remplit un modèle et rend le DOCX et le PDF par son [API](docs/api.md), avec les deux moteurs. L'adaptateur COM fait de même pour l'application cliente de démonstration : dans une VM Windows, ses documents sont conformes à ceux de Word, qui ne démarre pas. C'est vrai dix fois de suite, avec cinq applications à la fois, et après une panne ([phase 4](docs/findings.md#résultat-de-la-porte-g4)). Il ne connaît encore que [peu d'appels COM](docs/compatibility-matrix.md#en-bref). Trois autres programmes écrits pour Word ont été essayés : [docx2pdf](docs/findings.md#une-application-écrite-pour-word), un [script AutoIt](docs/findings.md#un-script-autoit) et une [macro enregistrée](docs/findings.md#une-macro-enregistrée). Cette macro a été récrite en VBScript, et trois de ses instructions changent aussi. Bilan, constats et licences : [docs/findings.md](docs/findings.md). Architecture : [docs/architecture.md](docs/architecture.md).
 
 ## Principes
 
@@ -100,7 +100,7 @@ L'application cliente peut alors demander `PocWord.Application`, qu'elle soit en
 
 Une application lancée par « Exécuter en tant qu'administrateur » pourrait ne pas trouver l'adaptateur COM : [d'après Microsoft](https://learn.microsoft.com/en-us/windows/win32/com/the-com-elevation-moniker), Windows ignore alors les clés du compte. Ce cas n'est pas essayé.
 
-**L'adaptateur COM n'imprime pas** : `PrintOut` donne une erreur, et le document reste ouvert pour être enregistré.
+**L'adaptateur COM imprime sur l'imprimante par défaut de Windows** : le document entier, en un exemplaire ([détail](docs/compatibility-matrix.md#impression)). Comme avec Word, le nom du document se lit dans la file d'attente, même depuis d'autres postes si l'imprimante est partagée. Une imprimante qui demande un nom de fichier à l'écran, comme « Microsoft Print to PDF », est refusée.
 
 **Un nom en `.doc` donne un DOCX**, comme avec Word quand aucun format n'est demandé. Un Word d'avant 2007, ou un logiciel qui attend l'ancien format, ne lira pas ce fichier.
 
@@ -125,7 +125,7 @@ Une application lancée par « Exécuter en tant qu'administrateur » pourrait q
 [Teamworks](https://www.teamworks.ovh), un logiciel libre de gestion d'équipes, remplit et enregistre ses modèles avec l'adaptateur COM, sans que rien n'y change ([essai](docs/findings.md#un-logiciel-de-gestion-déquipes)). Il faut pour cela inscrire l'adaptateur COM [sous le nom de Word](#répondre-au-nom-de-word). Puis, dans l'assistant de publipostage :
 
 - **étape 2** : choisir « Microsoft WORD » ;
-- **étape 4** : **décocher « Impression »**, cochée au départ. Sinon, une erreur arrête tout après le premier document ;
+- **étape 4** : **décocher « Impression »**, cochée au départ. L'adaptateur COM sait imprimer, mais cela n'a pas encore été essayé avec Teamworks ;
 - **étape 4** : laisser « Aperçu avant impression sous WORD » décochée. Cochée, elle n'affiche aucun aperçu, et Teamworks attend un clic sur « Continuer » après chaque document, sauf le dernier.
 
 Teamworks retient ces choix pour chaque catégorie de fiches : individus, contrats, candidats et candidatures. Pour imprimer un document, l'ouvrir ensuite dans un traitement de texte.
@@ -143,16 +143,16 @@ Teamworks retient ces choix pour chaque catégorie de fiches : individus, contra
 | Clé | Contenu |
 |---|---|
 | `time` | Heure de la réponse, en temps universel |
-| `operation` | `create`, `open`, `replace`, `home` (sélection ramenée au début), `find` (recherche sans remplacement), `type` (saisie à la place du texte trouvé), `save`, `close`, `quit`, `alive`, `expire` (session supprimée après un silence) ou `health` (état du service) |
+| `operation` | `create`, `open`, `replace`, `home` (sélection ramenée au début), `find` (recherche sans remplacement), `type` (saisie à la place du texte trouvé), `save`, `print` (pages à imprimer), `close`, `quit`, `alive`, `expire` (session supprimée après un silence) ou `health` (état du service) |
 | `session`, `document` | Numéros internes, donnés dans l'ordre depuis le démarrage du proxy et dans la session |
 | `bytes` | Taille du modèle reçu ou du document renvoyé |
 | `count` | Nombre d'occurrences remplacées |
 | `missing_fonts` | Pour un PDF renvoyé, ou refusé faute de police, [polices](#ajouter-des-polices) du texte latin et des puces que le moteur n'a pas, ou pas en entier, vingt au plus |
-| `repeated` | `true` quand l'appelant a renvoyé sa dernière demande : seul un enregistrement est alors refait |
+| `repeated` | `true` quand l'appelant a renvoyé sa dernière demande : seuls un enregistrement et des pages à imprimer sont alors refaits |
 | `result` | `ok`, ou l'identifiant de l'erreur rendue |
 | `seconds` | Durée de l'opération |
 
-Une clé sans objet est absente. L'état du service et `alive` reviennent sans cesse : ils ne sont notés qu'en cas d'échec. Une erreur imprévue laisse une ligne avec son type (`error`) et l'endroit du code (`at`) : dans le journal du proxy pour un résultat `internal-error`, dans celui du moteur (`docker compose logs engine`) pour `engine-failure`. Si le dernier endroit que cite une ligne du moteur est dans `pdf_fonts.py`, l'application cliente a bien reçu son PDF, mais le lecteur de PDF de Windows risque de le [dessiner en Arial](docs/findings.md#limites-constatées). Par défaut, Docker efface le journal avec le conteneur : le copier ailleurs pour le conserver.
+Une clé sans objet est absente. L'état du service et `alive` reviennent sans cesse : ils ne sont notés qu'en cas d'échec. Une erreur imprévue laisse une ligne avec son type (`error`) et l'endroit du code (`at`) : dans le journal du proxy pour un résultat `internal-error`, dans celui du moteur (`docker compose logs engine`) pour `engine-failure`. Si le dernier endroit que cite une ligne du moteur est dans `pdf_fonts.py`, l'application cliente a bien reçu son PDF, mais le lecteur de PDF de Windows risque de le [dessiner en Arial](docs/findings.md#limites-constatées). Une impression est alors refusée. Par défaut, Docker efface le journal avec le conteneur : le copier ailleurs pour le conserver.
 
 L'adaptateur COM a le sien sur le poste, `%LOCALAPPDATA%\Office-COMutator\adapter.log`. Il donne une ligne par appel de l'application cliente, sans valeur, texte, chemin, identifiant de session ni jeton. Ici, un membre de Word que l'adaptateur COM ne connaît pas :
 
@@ -165,6 +165,7 @@ L'adaptateur COM a le sien sur le poste, `%LOCALAPPDATA%\Office-COMutator\adapte
 | `object`, `member` | Objet de Word et membre appelé. `CreateInstance` est la demande de l'objet `Application`. `StayAlive`, le signe de vie de l'adaptateur COM, n'est noté qu'en cas d'échec |
 | `result` | `ok`, ou le code de l'erreur rendue |
 | `message` | Cause de l'erreur, ou remarque : appel sans effet, DOCX écrit sous un nom en `.doc`, `Quit` fait à la place d'une application cliente disparue |
+| `pages` | Pour `PrintOut`, nombre de pages. Ni le nom du document, ni celui de l'imprimante ne sont notés |
 | `seconds` | Durée de l'appel |
 | `time` | Heure de la réponse, en temps universel |
 | `process` | Numéro du processus de l'adaptateur COM, un par objet `Application` |
@@ -211,7 +212,7 @@ lettre.vbs : 2 membres manquants, 5 pris en charge
   Document.Bookmarks.Range.Text : lignes 5, 6
 ```
 
-Chaque nom est le chemin qui mène au membre : quand `Bookmarks` manque, tout ce que le script en tire manque aussi. Elle cite de même `Document.PrintOut`, que l'adaptateur COM refuse toujours, et `EnsureDispatch` de pywin32, à [remplacer par `Dispatch`](docs/compatibility-matrix.md#appels-de-lapplication-cliente).
+Chaque nom est le chemin qui mène au membre : quand `Bookmarks` manque, tout ce que le script en tire manque aussi. Elle cite de même `EnsureDispatch` de pywin32, à [remplacer par `Dispatch`](docs/compatibility-matrix.md#appels-de-lapplication-cliente).
 
 Elle lit VBScript (`.vbs`), PowerShell (`.ps1`, `.psm1`), Python (`.py`), AutoIt (`.au3`) et les macros VBA exportées de Word (`.bas`, `.cls`, `.frm`). Lui donner ensemble tous les fichiers d'un programme, et d'un seul : deux programmes peuvent donner le même nom à des objets différents. Donner aussi les bibliothèques qu'un script AutoIt inclut, comme `Word.au3` : elle n'en lit que les fonctions appelées, et nomme les bibliothèques oubliées.
 
@@ -236,7 +237,7 @@ scripts/test.sh euro-office
 
 Le script teste d'abord la commande qui [vérifie un script](#vérifier-ses-scripts), et les contrôles qui jugent les documents, les appels de plusieurs applications et les erreurs. Il démarre ensuite une installation séparée, sur un port libre, la teste par l'API du proxy, puis la supprime. Les deux moteurs peuvent être testés en même temps.
 
-L'adaptateur COM se teste sous Windows avec Python 3.13, une fois [compilé](#installer-ladaptateur-com). **Ces tests ajoutent ses clés de registre pour le compte courant, puis les retirent. Par moments, ils lui donnent aussi le nom de Word** : ne lancer alors aucun autre programme qui pilote Word. Ils refusent de démarrer s'il est déjà installé, ou si le compte a déjà une clé au nom de Word. Le compte Windows doit être réglé en français, comme lors du relevé des réponses de Word (`Set-Culture fr-FR`) : dates et nombres deviennent un texte selon ses réglages. Le proxy est le vrai, devant un faux moteur :
+L'adaptateur COM se teste sous Windows avec Python 3.13, une fois [compilé](#installer-ladaptateur-com). **Ces tests ajoutent ses clés de registre pour le compte courant, puis les retirent. Par moments, ils lui donnent aussi le nom de Word** : ne lancer alors aucun autre programme qui pilote Word. Ils refusent de démarrer s'il est déjà installé, ou si le compte a déjà une clé au nom de Word. **Ils ajoutent aussi une imprimante qui écrit dans un fichier, la mettent par défaut, suspendent une minute le service d'impression de Windows, puis la retirent** : il leur faut un compte administrateur. Le compte Windows doit être réglé en français, comme lors du relevé des réponses de Word (`Set-Culture fr-FR`) : dates et nombres deviennent un texte selon ses réglages. Le proxy est le vrai, devant un faux moteur :
 
 ```powershell
 python -m pip install --no-deps --require-hashes -r client/requirements.txt

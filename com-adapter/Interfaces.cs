@@ -125,8 +125,7 @@ public interface _Document
         [Optional, DefaultParameterValue(false)] bool UseISO19005_1,
         [In, Optional] ref object FixedFormatExtClassPtr);
 
-    // Décrit pour dire que rien n'a été imprimé : un membre absent donne une erreur qui ne le dit pas.
-    [DispId(446), Refused("L'impression n'est pas prise en charge : rien n'a été imprimé.")]
+    [DispId(446)]
     void PrintOut([In, Optional] ref object Background, [In, Optional] ref object Append,
         [In, Optional] ref object Range, [In, Optional] ref object OutputFileName, [In, Optional] ref object From,
         [In, Optional] ref object To, [In, Optional] ref object Item, [In, Optional] ref object Copies,
