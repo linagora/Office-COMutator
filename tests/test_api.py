@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import typing
 import unittest
 import urllib.parse
 import zipfile
@@ -125,6 +126,8 @@ ERRORS = {
     "value-too-long": (422, "0x800A16DE"),
     "unknown-save-format": (422, "0x800A1200"),
     "unknown-export-format": (422, "0x80070057"),
+    "not-a-number": (422, "0x800A141A"),
+    "wrong-number-of-copies": (422, "0x800A141C"),
     "internal-error": (500, "0x80004005"),
     "not-compared": (501, "0x80004001"),
     "engine-failure": (502, "0x80004005"),
@@ -263,6 +266,13 @@ class Refused(Exception):
         self.error = error
 
 
+class Printout(typing.NamedTuple):
+    """Les pages à imprimer, et ce que l'imprimante doit en faire."""
+
+    pdf: bytes
+    settings: dict
+
+
 def call(method, path, content=b"", headers={}, authorization=f"Bearer {TOKEN}", wait=True):
     """Envoie une demande au proxy. `content` part tel quel s'il est brut, en JSON sinon.
 
@@ -287,7 +297,8 @@ def call(method, path, content=b"", headers={}, authorization=f"Bearer {TOKEN}",
             check_fonts(answer)
     if response.status != 200:
         raise Refused(response.status, answer["error"])
-    return answer
+    settings = response.getheader("Print-Settings")
+    return Printout(answer, json.loads(settings)) if settings else answer
 
 
 def read_log(service, skipped=0, minimum=0):
@@ -1875,7 +1886,8 @@ class ApiTest(ServiceTest):
         docx = document.save()
         self.assertEqual(texts(io.BytesIO(session.repeat())), texts(io.BytesIO(docx)))
         self.assertEqual(count_pages(document.export()), count_pages(session.repeat()))
-        self.assertEqual(without_dates(document.print()), without_dates(session.repeat()))
+        (pdf, settings), (same_pdf, same_settings) = document.print(Copies=2, Collate=False), session.repeat()
+        self.assertEqual((without_dates(pdf), settings), (without_dates(same_pdf), same_settings))
         for name, operation in (
             ("corrupted-template", lambda: session.open(b"pas un zip")),
             ("not-compared", lambda: document.replace("{{nom}}", "^t")),
@@ -2070,17 +2082,48 @@ class ApiTest(ServiceTest):
     def test_gives_the_pages_to_print_of_the_document_as_it_is(self):
         """Ce sont celles du PDF. Le document reste le même."""
         document = self.session().open()
-        blank = without_dates(document.print())
+        blank = without_dates(document.print().pdf)
         document.replace("{{nom}}", "Dupont")
         before = document.text()
-        filled = without_dates(document.print())
+        filled = without_dates(document.print().pdf)
         self.assertNotEqual(filled, blank)
         self.assertEqual(filled, without_dates(document.export()))
         self.assertEqual(document.text(), before)
 
-    def test_prints_only_the_whole_document_once(self):
+    def test_reads_the_number_of_copies_like_word(self):
+        """Qui le lit aussi dans un texte."""
         document = self.session().open()
-        whole = without_dates(document.print())
+        for copies, count in ((1, 1), (32767, 32767), ("2", 2), ("0000012", 12), (True, 1)):
+            with self.subTest(copies):
+                self.assertEqual(document.print(Copies=copies).settings["copies"], count)
+        for name, *values in (
+            ("wrong-number-of-copies", 0, -1, 32768, "0", "32768", "9" * 5000),
+            ("not-a-number", "abc", "deux"),
+            # D'un texte vide, Word imprime des exemplaires sans fin. De 2.6, il en fait 2.
+            ("not-compared", "", " ", "-1", "2,5", 2.6, [2]),
+        ):
+            for copies in values:
+                with self.subTest(copies), self.assertRefused(name, "Copies"):
+                    document.print(Copies=copies)
+
+    def test_keeps_the_last_collation_given(self):
+        """Comme Word, qui assemble au départ. Elle vaut pour tous les documents de la session."""
+        session = self.session()
+        first, second = session.open(), session.open()
+        for document, arguments, collate in (
+            (first, {"Copies": 2}, True),
+            (first, {"Copies": 2, "Collate": False}, False),
+            (second, {"Copies": 2}, False),
+            (second, {"Copies": 2, "Collate": True}, True),
+            (first, {"Copies": 2, "Collate": 0}, False),
+            (self.session().open(), {"Copies": 2}, True),
+        ):
+            with self.subTest(**arguments):
+                self.assertEqual(document.print(**arguments).settings, {"copies": 2, "collate": collate})
+
+    def test_prints_only_the_whole_document(self):
+        document = self.session().open()
+        whole = without_dates(document.print().pdf)
         # Les arguments qu'écrit la bibliothèque Word d'AutoIt pour tout imprimer.
         autoit = {"Background": False, "Item": 0, "PrintToFile": 0}
         for arguments in (
@@ -2089,7 +2132,7 @@ class ApiTest(ServiceTest):
             *(dict.fromkeys(PRINT_DEFAULTS, no) for no in OMITTED),
         ):
             with self.subTest(**arguments):
-                self.assertEqual(without_dates(document.print(**arguments)), whole)
+                self.assertEqual(without_dates(document.print(**arguments).pdf), whole)
         for argument, *values in (
             ("Background", 2),
             ("Append", True),
@@ -2098,11 +2141,10 @@ class ApiTest(ServiceTest):
             ("From", "1", 1),
             ("To", "1", 1),
             ("Item", 1, 2, 4),
-            ("Copies", 0, 2, "1", "", True),
             ("Pages", "1", 1),
             ("PageType", 1, 2),
             ("PrintToFile", True),
-            ("Collate", False),
+            ("Collate", 2, "", "False"),
             ("ActivePrinterMacGX", "Imprimante"),
             ("ManualDuplexPrint", True),
             *((zoom, 1) for zoom in PRINT_DEFAULTS if zoom.startswith("PrintZoom")),
@@ -2263,9 +2305,11 @@ class ApiTest(ServiceTest):
             document.type("Durand")
         docx = document.save()
         same_docx = session.repeat()
-        pages = document.print()
+        pages = document.print().pdf
         with self.assertRefused("not-compared"):
             document.print(Pages="Durand")
+        with self.assertRefused("not-a-number"):
+            document.print(Copies="Durand")
         with self.assertRefused("not-compared"):
             document.replace("{{prenom}}", "Marie", Wrap=2)
         with self.assertRefused("not-compared"):
@@ -2311,6 +2355,7 @@ class ApiTest(ServiceTest):
             ("save", 1, 1, len(same_docx), None, True, "ok"),
             ("print", 1, 1, len(pages), None, None, "ok"),
             ("print", 1, 1, None, None, None, "not-compared"),
+            ("print", 1, 1, None, None, None, "not-a-number"),
             ("replace", 1, 1, None, None, None, "not-compared"),
             ("replace", 1, 1, None, None, True, "not-compared"),
             ("replace", 1, 1, None, None, None, "unexpected-number"),

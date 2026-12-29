@@ -125,7 +125,7 @@ EXPORT = {
     "BitmapMissingFonts": [None, True],
     "UseISO19005_1": [None, False],
 }
-# `Document.PrintOut`, pour imprimer tout le document en un exemplaire.
+# `Document.PrintOut`, pour imprimer tout le document. `read_copies` lit aussi `Copies`.
 PRINT = {
     # L'adaptateur COM attend toujours que Windows ait reçu toutes les pages.
     "Background": [None, True, False],
@@ -136,11 +136,10 @@ PRINT = {
     "To": [None, ""],
     # 7 ajoute les marques de révision et les commentaires. Aucun document imprimable n'en a.
     "Item": [None, 0, 7],
-    "Copies": [None, 1],
     "Pages": [None, ""],
     "PageType": [None, 0],
     "PrintToFile": [None, False],
-    "Collate": [None, True],
+    "Collate": [None, True, False],
     "ActivePrinterMacGX": [None, ""],
     "ManualDuplexPrint": [None, False],
     "PrintZoomColumn": [None, 0],
@@ -174,6 +173,8 @@ ERRORS = {
     "value-too-long": (422, "0x800A16DE", "La valeur dépasse 255 caractères."),
     "unknown-save-format": (422, "0x800A1200", "SaveAs2 ne connaît pas ce format."),
     "unknown-export-format": (422, "0x80070057", "ExportAsFixedFormat ne connaît pas ce format."),
+    "not-a-number": (422, "0x800A141A", "{} n'est pas un nombre."),
+    "wrong-number-of-copies": (422, "0x800A141C", "Copies doit être un nombre de 1 à 32767."),
     "internal-error": (500, "0x80004005", "Erreur imprévue : voir le journal du proxy."),
     "not-compared": (501, "0x80004001", "Demande refusée, faute de garantie d'un résultat identique à Word : {}."),
     "engine-failure": (502, "0x80004005", "Le moteur a échoué ou ne répond pas."),
@@ -351,12 +352,32 @@ def read_format(arguments):
     return "pdf"
 
 
+def read_copies(copies):
+    """Renvoie le nombre d'exemplaires que demande `Copies`. Word le lit aussi dans un texte, et True en vaut un."""
+    if isinstance(copies, str):
+        if copies.isalpha():
+            raise Refusal("not-a-number", "Copies")
+        if re.fullmatch("[0-9]+", copies):
+            # Avec plus de cinq chiffres, il y en a trop. Python refuse d'en lire plus de 4 300.
+            copies = int(copies.lstrip("0")[:6] or "0")
+    if not isinstance(copies, int):
+        # D'un texte vide, Word imprime des exemplaires sans fin.
+        raise Refusal("not-compared", "Copies")
+    if not 1 <= copies <= 32767:
+        raise Refusal("wrong-number-of-copies")
+    return int(copies)
+
+
 class SavedFile(typing.NamedTuple):
-    """Un document enregistré, en « docx » ou en « pdf », avec les polices qui manquent au PDF."""
+    """Un document enregistré, en « docx » ou en « pdf », avec les polices qui manquent au PDF.
+
+    S'il est à imprimer, `print_settings` dit ce que l'imprimante doit faire de ses pages.
+    """
 
     content: bytes
     extension: str
     missing_fonts: list | None
+    print_settings: dict | None = None
 
 
 class Session:
@@ -374,6 +395,8 @@ class Session:
         self.last_number = 0
         self.last_request_hash = None
         self.last_outcome = None
+        # Dernière valeur donnée à `Collate`, que Word garde pour les impressions qui l'omettent.
+        self.collate = True
 
     def has_received(self, number, request_hash):
         """Dit si l'appelant renvoie sa dernière demande."""
@@ -470,6 +493,13 @@ class Session:
         settings = {"extension": extension, "with_properties": with_properties, "for_printer": for_printer}
         content = self.order(document, "save", json.dumps(settings))
         return SavedFile(content, extension, missing_fonts)
+
+    def print(self, document, arguments):
+        """Donne les pages à imprimer, et ce que l'imprimante doit en faire. L'appelant les lui envoie lui-même."""
+        copies = read_copies(arguments.pop("Copies", 1))
+        self.collate = bool(check(arguments, PRINT).get("Collate", self.collate))
+        pages = self.save(document, "pdf", with_properties=False, for_printer=True)
+        return pages._replace(print_settings={"copies": copies, "collate": self.collate})
 
     def close(self, document):
         self.order(document, "close")
@@ -577,14 +607,18 @@ class Handler(BaseHTTPRequestHandler):
 
     def send_answer(self, status, answer):
         """Envoie la réponse : un document, ou un objet JSON."""
+        print_settings = None
         if isinstance(answer, SavedFile):
             body, content_type = answer.content, CONTENT_TYPES[answer.extension]
+            print_settings = answer.print_settings
         else:
             body, content_type = json.dumps(answer).encode(), "application/json"
         # send_response donnerait aussi la version de Python.
         self.send_response_only(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
+        if print_settings:
+            self.send_header("Print-Settings", json.dumps(print_settings))
         if status == HTTPStatus.UNAUTHORIZED:
             self.send_header("WWW-Authenticate", "Bearer")
         if self.close_connection:
@@ -692,8 +726,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.entry.update(bytes=len(file.content), missing_fonts=file.missing_fonts)
                 return file
             case "print":
-                check(read_arguments(content), PRINT)
-                file = session.save(document, "pdf", with_properties=False, for_printer=True)
+                file = session.print(document, read_arguments(content))
                 self.entry.update(bytes=len(file.content), missing_fonts=file.missing_fonts)
                 return file
             case "close":
