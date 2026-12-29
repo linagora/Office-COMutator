@@ -1,4 +1,4 @@
-"""Lit les objets d'un PDF des moteurs, avec la seule bibliothèque standard.
+"""Lit les objets d'un PDF des moteurs, et fabrique des PDF aux pages blanches, avec la seule bibliothèque standard.
 
 N'emploie pas engine-adapter/pdf_fonts.py, qu'il sert à vérifier.
 """
@@ -7,6 +7,7 @@ import re
 import struct
 import zlib
 
+A4 = 595, 842
 # Le numéro d'un objet, sa description, puis ce qui la suit : un contenu, ou rien.
 OBJECT = re.compile(rb"(\d+) 0 obj\n(.*?)\n(stream\r\n|endobj\n)", re.DOTALL)
 
@@ -45,7 +46,9 @@ def read_object(pdf, place, places):
     if not pdf.startswith(b"\nendstream\nendobj\n", end):
         raise AssertionError(f"l'objet {number} n'a pas la taille qu'il annonce")
     content = pdf[start.end() : end]
-    return number, description, zlib.decompress(content) if b"/FlateDecode" in description else content
+    # Les moteurs disent compressé le contenu d'une page vide, qui n'a aucun octet.
+    is_compressed = content and b"/FlateDecode" in description
+    return number, description, zlib.decompress(content) if is_compressed else content
 
 
 def is_font(description):
@@ -83,3 +86,16 @@ def without_sizes(pdf):
         if not description.isdigit() and b"/Type /XRef" not in description:
             objects[number] = description, content
     return objects
+
+
+def blank_pages(*sizes):
+    """Fabrique un PDF aux pages blanches, de ces largeurs et hauteurs, en points."""
+    pages = [b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %d %d] >>" % size for size in sizes]
+    numbers = b" ".join(b"%d 0 R" % number for number in range(3, len(pages) + 3))
+    start = b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [%s] /Count %d >>" % (numbers, len(pages))
+    pdf, places = b"%PDF-1.4\n", b""
+    for number, content in enumerate((*start, *pages), 1):
+        places += b"%010d 00000 n \n" % len(pdf)
+        pdf += b"%d 0 obj\n%s\nendobj\n" % (number, content)
+    table = b"xref\n0 %d\n0000000000 65535 f \n%s" % (len(pages) + 3, places)
+    return pdf + table + b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(pages) + 3, len(pdf))

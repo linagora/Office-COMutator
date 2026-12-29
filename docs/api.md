@@ -178,20 +178,20 @@ Trois d'entre eux acceptent d'autres valeurs, et toute autre est refusée :
 Donne les pages qu'imprimerait `Document.PrintOut`, sans rien changer au document :
 
 ```json
-{"Background": false, "Copies": 2}
+{"Range": 4, "Pages": "2-4,1", "Copies": 2}
 ```
 
-La réponse est le contenu d'un PDF. Son en-tête `Print-Settings` dit comment en imprimer les pages :
+La réponse est le contenu d'un PDF, avec toutes les pages du document. Son en-tête `Print-Settings` dit lesquelles imprimer, et comment :
 
 ```json
-{"copies": 2, "collate": true}
+{"copies": 2, "collate": true, "pages": [[2, 4, 1], [1, 1, 1]]}
 ```
 
-`copies` est le nombre d'exemplaires, dont le PDF ne contient qu'un seul. Si `collate` vaut `true`, ils sortent l'un après l'autre (1 2 3, 1 2 3) ; sinon, chaque page sort autant de fois (1 1, 2 2, 3 3).
+`pages` donne ces pages dans l'ordre, par suites : la première, la dernière et le pas. `[2, 4, 1]` veut dire 2 3 4, `[5, 4, -1]` veut dire 5 4, et `[1, 5, 2]` veut dire 1 3 5. `copies` est le nombre d'exemplaires. Si `collate` vaut `true`, ils sortent l'un après l'autre (1 2 3, 1 2 3) ; sinon, chaque page sort autant de fois (1 1, 2 2, 3 3).
 
 L'appelant envoie lui-même les pages à l'imprimante, dont le proxy ne sait rien. Un document qui ne s'enregistre pas [en PDF](compatibility-matrix.md#pdf) ne s'imprime pas non plus. Est refusé aussi celui dont une police n'a pas pu être [corrigée pour Windows](findings.md#limites-constatées).
 
-Seul le document entier s'imprime. Tous les arguments peuvent être omis, ou donnés à leur valeur par défaut :
+Tous les arguments peuvent être omis, ou donnés à leur valeur par défaut. Le document s'imprime alors en entier :
 
 | Arguments de `PrintOut` | Valeur |
 |---|---|
@@ -202,12 +202,18 @@ Seul le document entier s'imprime. Tous les arguments peuvent être omis, ou don
 | `Copies` | `1` |
 | `OutputFileName`, `From`, `To`, `Pages`, `ActivePrinterMacGX` | `""` |
 
-Quatre d'entre eux acceptent d'autres valeurs, et toute autre est refusée :
+Neuf d'entre eux acceptent d'autres valeurs, et toute autre est refusée :
 
+- `Range` : `3`, les pages de `From` à `To`, ou `4`, celles de `Pages`. Ces trois arguments sont sans effet avec un autre `Range`.
+- `From`, `To` : un numéro de page, en texte. Il en suffit d'un. `From` peut aussi valoir `"0"`, qui part du début.
+- `Pages` : des numéros et des suites, séparés par une virgule ou un point-virgule, en 255 caractères au plus. `5-4` va à l'envers, `4-` va jusqu'à la fin, et `-2` part du début.
+- `PageType` : `1` ne garde que les pages impaires, et `2` les paires.
 - `Copies` : de `1` à `32767`, en nombre entier ou en chiffres dans un texte.
 - `Collate` : `false`. Omis, il garde la dernière valeur donnée dans la session.
 - `Background` : `false`, qui ne change rien.
 - `Item` : `0`, le document sans ses marques. Celui qui en a n'a pas de PDF.
+
+Les pages que le document n'a pas sont ignorées. S'il n'en reste aucune, la réponse est l'erreur `no-page`. Un document qui ne [numérote pas ses pages de 1 à n](compatibility-matrix.md#impression) ne s'imprime qu'en entier.
 
 ### Fermer un document
 
@@ -255,6 +261,7 @@ Seule opération sans jeton. Réponse en cinq secondes au plus : `{"ready": true
 | `unknown-export-format` | 422 | `0x80070057` | Format qu'`ExportAsFixedFormat` ne connaît pas |
 | `not-a-number` | 422 | `0x800A141A` | `Copies` qui est un mot. Un texte comme `"-1"` ou `"2,5"` reçoit `not-compared` |
 | `wrong-number-of-copies` | 422 | `0x800A141C` | `Copies` hors de 1 à 32767 |
+| `no-page` | 422 | `0x800A1415` | Choix qui ne désigne aucune page du document. Word n'imprime alors rien, parfois sans erreur |
 | `internal-error` | 500 | `0x80004005` | Erreur imprévue, notée dans le journal du proxy. L'opération a pu être appliquée |
 | `not-compared` | 501 | `0x80004001` | Demande dont le résultat n'est pas garanti identique à celui de Word. Le message dit pourquoi, et le document n'a pas changé |
 | `engine-failure` | 502 | `0x80004005` | Le moteur s'est arrêté ou ne répond pas. Le document est fermé |

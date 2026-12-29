@@ -15,14 +15,27 @@ sealed class PrintSettings
     /// <summary>Un exemplaire entier après l'autre, et non chaque page autant de fois.</summary>
     public bool Collate { get; set; }
 
+    /// <summary>Les pages à imprimer, dans l'ordre, par suites : la première, la dernière et le pas.</summary>
+    public int[][] Pages { get; set; }
+
+    /// <summary>Donne ces pages une à une, comptées à partir de 0.</summary>
+    public int[] ListPages()
+    {
+        return Pages.SelectMany(run => Enumerable.Range(0, (run[1] - run[0]) / run[2] + 1)
+            .Select(place => run[0] + place * run[2] - 1)).ToArray();
+    }
+
     /// <summary>
-    /// Donne les pages de tous les exemplaires, dans l'ordre où elles s'impriment. En recto verso, une feuille a deux
+    /// Donne ces pages pour tous les exemplaires, dans l'ordre où elles s'impriment. En recto verso, une feuille a deux
     /// côtés : le dernier peut rester blanc, pour qu'un exemplaire ne commence pas au dos du précédent.
     /// </summary>
-    public IEnumerable<(int Page, bool IsBlank)> Arrange(int pages, int sides)
+    public IEnumerable<(int Page, bool IsBlank)> Arrange(int sides)
     {
-        var copy = Enumerable.Range(0, (pages + sides - 1) / sides).Select(
-            sheet => Enumerable.Range(sheet * sides, sides).Select(page => (Math.Min(page, pages - 1), page >= pages)));
+        int[] pages = ListPages();
+        int count = pages.Length;
+        var copy = Enumerable.Range(0, (count + sides - 1) / sides).Select(
+            sheet => Enumerable.Range(sheet * sides, sides).Select(
+                place => (pages[Math.Min(place, count - 1)], place >= count)));
         var sheets = Collate
             ? Enumerable.Repeat(copy, Copies).SelectMany(one => one)
             : copy.SelectMany(sheet => Enumerable.Repeat(sheet, Copies));
@@ -43,19 +56,19 @@ static class Printing
     static readonly string[] askingPorts = { "PORTPROMPT:", "FILE:", "XPSPort:", "SHRFAX:" };
 
     /// <summary>
-    /// Imprime toutes les pages d'un PDF sur l'imprimante par défaut de Windows, et rend la main quand Windows les a
+    /// Imprime les pages choisies d'un PDF sur l'imprimante par défaut de Windows, et rend la main quand Windows les a
     /// toutes reçues. `title` s'affiche dans la file d'attente de l'imprimante.
     /// </summary>
     public static void Print(byte[] pdf, PrintSettings settings, string title)
     {
+        Journal.Note("pages", settings.ListPages().Length);
         Journal.Note("copies", settings.Copies);
         var progress = new AutoResetEvent(false);
         var abandon = new CancellationTokenSource();
-        WindowsPages pages = null;
         // Dans un autre fil, car un appel à Windows peut ne jamais revenir.
         Task printing = Task.Factory.StartNew(() =>
         {
-            pages = new WindowsPages(pdf);
+            var pages = new WindowsPages(pdf);
             progress.Set();
             Send(pages, settings, title, () => progress.Set(), abandon.Token);
         }, TaskCreationOptions.LongRunning);
@@ -66,10 +79,6 @@ static class Printing
             which = WaitHandle.WaitAny(news, patience);
         }
         while (which == 0);
-        if (pages != null)
-        {
-            Journal.Note("pages", pages.Sizes.Length);
-        }
         if (which == WaitHandle.WaitTimeout)
         {
             abandon.Cancel();
@@ -104,16 +113,18 @@ static class Printing
         // Les exemplaires sont faits ici. Bien des pilotes n'en feraient qu'un, ou dans un autre ordre, sans erreur.
         printer.Copies = 1;
         printer.Collate = true;
+        int[] chosen = settings.ListPages();
         // Une fois par format, et non par page : une imprimante peut être longue à donner ses réglages.
-        var sheets = pages.Sizes.Distinct().ToDictionary(page => page, page => ChooseSheet(printer, page));
-        int unfit = Array.FindIndex(pages.Sizes, page => sheets[page] == null);
+        var sheets = chosen.Select(page => pages.Sizes[page]).Distinct()
+            .ToDictionary(size => size, size => ChooseSheet(printer, size));
+        int unfit = Array.FindIndex(chosen, page => sheets[pages.Sizes[page]] == null);
         if (unfit >= 0)
         {
-            throw new WordError(WordError.Refused, $"La page {unfit + 1} n'a pas le format de la feuille par défaut de "
-                + "l'imprimante : rien n'a été imprimé.");
+            throw new WordError(WordError.Refused, $"La page {chosen[unfit] + 1} n'a pas le format de la feuille par "
+                + "défaut de l'imprimante : rien n'a été imprimé.");
         }
         bool isTwoSided = settings.Copies > 1 && printer.Duplex is Duplex.Vertical or Duplex.Horizontal;
-        pages.Print(printer, settings.Arrange(pages.Sizes.Length, isTwoSided ? 2 : 1), sheets, title, job =>
+        pages.Print(printer, settings.Arrange(isTwoSided ? 2 : 1), sheets, title, job =>
         {
             if (queue.IsBeingDeleted(job))
             {

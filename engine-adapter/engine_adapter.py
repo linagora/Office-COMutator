@@ -1,9 +1,9 @@
 """Adaptateur moteur : garde un docbuilder allumé pour chaque document ouvert.
 
 Il reçoit du proxy des ordres littéraux : ouvrir, remplacer dans le corps, ramener la sélection au début, chercher à
-partir d'elle, écrire à sa place, dire le mode de compatibilité, contrôler avant d'imprimer, enregistrer, fermer. Les
-règles de Word restent dans le proxy. Seul à lire les documents, l'adaptateur moteur refuse ceux que le moteur ne
-rendrait pas comme Word. Son conteneur n'a pas de réseau : il écoute en HTTP sur un socket Unix.
+partir d'elle, écrire à sa place, dire le mode de compatibilité, contrôler avant d'imprimer, enregistrer, compter les
+pages, fermer. Les règles de Word restent dans le proxy. Seul à lire les documents, l'adaptateur moteur refuse ceux que
+le moteur ne rendrait pas comme Word. Son conteneur n'a pas de réseau : il écoute en HTTP sur un socket Unix.
 """
 
 import contextlib
@@ -27,7 +27,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from socketserver import ThreadingMixIn, UnixStreamServer
 
-from checks import TooLarge, Unsupported, is_sound_pdf, read_kind
+from checks import TooLarge, Unsupported, count_pages, is_sound_pdf, read_kind
 from drawings import read_drawings
 from fields import NOT_IN_DATES, body_dates, check_new_document
 from fonts import SYMBOL_FONTS, check_characters, read_index
@@ -36,7 +36,7 @@ from old_format import check_conversion, is_old_format, read_original, refuse_ot
 from parts import as_docx, with_parts
 from pdf_fonts import correct_pdf
 from preparation import prepared_parts
-from printing import check_template
+from printing import check_page_numbers, check_template
 from settings import read_compatibility_mode
 from web_hidden import check_web_hidden, read_web_hidden
 from xml_data import put_back, set_aside
@@ -160,6 +160,8 @@ class Document:
         self.process = None
         self.process_lock = threading.Lock()
         self.commands = 0
+        # Celui du dernier PDF, que `save` relève.
+        self.page_count = None
 
     def convert(self, doc):
         """Convertit un modèle dans l'ancien format de Word, et renvoie le contenu du DOCX."""
@@ -283,6 +285,7 @@ class Document:
         if extension == "docx" and read_kind(content) == "docx":
             return with_parts(content, put_back(content, self.xml_data))
         if extension == "pdf" and is_sound_pdf(content):
+            self.page_count = count_pages(content)
             try:
                 return correct_pdf(content)
             except Exception:
@@ -445,8 +448,13 @@ class Handler(BaseHTTPRequestHandler):
                 return json.dumps(read_compatibility_mode(document.template)).encode()
             case "check-printing":
                 return json.dumps(document.check_printing()).encode()
+            case "check-page-numbers":
+                # Aucun remplacement ne les change.
+                check_page_numbers(document.template)
             case "save":
                 return document.save(**json.loads(content))
+            case "count-pages":
+                return json.dumps(document.page_count).encode()
             case "close":
                 close(name)
         return b""

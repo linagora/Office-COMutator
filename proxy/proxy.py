@@ -125,19 +125,26 @@ EXPORT = {
     "BitmapMissingFonts": [None, True],
     "UseISO19005_1": [None, False],
 }
-# `Document.PrintOut`, pour imprimer tout le document. `read_copies` lit aussi `Copies`.
+# Un numéro de page, une suite de pages, puis un choix, comme « 2,4-6;9- ». Un texte sans chiffre n'en désigne aucune.
+PAGE = "[1-9][0-9]{0,4}"
+PAGE_RUN = f"({PAGE}(-({PAGE})?)?|-{PAGE})"
+PAGE_CHOICE = re.compile(f"(?=.{{1,255}}$){PAGE_RUN}([,;] ?{PAGE_RUN})*")
+NO_PAGE = re.compile("[^0-9]*")
+# `Document.PrintOut`. `read_copies` lit aussi `Copies`, et `choose_pages` les arguments qui choisissent des pages.
 PRINT = {
     # L'adaptateur COM attend toujours que Windows ait reçu toutes les pages.
     "Background": [None, True, False],
     "Append": [None, False],
-    "Range": [None, 0],
+    # 0 prend tout le document, 3 les pages de `From` à `To`, et 4 celles que nomme `Pages`.
+    "Range": [None, 0, 3, 4],
     "OutputFileName": [None, ""],
-    "From": [None, ""],
-    "To": [None, ""],
+    "From": [None, "", re.compile(f"0|{PAGE}")],
+    "To": [None, "", re.compile(PAGE)],
     # 7 ajoute les marques de révision et les commentaires. Aucun document imprimable n'en a.
     "Item": [None, 0, 7],
-    "Pages": [None, ""],
-    "PageType": [None, 0],
+    "Pages": [None, NO_PAGE, PAGE_CHOICE],
+    # 1 ne garde que les pages impaires, et 2 les paires.
+    "PageType": [None, 0, 1, 2],
     "PrintToFile": [None, False],
     "Collate": [None, True, False],
     "ActivePrinterMacGX": [None, ""],
@@ -175,6 +182,7 @@ ERRORS = {
     "unknown-export-format": (422, "0x80070057", "ExportAsFixedFormat ne connaît pas ce format."),
     "not-a-number": (422, "0x800A141A", "{} n'est pas un nombre."),
     "wrong-number-of-copies": (422, "0x800A141C", "Copies doit être un nombre de 1 à 32767."),
+    "no-page": (422, "0x800A1415", "La demande ne désigne aucune page du document."),
     "internal-error": (500, "0x80004005", "Erreur imprévue : voir le journal du proxy."),
     "not-compared": (501, "0x80004001", "Demande refusée, faute de garantie d'un résultat identique à Word : {}."),
     "engine-failure": (502, "0x80004005", "Le moteur a échoué ou ne répond pas."),
@@ -368,6 +376,40 @@ def read_copies(copies):
     return int(copies)
 
 
+def choose_pages(arguments, count):
+    """Renvoie les pages que demande une impression, dans l'ordre, en suites [début, fin, pas].
+
+    Le document a `count` pages, numérotées à partir de 1. Celles qu'il n'a pas sont ignorées, comme dans Word.
+    """
+    match arguments.get("Range"):
+        case 3:
+            choice = f"{arguments.get('From', '')}-{arguments.get('To', '')}"
+        case 4:
+            choice = arguments.get("Pages", "")
+        case _:
+            choice = "1-"
+    runs = [] if NO_PAGE.fullmatch(choice) else [read_run(run, count) for run in re.split("[,;] ?", choice)]
+    if page_type := int(arguments.get("PageType") or 0):
+        # Une page sur deux, à partir de la première impaire, ou de la première paire.
+        runs = [run[(run.start + page_type) % 2 :: 2] for run in runs]
+    if not any(runs):
+        # Quand toutes sont après la fin, Word n'imprime rien et ne le dit pas.
+        raise Refusal("no-page")
+    return [[run[0], run[-1], run.step] for run in runs if run]
+
+
+def read_run(run, count):
+    """Renvoie les pages d'un document que désigne « 3 », « 3-5 », « 5-3 », « 3- » ou « -3 »."""
+    first, dash, last = run.partition("-")
+    start = int(first or 1)
+    end = int(last) if last else count if dash else start
+    if last and end < start:
+        if start > count:
+            raise Refusal("not-compared", "suite à l'envers qui commence après la dernière page")
+        return range(start, end - 1, -1)
+    return range(max(start, 1), min(end, count) + 1)
+
+
 class SavedFile(typing.NamedTuple):
     """Un document enregistré, en « docx » ou en « pdf », avec les polices qui manquent au PDF.
 
@@ -498,8 +540,11 @@ class Session:
         """Donne les pages à imprimer, et ce que l'imprimante doit en faire. L'appelant les lui envoie lui-même."""
         copies = read_copies(arguments.pop("Copies", 1))
         self.collate = bool(check(arguments, PRINT).get("Collate", self.collate))
-        pages = self.save(document, "pdf", with_properties=False, for_printer=True)
-        return pages._replace(print_settings={"copies": copies, "collate": self.collate})
+        if arguments.get("Range") or arguments.get("PageType"):
+            self.order(document, "check-page-numbers")
+        pdf = self.save(document, "pdf", with_properties=False, for_printer=True)
+        pages = choose_pages(arguments, json.loads(self.order(document, "count-pages")))
+        return pdf._replace(print_settings={"copies": copies, "collate": self.collate, "pages": pages})
 
     def close(self, document):
         self.order(document, "close")

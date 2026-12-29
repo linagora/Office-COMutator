@@ -52,7 +52,7 @@ flowchart LR
 | `engine-adapter/settings.py` | Mode de compatibilité du modèle |
 | `engine-adapter/web_hidden.py` | Texte masqué dans le seul affichage Web, que Word ne trouve pas avec la sélection |
 | `engine-adapter/parts.py` | Récriture de quelques parties d'un DOCX ; DOTX changé en DOCX |
-| `engine-adapter/printing.py`, `fonts.py` | Contrôles avant un PDF : champs, texte masqué, révisions, graphiques, polices |
+| `engine-adapter/printing.py`, `fonts.py` | Contrôles avant un PDF : champs, texte masqué, révisions, graphiques, polices ; et, avant d'y choisir des pages à imprimer, leur numérotation |
 | `engine-adapter/groups.py` | Texte des groupes de dessins, recopié à part pour ces contrôles |
 | `engine-adapter/drawings.py` | Symboles et polices des SmartArt, des graphiques et des formules : relevés et contrôlés à l'ouverture, puis avant un PDF |
 | `engine-adapter/pdf_fonts.py` | Correction des polices d'un PDF avant de le rendre : le lecteur de Windows les écarterait |
@@ -74,8 +74,8 @@ Une saisie (`Selection.TypeText`) passe par le même code qu'un remplacement, ma
 
 ## Trajet d'une impression
 
-1. L'application cliente appelle `PrintOut`. Le proxy vérifie les arguments, et rend les pages à imprimer dans un PDF, avec le nombre et l'ordre des exemplaires. L'adaptateur COM le garde en mémoire, sans l'écrire sur le poste.
-2. L'adaptateur COM cherche l'imprimante par défaut de Windows, et compare chaque page à sa feuille. Si l'une ne convient pas, il refuse avant d'envoyer quoi que ce soit.
+1. L'application cliente appelle `PrintOut`. Le proxy vérifie les arguments, et rend le document entier dans un PDF, avec la liste des pages à imprimer et le nombre d'exemplaires. L'adaptateur COM le garde en mémoire, sans l'écrire sur le poste.
+2. L'adaptateur COM cherche l'imprimante par défaut de Windows, et compare chacune de ces pages à sa feuille. Si l'une ne convient pas, il refuse avant d'envoyer quoi que ce soit.
 3. Le lecteur de PDF de Windows dessine les pages une à une dans la file d'attente de l'imprimante, pour chaque exemplaire. L'adaptateur COM y met le nom du document, que le service ne connaît pas : il peut se lire depuis d'autres postes si l'imprimante est partagée.
 4. L'application cliente reprend la main quand Windows a tout reçu. Après une minute sans progrès, l'adaptateur COM annule le travail et rend une erreur.
 
