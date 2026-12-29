@@ -38,9 +38,11 @@ MACRO = {
 # Ce qu'on écrit dans ActivePrinter. `{name}` est l'imprimante par défaut de Windows, `{port}` son port, et `{alias}`
 # celui que Windows lui donne dans la session, comme « Ne01: ».
 PRINTERS = (
-    *("{name}", "{name} on {port}", "{name} on {alias}", "{lower}"),
-    # Word refuse ces choix, et garde le dernier qu'il a accepté.
+    # Word ne vérifie pas le port.
+    *("{name}", "{name} on {port}", "{name} on {alias}", "{name} on Ne99:", "{lower}"),
+    # Il refuse ces choix, et garde le dernier qu'il a accepté.
     *("Inconnue", "{name} on", " {name} ", "{name},winspool,{alias}", "{name} sur {alias}", "{name} auf {alias}", 3),
+    *("{name} ON {alias}", "{name}  on {alias}"),
 )
 
 # Les sections de chaque document, avec leur nombre de pages et le numéro de la première, puis ce qu'on y demande.

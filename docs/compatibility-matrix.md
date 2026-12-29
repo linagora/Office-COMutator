@@ -674,7 +674,7 @@ Ces contrôles ne voient pas tout : des lettres accentuées qui n'ont pas la mê
 
 Comme avec Word :
 
-- `Application.ActivePrinter` (66) donne le nom de l'imprimante, sans son port. On y écrit ce nom, sans tenir compte des majuscules, ou `nom on port` : son port réel, ou celui que Windows lui donne dans la session, comme `Ne01:`. Un texte vide revient à l'imprimante par défaut. Tout autre texte donne l'erreur `0x800A1460` et garde le dernier choix ;
+- `Application.ActivePrinter` (66) donne le nom de l'imprimante, sans son port. On y écrit ce nom, sans tenir compte des majuscules, ou `nom on port`, comme `nom on Ne01:`, avec `on` en minuscules et une seule espace de chaque côté. Le port n'est pas vérifié. Un texte vide revient à l'imprimante par défaut. Tout autre texte donne l'erreur `0x800A1460` et garde le dernier choix ;
 - `Application.PrintOut` imprime le document actif, avec l'appel qu'écrit l'enregistreur de macros. Ses arguments suivent les règles de `Document.PrintOut` : Word n'a pas été interrogé avec d'autres valeurs que celles de cet appel ;
 - `Options.PrintBackground` (37) vaut `True` au départ, et garde la valeur écrite. `Application.BackgroundPrintingStatus` (86) se lit, même sans document, et ne s'écrit pas ;
 - les 18 arguments de `Document.PrintOut` peuvent être omis, ou donnés à leur [valeur par défaut](api.md#donner-les-pages-à-imprimer) ;
@@ -695,7 +695,6 @@ Le reste est voulu :
 |---|---|---|
 | Imprimante au départ | dans un essai, celle qu'il avait la fois d'avant, alors que Windows venait d'en changer | toujours celle par défaut de Windows |
 | Imprimante choisie par `ActivePrinter` | devient aussi celle par défaut de Windows, [d'après Microsoft](https://learn.microsoft.com/en-us/office/vba/api/word.application.activeprinter) | ne sert qu'à cette session |
-| Nom d'une imprimante suivi d'un port qui n'est pas le sien | non comparé | erreur `0x800A1460` |
 | Moment où `PrintOut` rend la main | aussitôt, sauf avec `Background=False`. Quitter Word à ce moment-là perd l'impression, sans erreur | quand Windows a reçu toutes les pages, quels que soient `Background` et `Options.PrintBackground` : rien n'est perdu, et un échec se voit. `BackgroundPrintingStatus` vaut donc toujours `0` |
 | `Application.PrintOut` avec le nom d'un fichier (`FileName`) | non comparé | refusé |
 | Plusieurs exemplaires | avec `Collate=True`, répète lui-même les pages. Sinon, laisse faire l'imprimante, qui peut [perdre cette demande](adr/0008-pages-dessinees-par-windows.md#conséquences) sans erreur | envoie toujours les pages de chaque exemplaire, dans l'ordre demandé : deux exemplaires prennent deux fois plus de temps. Une imprimante qui agrafe devrait les prendre pour un seul document |
