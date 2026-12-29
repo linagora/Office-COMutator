@@ -142,7 +142,7 @@ public sealed class WordDocument : ComObject
         }
         var (pdf, settings) = Ask(() => session.Print(identifier, arguments));
         // Un document perd son nom si son PDF est enregistré avant lui : voir WritePdf.
-        Printing.Print(pdf, settings, Name == "" ? "Document" : Name);
+        Printing.Print(pdf, settings, Name == "" ? "Document" : Name, Application.ChosenPrinter);
     }
 
     public void Close(Dictionary<string, object> arguments)

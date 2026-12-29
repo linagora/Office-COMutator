@@ -17,6 +17,9 @@ public interface _Application
     [DispId(24)]
     string Version { get; }
 
+    [DispId(66), TextOnly]
+    string ActivePrinter { get; set; }
+
     [DispId(23)]
     bool Visible { get; set; }
 

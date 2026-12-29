@@ -32,7 +32,8 @@ L'adaptateur COM sert les applications qui ouvrent un modèle ou en tirent un no
 | `Document.SaveAs2`, `SaveAs` | DOCX (`12`, `16`) et PDF (`17`) | Autres formats refusés. Une partie de la mise en forme se perd | [Enregistrement](#enregistrement), [mise en forme](#mise-en-forme-perdue-par-les-moteurs) |
 | `Document.Save` | DOCX, dans le fichier du document | En lecture seule, une erreur au lieu d'une fenêtre. Refusé pour un nouveau document sans fichier, et pour un `.doc` | [`Save`](#save-et-arguments-courants), [`.doc` ouvert](#doc-ouvert) |
 | `Document.ExportAsFixedFormat` | PDF (`17`) du document entier | XPS et choix de pages refusés. Le PDF de certains documents est refusé, et les lignes changent de place si une police manque | [PDF](#pdf) |
-| `Document.PrintOut` | Le document entier ou un choix de pages, en un ou plusieurs exemplaires, sur l'imprimante par défaut de Windows | Rend la main quand Windows a reçu toutes les pages. La sélection, la page courante et l'impression dans un fichier sont refusées. De même pour un choix dans un document qui ne numérote pas ses pages de 1 à n, et pour une page qui n'a pas le format des feuilles de l'imprimante | [Impression](#impression) |
+| `Application.ActivePrinter` | Lecture et écriture | Le choix ne vaut que pour cette session. Word changerait aussi l'imprimante par défaut de Windows | [Impression](#impression) |
+| `Document.PrintOut` | Le document entier ou un choix de pages, en un ou plusieurs exemplaires | Rend la main quand Windows a reçu toutes les pages. La sélection, la page courante et l'impression dans un fichier sont refusées. De même pour un choix dans un document qui ne numérote pas ses pages de 1 à n, et pour une page qui n'a pas le format des feuilles de l'imprimante | [Impression](#impression) |
 | `Document.Close`, `Application.Quit` | Sans enregistrer (`SaveChanges=0`, ou omis si rien ne serait perdu) | Refusés quand Word enregistrerait, ou poserait une question à l'écran | [Fermeture](#fermeture-sans-savechanges) |
 | Erreurs de ces appels | Celles de Word | Quelques codes diffèrent, et les messages sont en français | [Erreurs](#erreurs) |
 | Tout le reste, dont les signets (`Bookmarks`), les champs (`Fields`) et les tableaux (`Tables`) | Non | Erreur `0x80020006`, comme pour un membre que Word n'a pas. Le [journal](../README.md#lire-le-journal) le nomme | |
@@ -343,6 +344,8 @@ Un DOCX nommé en `.doc`, comme [ceux du service](#enregistrement), s'ouvre et s
 | Modèle dont l'extension annonce un autre contenu : `.docx`, `.dotx`, `.docm` ou `.dotm` | `0x80020009` | `0x800A141F` | comme Word |
 | La même, sur un `.doc` | `0x80020009` | `0x800A1898` | comme Word |
 | Remplacement dans un document protégé contre les modifications | `0x80020009` | `0x800A11FD` | modèle refusé dès l'ouverture |
+| Imprimante inconnue écrite dans `ActivePrinter` | `0x80020009` | `0x800A1460` | comme Word |
+| Nombre écrit dans `ActivePrinter` | `0x80020005` | | comme Word |
 | `PrintOut` d'un document ouvert avec `Visible=False` | `0x80020009` | `0x800A11FD` | comme Word |
 | `Copies` hors de 1 à 32767 | `0x80020009` | `0x800A141C` | comme Word |
 | `Copies` qui est un mot | `0x80020009` | `0x800A141A` | comme Word |
@@ -665,10 +668,11 @@ Ces contrôles ne voient pas tout : des lettres accentuées qui n'ont pas la mê
 
 ### Impression
 
-`PrintOut` imprime sur l'imprimante par défaut de Windows, avec les réglages que l'utilisateur lui a donnés : recto verso, couleur, bac. Les pages sont celles du [PDF](#pdf) : un document dont le PDF est refusé ne s'imprime pas non plus. Ne s'imprime pas, de même, un document dont une police n'a pas pu être [corrigée pour Windows](findings.md#limites-constatées), qui mettrait Arial à la place.
+`PrintOut` imprime sur l'imprimante par défaut de Windows, ou sur celle que l'application cliente a choisie, avec les réglages que l'utilisateur lui a donnés : recto verso, couleur, bac. Les pages sont celles du [PDF](#pdf) : un document dont le PDF est refusé ne s'imprime pas non plus. Ne s'imprime pas, de même, un document dont une police n'a pas pu être [corrigée pour Windows](findings.md#limites-constatées), qui mettrait Arial à la place.
 
 Comme avec Word :
 
+- `Application.ActivePrinter` (66) donne le nom de l'imprimante, sans son port. On y écrit ce nom, sans tenir compte des majuscules, ou `nom on port` : son port réel, ou celui que Windows lui donne dans la session, comme `Ne01:`. Un texte vide revient à l'imprimante par défaut. Tout autre texte donne l'erreur `0x800A1460` et garde le dernier choix ;
 - les 18 arguments peuvent être omis, ou donnés à leur [valeur par défaut](api.md#donner-les-pages-à-imprimer) ;
 - les pages se choisissent de `From` à `To` (`Range=3`), dans une liste comme `Pages="2,4-5"` (`Range=4`), ou une sur deux (`PageType`). L'ordre et les répétitions sont gardés, comme dans `4,2`, `5-4` et `2,2`, et les pages après la fin ignorées. Un choix vide ou sans aucun chiffre donne l'erreur `0x800A1415`. Les demandes plus longues, comme `5-4,1,1`, suivent les mêmes règles, sans avoir été comparées ;
 - `Copies` va de 1 à 32767, en nombre entier ou en chiffres dans un texte. Un autre nombre entier donne l'erreur `0x800A141C`, et un mot `0x800A141A`. Le reste est refusé, comme `2.6`, dont Word fait 2 ;
@@ -683,6 +687,9 @@ Le reste est voulu :
 
 | Situation | Word | Adaptateur COM |
 |---|---|---|
+| Imprimante au départ | dans un essai, celle qu'il avait la fois d'avant, alors que Windows venait d'en changer | toujours celle par défaut de Windows |
+| Imprimante choisie par `ActivePrinter` | devient aussi celle par défaut de Windows, [d'après Microsoft](https://learn.microsoft.com/en-us/office/vba/api/word.application.activeprinter) | ne sert qu'à cette session |
+| Nom d'une imprimante suivi d'un port qui n'est pas le sien | non comparé | erreur `0x800A1460` |
 | Moment où `PrintOut` rend la main | aussitôt, sauf avec `Background=False`. Quitter Word à ce moment-là perd l'impression, sans erreur | quand Windows a reçu toutes les pages, quel que soit `Background` : rien n'est perdu, et un échec se voit |
 | Plusieurs exemplaires | avec `Collate=True`, répète lui-même les pages. Sinon, laisse faire l'imprimante, qui peut [perdre cette demande](adr/0008-pages-dessinees-par-windows.md#conséquences) sans erreur | envoie toujours les pages de chaque exemplaire, dans l'ordre demandé : deux exemplaires prennent deux fois plus de temps. Une imprimante qui agrafe devrait les prendre pour un seul document |
 | Plusieurs exemplaires en recto verso | non comparé | chacun commence sur une nouvelle feuille : le dos de la dernière peut rester blanc. Avec `Collate=False`, c'est chaque feuille qui sort autant de fois. Pas encore essayé avec une imprimante |
@@ -694,10 +701,12 @@ Le reste est voulu :
 | Suite à l'envers qui commence après la fin, comme `9-4` dans cinq pages | non comparé | refusé |
 | Imprimante qui demande un nom de fichier ou un numéro à l'écran, comme « Microsoft Print to PDF » | non comparé | refusé, sans fenêtre |
 | Page qui n'a pas le format de la feuille par défaut de l'imprimante, à 2 mm près, dans un sens ou dans l'autre | cherche une autre feuille, ou coupe la page | refusé, et aucune page n'est imprimée |
-| Aucune imprimante par défaut | non comparé | erreur `0x800A1460`, celle de Word pour une imprimante inconnue |
+| Aucune imprimante par défaut, ou imprimante choisie que Windows n'a plus | non comparé | erreur `0x800A1460`, celle de Word pour une imprimante inconnue |
 | Imprimante qui ne répond plus | non comparé | erreur `0x80004005` après une minute sans progrès. Le travail est annulé, mais des pages ont pu sortir |
 | Travail supprimé de la file pendant l'envoi | non comparé | erreur `0x80004005` |
 | DOCX enregistré ensuite | garde la date de la dernière impression | ne la garde pas |
+
+Windows peut aussi gérer lui-même l'imprimante par défaut : il prend alors [la dernière employée](https://support.microsoft.com/en-us/windows/set-a-default-printer-in-windows-e10cf8b8-e596-b102-bf84-c41022b5036f), quel que soit le logiciel. Dans ce cas, imprimer sur une autre imprimante peut la changer.
 
 « Imprimé » veut dire que Windows a reçu toutes les pages, et non que le papier est sorti.
 

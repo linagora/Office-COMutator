@@ -52,14 +52,55 @@ static class Printing
     // Sans progrès pendant ce temps, l'impression est abandonnée.
     static readonly TimeSpan patience = TimeSpan.FromMinutes(1);
 
+    // L'erreur de Word pour une imprimante qu'il ne trouve pas.
+    const uint UnknownPrinter = 0x800A1460;
+
     // Avec ces ports, Windows demande à l'écran un nom de fichier ou un numéro de télécopie.
     static readonly string[] askingPorts = { "PORTPROMPT:", "FILE:", "XPSPort:", "SHRFAX:" };
 
     /// <summary>
-    /// Imprime les pages choisies d'un PDF sur l'imprimante par défaut de Windows, et rend la main quand Windows les a
-    /// toutes reçues. `title` s'affiche dans la file d'attente de l'imprimante.
+    /// Renvoie le nom de l'imprimante que ce texte désigne dans Word : son nom, seul ou suivi de « on » et d'un de ses
+    /// ports.
     /// </summary>
-    public static void Print(byte[] pdf, PrintSettings settings, string title)
+    public static string FindPrinter(string text)
+    {
+        string found = PrinterSettings.InstalledPrinters.Cast<string>().FirstOrDefault(name => IsNamed(text, name))
+            ?? throw new WordError(UnknownPrinter, "Windows n'a pas d'imprimante de ce nom.");
+        // Word garde les majuscules qu'on lui donne.
+        return text.Substring(0, found.Length);
+    }
+
+    static bool IsNamed(string text, string name)
+    {
+        const string on = " on ";
+        if (!text.StartsWith(name, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+        string end = text.Substring(name.Length);
+        return end == "" || (end.StartsWith(on, StringComparison.Ordinal) && HasPort(name, end.Substring(on.Length)));
+    }
+
+    static bool HasPort(string name, string port)
+    {
+        using var queue = new PrinterQueue(name);
+        return queue.ReadPorts().Contains(port, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Donne les réglages d'une imprimante, ou de celle par défaut de Windows si `name` est null.</summary>
+    public static PrinterSettings ReadSettings(string name)
+    {
+        var printer = new PrinterSettings { PrinterName = name };
+        return printer.IsValid ? printer : throw new WordError(UnknownPrinter, name == null
+            ? "Windows n'a pas d'imprimante par défaut, ou elle ne répond pas."
+            : "L'imprimante choisie n'existe plus, ou ne répond pas.");
+    }
+
+    /// <summary>
+    /// Imprime les pages choisies d'un PDF, et rend la main quand Windows les a toutes reçues. `title` s'affiche dans
+    /// la file d'attente. Si `printer` est null, c'est celle de l'imprimante par défaut de Windows.
+    /// </summary>
+    public static void Print(byte[] pdf, PrintSettings settings, string title, string printer)
     {
         Journal.Note("pages", settings.ListPages().Length);
         Journal.Note("copies", settings.Copies);
@@ -70,7 +111,7 @@ static class Printing
         {
             var pages = new WindowsPages(pdf);
             progress.Set();
-            Send(pages, settings, title, () => progress.Set(), abandon.Token);
+            Send(pages, settings, title, ReadSettings(printer), () => progress.Set(), abandon.Token);
         }, TaskCreationOptions.LongRunning);
         var news = new[] { progress, ((IAsyncResult)printing).AsyncWaitHandle };
         int which;
@@ -96,14 +137,9 @@ static class Printing
         }
     }
 
-    static void Send(
-        WindowsPages pages, PrintSettings settings, string title, Action advance, CancellationToken abandoned)
+    static void Send(WindowsPages pages, PrintSettings settings, string title, PrinterSettings printer, Action advance,
+        CancellationToken abandoned)
     {
-        var printer = new PrinterSettings();
-        if (!printer.IsValid)
-        {
-            throw new WordError(0x800A1460, "Windows n'a pas d'imprimante par défaut, ou elle ne répond pas.");
-        }
         using var queue = new PrinterQueue(printer.PrinterName);
         if (queue.ReadPorts().Intersect(askingPorts, StringComparer.OrdinalIgnoreCase).Any())
         {

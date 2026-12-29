@@ -11,12 +11,13 @@ import sys
 import threading
 from pathlib import Path
 
+import win32api
 import win32print
 from damaged_docx import damaged
 from installed_adapter import refuse_if_named_word, wait_until
 from probe_objects import cancel_windows
 from probe_word import OMITTED
-from word_answers import WORD, Program
+from word_answers import WORD, Program, ask_for_numbers
 
 PRINT = (
     *("Background", "Append", "Range", "OutputFileName", "From", "To", "Item", "Copies", "Pages", "PageType"),
@@ -26,6 +27,14 @@ PRINT = (
 # L'appel de la bibliothèque Word d'AutoIt, puis celui d'un programme qui donne tout.
 AUTOIT = dict(zip(PRINT, (False, False, 0, "", "", "", 0, 1, "", 0, 0, True), strict=False))
 EVERY_ARGUMENT = dict(zip(PRINT, (*AUTOIT.values(), "", False, 0, 0, 0, 0), strict=True))
+
+# Ce qu'on écrit dans ActivePrinter. `{name}` est l'imprimante par défaut de Windows, `{port}` son port, et `{alias}`
+# celui que Windows lui donne dans la session, comme « Ne01: ».
+PRINTERS = (
+    *("{name}", "{name} on {port}", "{name} on {alias}", "{lower}"),
+    # Word refuse ces choix, et garde le dernier qu'il a accepté.
+    *("Inconnue", "{name} on", " {name} ", "{name},winspool,{alias}", "{name} sur {alias}", "{name} auf {alias}", 3),
+)
 
 # Les sections de chaque document, avec leur nombre de pages et le numéro de la première, puis ce qu'on y demande.
 # Ne jamais essayer Copies="" dans Word : il imprimerait sans fin.
@@ -97,8 +106,21 @@ class Queue:
     def __init__(self, program):
         self.program, self.name = program, win32print.GetDefaultPrinter()
         self.printer = win32print.OpenPrinter(self.name)
-        if not re.match(r"[A-Za-z]:\\", win32print.GetPrinter(self.printer, 2)["pPortName"]):
+        port = win32print.GetPrinter(self.printer, 2)["pPortName"]
+        if not re.match(r"[A-Za-z]:\\", port):
             raise RuntimeError("L'imprimante par défaut n'écrit pas dans un fichier : ses pages sortiraient.")
+        _, alias = win32api.GetProfileVal("devices", self.name, "").split(",")
+        self.names = {"name": self.name, "lower": self.name.lower(), "port": port, "alias": alias}
+
+    def choose(self, text):
+        """Écrit dans ActivePrinter, puis le relit."""
+        self.program.application.ActivePrinter = text.format(**self.names) if isinstance(text, str) else text
+        return self.read()
+
+    def read(self):
+        """Lit ActivePrinter, et remplace par `{name}` ou `{lower}` le nom de l'imprimante de ce poste."""
+        given = self.program.application.ActivePrinter
+        return next((f"{{{key}}}" for key, name in self.names.items() if name == given), given)
 
     def check(self):
         """Avant chaque impression : Word a sa propre imprimante, qui n'est pas toujours celle de Windows."""
@@ -139,6 +161,12 @@ def main(name, fixtures):
         program.ask(case, lambda: print_only(document, **arguments), queue.empty)
 
     try:
+        ask_for_numbers(program, "Application", program.application, ("ActivePrinter",))
+        program.ask("ActivePrinter au départ", queue.read)
+        for text in PRINTERS:
+            program.ask(f"ActivePrinter = {text!r}", lambda text=text: queue.choose(text))
+        program.ask("ActivePrinter après ces refus", queue.read)
+        program.ask("ActivePrinter = ''", lambda: queue.choose(""))
         for file, (sections, questions) in DOCUMENTS.items():
             (folder / file).write_bytes(numbered(template, sections))
             document = program.open(str(folder / file), False, True)

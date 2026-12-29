@@ -365,23 +365,27 @@ for ($number = 0; $number -lt $document.PageCount; $number++) {
 """
 
 
-# Une imprimante de Windows, qui écrit dans un fichier au lieu de demander son nom. Ses travaux restent dans sa file.
-PRINTER = "Essai d'Office-COMutator"
-ADD_PRINTER = """
-param($name, $file)
+# Deux imprimantes de Windows. Chacune écrit dans un fichier du dossier donné, au lieu de demander son nom, et garde ses
+# travaux dans sa file.
+PRINTER, OTHER_PRINTER = "Essai d'Office-COMutator", "Autre essai d'Office-COMutator"
+ADD_PRINTERS = """
+param($folder, $first, $second)
 $ErrorActionPreference = "Stop"
 Add-PrinterDriver "Microsoft Print To PDF"
-Add-PrinterPort $file
-Add-Printer $name -DriverName "Microsoft Print To PDF" -PortName $file -KeepPrintedJobs
-Set-PrintConfiguration $name -PaperSize A4
+foreach ($name in $first, $second) {
+    $file = Join-Path $folder "$name.pdf"
+    Add-PrinterPort $file
+    Add-Printer $name -DriverName "Microsoft Print To PDF" -PortName $file -KeepPrintedJobs
+    Set-PrintConfiguration $name -PaperSize A4
+}
 """
-REMOVE_PRINTER = """
-param($name, $file)
+REMOVE_PRINTERS = """
+param($folder, $first, $second)
 $ErrorActionPreference = "Stop"
-Remove-Printer $name
-# Windows tient parfois le port plus longtemps que l'imprimante.
+$first, $second | ForEach-Object { Remove-Printer $_ }
+# Windows tient parfois un port plus longtemps que son imprimante.
 Restart-Service Spooler -Force
-Remove-PrinterPort $file
+$first, $second | ForEach-Object { Remove-PrinterPort (Join-Path $folder "$_.pdf") }
 """
 
 
@@ -625,6 +629,25 @@ def suspended_spooler():
         yield lambda: ctypes.windll.ntdll.NtSuspendProcess(int(spooler))
     finally:
         ctypes.windll.ntdll.NtResumeProcess(int(spooler))
+
+
+@contextlib.contextmanager
+def lasting_default_printer():
+    """Empêche Windows de changer l'imprimante par défaut pour la dernière employée, comme le fait Windows 11."""
+    windows, name = r"Software\Microsoft\Windows NT\CurrentVersion\Windows", "LegacyDefaultPrinterMode"
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, windows, access=winreg.KEY_ALL_ACCESS) as key:
+        try:
+            former, kind = winreg.QueryValueEx(key, name)
+        except FileNotFoundError:
+            former = None
+        winreg.SetValueEx(key, name, 0, winreg.REG_DWORD, 1)
+        try:
+            yield
+        finally:
+            if former is None:
+                winreg.DeleteValue(key, name)
+            else:
+                winreg.SetValueEx(key, name, 0, kind, former)
 
 
 @contextlib.contextmanager
@@ -1613,39 +1636,46 @@ class PrintTest(FolderTest):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.paper = Path(cls.enterClassContext(tempfile.TemporaryDirectory())).resolve() / "papier.pdf"
+        folder = Path(cls.enterClassContext(tempfile.TemporaryDirectory())).resolve()
+        cls.paper = folder / f"{PRINTER}.pdf"
         try:
             former = win32print.GetDefaultPrinter()
         except RuntimeError:
             # Les machines de GitHub n'ont pas d'imprimante par défaut.
             former = None
-        cls.addClassCleanup(run_script, "System32", "ps1", REMOVE_PRINTER, PRINTER, cls.paper)
-        run_script("System32", "ps1", ADD_PRINTER, PRINTER, cls.paper)
+        cls.addClassCleanup(run_script, "System32", "ps1", REMOVE_PRINTERS, folder, PRINTER, OTHER_PRINTER)
+        run_script("System32", "ps1", ADD_PRINTERS, folder, PRINTER, OTHER_PRINTER)
+        cls.enterClassContext(lasting_default_printer())
         if former:
             cls.addClassCleanup(win32print.SetDefaultPrinter, former)
         win32print.SetDefaultPrinter(PRINTER)
 
     def setUp(self):
         super().setUp()
-        self.printer = win32print.OpenPrinter(PRINTER, {"DesiredAccess": win32print.PRINTER_ALL_ACCESS})
-        self.addCleanup(win32print.ClosePrinter, self.printer)
-        self.addCleanup(self.empty_queue)
-        self.control(win32print.PRINTER_CONTROL_PAUSE)
+        self.printer, self.other_printer = map(self.open_printer, (PRINTER, OTHER_PRINTER))
 
-    def control(self, command):
-        win32print.SetPrinter(self.printer, 0, None, command)
+    def open_printer(self, name):
+        """Met une imprimante en pause. Sa file sera vidée à la fin du test."""
+        printer = win32print.OpenPrinter(name, {"DesiredAccess": win32print.PRINTER_ALL_ACCESS})
+        self.addCleanup(win32print.ClosePrinter, printer)
+        self.addCleanup(self.empty_queue, printer)
+        self.control(win32print.PRINTER_CONTROL_PAUSE, printer)
+        return printer
+
+    def control(self, command, printer=None):
+        win32print.SetPrinter(printer or self.printer, 0, None, command)
 
     def set_port(self, port):
         description = win32print.GetPrinter(self.printer, 2) | {"pPortName": str(port), "pSecurityDescriptor": None}
         win32print.SetPrinter(self.printer, 2, description, 0)
 
-    def jobs(self):
+    def jobs(self, printer=None):
         """Les travaux dans la file d'attente de l'imprimante, y compris ceux qui sont finis."""
-        return win32print.EnumJobs(self.printer, 0, 100, 1)
+        return win32print.EnumJobs(printer or self.printer, 0, 100, 1)
 
-    def empty_queue(self):
-        self.control(win32print.PRINTER_CONTROL_PURGE)
-        self.assertTrue(wait_until(lambda: not self.jobs()), self.jobs())
+    def empty_queue(self, printer):
+        self.control(win32print.PRINTER_CONTROL_PURGE, printer)
+        self.assertTrue(wait_until(lambda: not self.jobs(printer)), self.jobs(printer))
 
     def read_paper(self):
         """Laisse l'imprimante écrire le travail de sa file, et renvoie ses pages, dessinées par Windows."""
@@ -1704,6 +1734,27 @@ class PrintTest(FolderTest):
                 expected = [pages[number - 1] for number in numbers]
                 self.assertLess(largest_difference(self.read_paper(), expected), TOLERANCE)
 
+    def test_prints_on_the_chosen_printer(self):
+        """Pour cette session seulement. L'imprimante par défaut de Windows reste la même."""
+        word = self.start()
+        document = word.Documents.Open(str(TEMPLATE))
+        with_port = f"{OTHER_PRINTER} on {win32print.GetPrinter(self.other_printer, 2)['pPortName']}"
+        for chosen, printed in ((OTHER_PRINTER.lower(), (0, 1)), (with_port, (0, 2)), ("", (1, 2))):
+            with self.subTest(chosen):
+                word.ActivePrinter = chosen
+                document.PrintOut()
+                self.assertEqual((len(self.jobs()), len(self.jobs(self.other_printer))), printed)
+                self.assertEqual(win32print.GetDefaultPrinter(), PRINTER)
+                self.assertEqual(self.start().ActivePrinter, PRINTER)
+
+    def test_never_notes_the_name_of_a_printer(self):
+        start, word = len(read_journal()), self.start()
+        word.ActivePrinter = OTHER_PRINTER
+        word.Documents.Open(str(TEMPLATE)).PrintOut()
+        with self.assertFails(0x80020009, 0x800A1460):
+            word.ActivePrinter = "Bureau de Dupont"
+        self.assertNotRegex(json.dumps(read_journal()[start:]), f"{OTHER_PRINTER}|Dupont")
+
     def test_changes_neither_the_document_nor_saved(self):
         document = self.open()
         document.PrintOut()
@@ -1716,7 +1767,7 @@ class PrintTest(FolderTest):
     def test_answers_like_word_or_refuses(self):
         ours, word = self.ask("printing_answers.py", with_seen=True)
         self.assertEqual(ours.keys(), word.keys())
-        pages_in_word = {case: sum(count for _, count in answer.pop("seen")) for case, answer in word.items()}
+        pages_in_word = {case: sum(count for _, count in answer.pop("seen", ())) for case, answer in word.items()}
         # L'imprimante est en pause : ses travaux attendent, dans l'ordre des questions.
         printed = [case for case, answer in ours.items() if answer == {"result": None}]
         pages = dict(zip(printed, (job["TotalPages"] for job in self.jobs()), strict=True))
