@@ -299,6 +299,7 @@ Comme Word, l'adaptateur COM rend `0x80010108` et `0x800706BA` directement, comm
 | `Document.SaveAs` | de même ; le proxy reçoit la même demande que pour `SaveAs2` |
 | `Document.Save` | rien si `Saved` vaut `True`, sauf pour un [`.doc` ouvert](compatibility-matrix.md#doc-ouvert), refusé ; sinon, comme `SaveAs2` dans le fichier ouvert |
 | `Document.PrintOut` | demander les pages à imprimer, puis les envoyer à l'[imprimante](compatibility-matrix.md#impression), dont la file d'attente montre le nom du document |
+| `Application.PrintOut` | de même, pour le document actif |
 | `Document.Close` | fermer le document |
 | `Application.Quit` | quitter |
 

@@ -28,6 +28,17 @@ static class Files
     }
 
     /// <summary>
+    /// Refuse un nom de fichier ou d'imprimante, sauf vide. Même pour être refusé, il ne part pas au proxy.
+    /// </summary>
+    public static void RefuseName(Dictionary<string, object> arguments, string argument)
+    {
+        if (!string.IsNullOrEmpty(TakeName(arguments, argument)))
+        {
+            throw new WordError(WordError.Refused, argument + " n'est accepté que vide.");
+        }
+    }
+
+    /// <summary>
     /// Donne le chemin complet d'un fichier. Comme dans Word, un nom relatif part de « Documents », et l'extension
     /// n'est ajoutée qu'à un nom sans aucun point.
     /// </summary>

@@ -33,7 +33,8 @@ L'adaptateur COM sert les applications qui ouvrent un modèle ou en tirent un no
 | `Document.Save` | DOCX, dans le fichier du document | En lecture seule, une erreur au lieu d'une fenêtre. Refusé pour un nouveau document sans fichier, et pour un `.doc` | [`Save`](#save-et-arguments-courants), [`.doc` ouvert](#doc-ouvert) |
 | `Document.ExportAsFixedFormat` | PDF (`17`) du document entier | XPS et choix de pages refusés. Le PDF de certains documents est refusé, et les lignes changent de place si une police manque | [PDF](#pdf) |
 | `Application.ActivePrinter` | Lecture et écriture | Le choix ne vaut que pour cette session. Word changerait aussi l'imprimante par défaut de Windows | [Impression](#impression) |
-| `Document.PrintOut` | Le document entier ou un choix de pages, en un ou plusieurs exemplaires | Rend la main quand Windows a reçu toutes les pages. La sélection, la page courante et l'impression dans un fichier sont refusées. De même pour un choix dans un document qui ne numérote pas ses pages de 1 à n, et pour une page qui n'a pas le format des feuilles de l'imprimante | [Impression](#impression) |
+| `Options.PrintBackground`, `Application.BackgroundPrintingStatus` | Le premier en lecture et en écriture, le second en lecture | Le premier ne change rien, et le second vaut toujours `0`. Les autres options manquent | [Impression](#impression) |
+| `Document.PrintOut`, `Application.PrintOut` | Le document entier ou un choix de pages, en un ou plusieurs exemplaires | Rend la main quand Windows a reçu toutes les pages. La sélection, la page courante et l'impression dans un fichier sont refusées. De même pour un choix dans un document qui ne numérote pas ses pages de 1 à n, et pour une page qui n'a pas le format des feuilles de l'imprimante | [Impression](#impression) |
 | `Document.Close`, `Application.Quit` | Sans enregistrer (`SaveChanges=0`, ou omis si rien ne serait perdu) | Refusés quand Word enregistrerait, ou poserait une question à l'écran | [Fermeture](#fermeture-sans-savechanges) |
 | Erreurs de ces appels | Celles de Word | Quelques codes diffèrent, et les messages sont en français | [Erreurs](#erreurs) |
 | Tout le reste, dont les signets (`Bookmarks`), les champs (`Fields`) et les tableaux (`Tables`) | Non | Erreur `0x80020006`, comme pour un membre que Word n'a pas. Le [journal](../README.md#lire-le-journal) le nomme | |
@@ -95,6 +96,7 @@ Dans l'ordre de Word, qui sert aux appels par position :
 - `Document.SaveAs` : les mêmes, sauf `CompatibilityMode`, qui n'existe pas.
 - `Document.ExportAsFixedFormat` : `OutputFileName`, `ExportFormat`, `OpenAfterExport`, `OptimizeFor`, `Range`, `From`, `To`, `Item`, `IncludeDocProps`, `KeepIRM`, `CreateBookmarks`, `DocStructureTags`, `BitmapMissingFonts`, `UseISO19005_1`, `FixedFormatExtClassPtr`.
 - `Document.PrintOut` (446) : `Background`, `Append`, `Range`, `OutputFileName`, `From`, `To`, `Item`, `Copies`, `Pages`, `PageType`, `PrintToFile`, `Collate`, `ActivePrinterMacGX`, `ManualDuplexPrint`, `PrintZoomColumn`, `PrintZoomRow`, `PrintZoomPaperWidth`, `PrintZoomPaperHeight`.
+- `Application.PrintOut` (448) : les mêmes, avec `FileName` après `Collate`, [d'après Microsoft](https://learn.microsoft.com/en-us/office/vba/api/word.application.printout). Seul l'ordre des douze premiers a été relevé.
 - `Document.Close` et `Application.Quit` : `SaveChanges`, `OriginalFormat`, `RouteDocument`.
 - `Document.Range` : `Start`, `End`.
 - `Selection.HomeKey` : `Unit`, `Extend`.
@@ -346,7 +348,7 @@ Un DOCX nommé en `.doc`, comme [ceux du service](#enregistrement), s'ouvre et s
 | Remplacement dans un document protégé contre les modifications | `0x80020009` | `0x800A11FD` | modèle refusé dès l'ouverture |
 | Imprimante inconnue écrite dans `ActivePrinter` | `0x80020009` | `0x800A1460` | comme Word |
 | Nombre écrit dans `ActivePrinter` | `0x80020005` | | comme Word |
-| `PrintOut` d'un document ouvert avec `Visible=False` | `0x80020009` | `0x800A11FD` | comme Word |
+| `PrintOut` d'un document ouvert avec `Visible=False`, ou de `Application` sans document ouvert | `0x80020009` | `0x800A11FD` | comme Word |
 | `Copies` hors de 1 à 32767 | `0x80020009` | `0x800A141C` | comme Word |
 | `Copies` qui est un mot | `0x80020009` | `0x800A141A` | comme Word |
 | Choix de pages vide, ou sans aucun chiffre | `0x80020009` | `0x800A1415` | comme Word |
@@ -673,7 +675,9 @@ Ces contrôles ne voient pas tout : des lettres accentuées qui n'ont pas la mê
 Comme avec Word :
 
 - `Application.ActivePrinter` (66) donne le nom de l'imprimante, sans son port. On y écrit ce nom, sans tenir compte des majuscules, ou `nom on port` : son port réel, ou celui que Windows lui donne dans la session, comme `Ne01:`. Un texte vide revient à l'imprimante par défaut. Tout autre texte donne l'erreur `0x800A1460` et garde le dernier choix ;
-- les 18 arguments peuvent être omis, ou donnés à leur [valeur par défaut](api.md#donner-les-pages-à-imprimer) ;
+- `Application.PrintOut` imprime le document actif, avec l'appel qu'écrit l'enregistreur de macros. Ses arguments suivent les règles de `Document.PrintOut` : Word n'a pas été interrogé avec d'autres valeurs que celles de cet appel ;
+- `Options.PrintBackground` (37) vaut `True` au départ, et garde la valeur écrite. `Application.BackgroundPrintingStatus` (86) se lit, même sans document, et ne s'écrit pas ;
+- les 18 arguments de `Document.PrintOut` peuvent être omis, ou donnés à leur [valeur par défaut](api.md#donner-les-pages-à-imprimer) ;
 - les pages se choisissent de `From` à `To` (`Range=3`), dans une liste comme `Pages="2,4-5"` (`Range=4`), ou une sur deux (`PageType`). L'ordre et les répétitions sont gardés, comme dans `4,2`, `5-4` et `2,2`, et les pages après la fin ignorées. Un choix vide ou sans aucun chiffre donne l'erreur `0x800A1415`. Les demandes plus longues, comme `5-4,1,1`, suivent les mêmes règles, sans avoir été comparées ;
 - `Copies` va de 1 à 32767, en nombre entier ou en chiffres dans un texte. Un autre nombre entier donne l'erreur `0x800A141C`, et un mot `0x800A141A`. Le reste est refusé, comme `2.6`, dont Word fait 2 ;
 - `Collate` omis garde la dernière valeur donnée, `True` au départ. Avec `True`, les exemplaires sortent l'un après l'autre ; avec `False`, chaque page sort autant de fois ;
@@ -690,7 +694,8 @@ Le reste est voulu :
 | Imprimante au départ | dans un essai, celle qu'il avait la fois d'avant, alors que Windows venait d'en changer | toujours celle par défaut de Windows |
 | Imprimante choisie par `ActivePrinter` | devient aussi celle par défaut de Windows, [d'après Microsoft](https://learn.microsoft.com/en-us/office/vba/api/word.application.activeprinter) | ne sert qu'à cette session |
 | Nom d'une imprimante suivi d'un port qui n'est pas le sien | non comparé | erreur `0x800A1460` |
-| Moment où `PrintOut` rend la main | aussitôt, sauf avec `Background=False`. Quitter Word à ce moment-là perd l'impression, sans erreur | quand Windows a reçu toutes les pages, quel que soit `Background` : rien n'est perdu, et un échec se voit |
+| Moment où `PrintOut` rend la main | aussitôt, sauf avec `Background=False`. Quitter Word à ce moment-là perd l'impression, sans erreur | quand Windows a reçu toutes les pages, quels que soient `Background` et `Options.PrintBackground` : rien n'est perdu, et un échec se voit. `BackgroundPrintingStatus` vaut donc toujours `0` |
+| `Application.PrintOut` avec le nom d'un fichier (`FileName`) | non comparé | refusé |
 | Plusieurs exemplaires | avec `Collate=True`, répète lui-même les pages. Sinon, laisse faire l'imprimante, qui peut [perdre cette demande](adr/0008-pages-dessinees-par-windows.md#conséquences) sans erreur | envoie toujours les pages de chaque exemplaire, dans l'ordre demandé : deux exemplaires prennent deux fois plus de temps. Une imprimante qui agrafe devrait les prendre pour un seul document |
 | Plusieurs exemplaires en recto verso | non comparé | chacun commence sur une nouvelle feuille : le dos de la dernière peut rester blanc. Avec `Collate=False`, c'est chaque feuille qui sort autant de fois. Pas encore essayé avec une imprimante |
 | `Copies=""` | imprime sans fin avec `Collate=True` | refusé |
