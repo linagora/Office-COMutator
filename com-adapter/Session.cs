@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Security.Cryptography;
 
 namespace OfficeComutator;
@@ -73,10 +74,11 @@ sealed class Session
         return Perform("documents/" + document + "/save", WriteArguments(arguments));
     }
 
-    /// <summary>Renvoie les pages à imprimer, dans un PDF.</summary>
-    public byte[] Print(string document, Dictionary<string, object> arguments)
+    /// <summary>Renvoie les pages à imprimer, dans un PDF, et comment les imprimer.</summary>
+    public (byte[] Pdf, PrintSettings Settings) Print(string document, Dictionary<string, object> arguments)
     {
-        return Perform("documents/" + document + "/print", WriteArguments(arguments));
+        var (pdf, headers) = Exchange("documents/" + document + "/print", WriteArguments(arguments));
+        return (pdf, Json.Read<PrintSettings>(headers["Print-Settings"]));
     }
 
     public void Close(string document, Dictionary<string, object> arguments)
@@ -104,6 +106,11 @@ sealed class Session
     }
 
     byte[] Perform(string operation, byte[] content)
+    {
+        return Exchange(operation, content).Content;
+    }
+
+    (byte[] Content, WebHeaderCollection Headers) Exchange(string operation, byte[] content)
     {
         operations++;
         return transport.Send("POST", "/" + operation, content, operations);

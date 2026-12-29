@@ -31,7 +31,7 @@ L'adaptateur COM sert les applications qui ouvrent un modèle ou en tirent un no
 | `Document.SaveAs2`, `SaveAs` | DOCX (`12`, `16`) et PDF (`17`) | Autres formats refusés. Une partie de la mise en forme se perd | [Enregistrement](#enregistrement), [mise en forme](#mise-en-forme-perdue-par-les-moteurs) |
 | `Document.Save` | DOCX, dans le fichier du document | En lecture seule, une erreur au lieu d'une fenêtre. Refusé pour un nouveau document sans fichier, et pour un `.doc` | [`Save`](#save-et-arguments-courants), [`.doc` ouvert](#doc-ouvert) |
 | `Document.ExportAsFixedFormat` | PDF (`17`) du document entier | XPS et choix de pages refusés. Le PDF de certains documents est refusé, et les lignes changent de place si une police manque | [PDF](#pdf) |
-| `Document.PrintOut` | Le document entier, en un exemplaire, sur l'imprimante par défaut de Windows | Rend la main quand Windows a reçu toutes les pages. Plusieurs exemplaires, un choix de pages et l'impression dans un fichier sont refusés. De même pour une page qui n'a pas le format des feuilles de l'imprimante | [Impression](#impression) |
+| `Document.PrintOut` | Le document entier, en un ou plusieurs exemplaires, sur l'imprimante par défaut de Windows | Rend la main quand Windows a reçu toutes les pages. Un choix de pages et l'impression dans un fichier sont refusés. De même pour une page qui n'a pas le format des feuilles de l'imprimante | [Impression](#impression) |
 | `Document.Close`, `Application.Quit` | Sans enregistrer (`SaveChanges=0`, ou omis si rien ne serait perdu) | Refusés quand Word enregistrerait, ou poserait une question à l'écran | [Fermeture](#fermeture-sans-savechanges) |
 | Erreurs de ces appels | Celles de Word | Quelques codes diffèrent, et les messages sont en français | [Erreurs](#erreurs) |
 | Tout le reste, dont les signets (`Bookmarks`), les champs (`Fields`) et les tableaux (`Tables`) | Non | Erreur `0x80020006`, comme pour un membre que Word n'a pas. Le [journal](../README.md#lire-le-journal) le nomme | |
@@ -341,6 +341,8 @@ Un DOCX nommé en `.doc`, comme [ceux du service](#enregistrement), s'ouvre et s
 | La même, sur un `.doc` | `0x80020009` | `0x800A1898` | comme Word |
 | Remplacement dans un document protégé contre les modifications | `0x80020009` | `0x800A11FD` | modèle refusé dès l'ouverture |
 | `PrintOut` d'un document ouvert avec `Visible=False` | `0x80020009` | `0x800A11FD` | comme Word |
+| `Copies` hors de 1 à 32767 | `0x80020009` | `0x800A141C` | comme Word |
+| `Copies` qui est un mot | `0x80020009` | `0x800A141A` | comme Word |
 | DOCX vers un dossier absent, ou sous un nom vide (`""`) ou avec `<`, `>`, `:`, `\|`, `?` ou `*` | `0x80020009` | `0x800A1420` | comme Word |
 | DOCX sous un nom réduit à une extension, comme `.docx`, ou avec un guillemet ou une tabulation | `0x80020009` | `0x800A1066` | `0x800A1420` |
 | DOCX sous un nom de plus de 255 caractères | `0x80020009` | `0x800A2391` | `0x800A1420` |
@@ -664,6 +666,8 @@ Ces contrôles ne voient pas tout : des lettres accentuées qui n'ont pas la mê
 Comme avec Word :
 
 - les 18 arguments peuvent être omis, ou donnés à leur [valeur par défaut](api.md#donner-les-pages-à-imprimer) ;
+- `Copies` va de 1 à 32767, en nombre entier ou en chiffres dans un texte. Un autre nombre entier donne l'erreur `0x800A141C`, et un mot `0x800A141A`. Le reste est refusé, comme `2.6`, dont Word fait 2 ;
+- `Collate` omis garde la dernière valeur donnée, `True` au départ. Avec `True`, les exemplaires sortent l'un après l'autre ; avec `False`, chaque page sort autant de fois ;
 - ni le document ni `Saved` ne changent ;
 - un document ouvert avec `Visible=False` est refusé, avec `0x800A11FD`. L'adaptateur COM refuse de même un document créé ainsi, ce qui n'a pas été comparé ;
 - **la file d'attente de l'imprimante montre le nom du document**, ou « Document1 » s'il n'a pas encore de fichier. D'autres postes peuvent le lire si l'imprimante est partagée. Word écrit « Microsoft Word - » devant ce nom, pas l'adaptateur COM. Un document qui a [perdu son nom](#nouveau-document) après un PDF s'appelle « Document » dans cette file.
@@ -675,6 +679,9 @@ Le reste est voulu :
 | Situation | Word | Adaptateur COM |
 |---|---|---|
 | Moment où `PrintOut` rend la main | aussitôt, sauf avec `Background=False`. Quitter Word à ce moment-là perd l'impression, sans erreur | quand Windows a reçu toutes les pages, quel que soit `Background` : rien n'est perdu, et un échec se voit |
+| Plusieurs exemplaires | avec `Collate=True`, répète lui-même les pages. Sinon, laisse faire l'imprimante, qui peut [perdre cette demande](adr/0008-pages-dessinees-par-windows.md#conséquences) sans erreur | envoie toujours les pages de chaque exemplaire, dans l'ordre demandé : deux exemplaires prennent deux fois plus de temps. Une imprimante qui agrafe devrait les prendre pour un seul document |
+| Plusieurs exemplaires en recto verso | non comparé | chacun commence sur une nouvelle feuille : le dos de la dernière peut rester blanc. Avec `Collate=False`, c'est chaque feuille qui sort autant de fois. Pas encore essayé avec une imprimante |
+| `Copies=""` | imprime sans fin avec `Collate=True` | refusé |
 | Imprimante qui demande un nom de fichier ou un numéro à l'écran, comme « Microsoft Print to PDF » | non comparé | refusé, sans fenêtre |
 | Page qui n'a pas le format de la feuille par défaut de l'imprimante, à 2 mm près, dans un sens ou dans l'autre | cherche une autre feuille, ou coupe la page | refusé, et aucune page n'est imprimée |
 | Aucune imprimante par défaut | non comparé | erreur `0x800A1460`, celle de Word pour une imprimante inconnue |

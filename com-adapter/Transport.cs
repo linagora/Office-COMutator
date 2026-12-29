@@ -36,7 +36,8 @@ sealed class Transport
     /// Envoie une demande et renvoie la réponse. Interrompue, la demande est renvoyée telle quelle pendant 30
     /// secondes : grâce à son numéro, le proxy ne l'exécute pas deux fois.
     /// </summary>
-    public byte[] Send(string method, string path, byte[] content, int? number = null)
+    public (byte[] Content, WebHeaderCollection Headers) Send(
+        string method, string path, byte[] content, int? number = null)
     {
         var outage = Stopwatch.StartNew();
         bool wasConnected = false;
@@ -93,7 +94,8 @@ sealed class Transport
         return request;
     }
 
-    static byte[] Exchange(HttpWebRequest request, Stream stream, byte[] content)
+    static (byte[] Content, WebHeaderCollection Headers) Exchange(
+        HttpWebRequest request, Stream stream, byte[] content)
     {
         using HttpWebResponse response = SendContent(request, stream, content);
         var answer = new MemoryStream();
@@ -104,7 +106,7 @@ sealed class Transport
             throw new EndOfStreamException();
         }
         return response.StatusCode == HttpStatusCode.OK
-            ? answer.ToArray() : throw ReadError(response, answer.ToArray());
+            ? (answer.ToArray(), response.Headers) : throw ReadError(response, answer.ToArray());
     }
 
     static HttpWebResponse SendContent(HttpWebRequest request, Stream stream, byte[] content)
