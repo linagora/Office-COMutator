@@ -1,0 +1,70 @@
+{"case": "Contrat d'essai.docx, sans argument", "result": null, "seen": [["Microsoft Word - Contrat d'essai.docx", 5]]}
+{"case": "Contrat d'essai.docx, Background=False", "result": null, "seen": [["Microsoft Word - Contrat d'essai.docx", 5]]}
+{"case": "Contrat d'essai.docx, Background=True", "result": null, "seen": [["Microsoft Word - Contrat d'essai.docx", 5]]}
+{"case": "Contrat d'essai.docx, Range=0", "result": null, "seen": [["Microsoft Word - Contrat d'essai.docx", 5]]}
+{"case": "Contrat d'essai.docx, Range=2", "result": null, "seen": [["Microsoft Word - Contrat d'essai.docx", 1]]}
+{"case": "Contrat d'essai.docx, Range=1", "result": null, "seen": [["Microsoft Word - Contrat d'essai.docx", 1]]}
+{"case": "Contrat d'essai.docx, Range=3, From='2', To='3'", "result": null, "seen": [["Microsoft Word - Contrat d'essai.docx", 2]]}
+{"case": "Contrat d'essai.docx, Range=3, From=2, To=3", "hresult": "0x80020005", "scode": null, "seen": []}
+{"case": "Contrat d'essai.docx, Range=3, From='2'", "result": null, "seen": [["Microsoft Word - Contrat d'essai.docx", 4]]}
+{"case": "Contrat d'essai.docx, Range=3, To='2'", "result": null, "seen": [["Microsoft Word - Contrat d'essai.docx", 2]]}
+{"case": "Contrat d'essai.docx, Range=3, From='4', To='2'", "result": null, "seen": [["Microsoft Word - Contrat d'essai.docx", 3]]}
+{"case": "Contrat d'essai.docx, Range=3, From='4', To='9'", "result": null, "seen": [["Microsoft Word - Contrat d'essai.docx", 2]]}
+{"case": "Contrat d'essai.docx, Range=3, From='8', To='9'", "result": null, "seen": []}
+{"case": "Contrat d'essai.docx, Range=3", "hresult": "0x80020009", "scode": "0x800A1415", "seen": []}
+{"case": "Contrat d'essai.docx, From='2', To='3'", "result": null, "seen": [["Microsoft Word - Contrat d'essai.docx", 5]]}
+{"case": "Contrat d'essai.docx, Range=3, From='', To=''", "hresult": "0x80020009", "scode": "0x800A1415", "seen": []}
+{"case": "Contrat d'essai.docx, Range=3, From='0', To='2'", "result": null, "seen": [["Microsoft Word - Contrat d'essai.docx", 2]]}
+{"case": "Contrat d'essai.docx, Range=4, Pages='2'", "result": null, "seen": [["Microsoft Word - Contrat d'essai.docx", 1]]}
+{"case": "Contrat d'essai.docx, Range=4, Pages='2,4-5'", "result": null, "seen": [["Microsoft Word - Contrat d'essai.docx", 3]]}
+{"case": "Contrat d'essai.docx, Range=4, Pages='2, 4-5'", "result": null, "seen": [["Microsoft Word - Contrat d'essai.docx", 3]]}
+{"case": "Contrat d'essai.docx, Range=4, Pages='2;4-5'", "result": null, "seen": [["Microsoft Word - Contrat d'essai.docx", 3]]}
+{"case": "Contrat d'essai.docx, Range=4, Pages='4,2'", "result": null, "seen": [["Microsoft Word - Contrat d'essai.docx", 2]]}
+{"case": "Contrat d'essai.docx, Range=4, Pages='2,2'", "result": null, "seen": [["Microsoft Word - Contrat d'essai.docx", 2]]}
+{"case": "Contrat d'essai.docx, Range=4, Pages='5-4'", "result": null, "seen": [["Microsoft Word - Contrat d'essai.docx", 2]]}
+{"case": "Contrat d'essai.docx, Range=4, Pages='4-9'", "result": null, "seen": [["Microsoft Word - Contrat d'essai.docx", 2]]}
+{"case": "Contrat d'essai.docx, Range=4, Pages='9'", "result": null, "seen": []}
+{"case": "Contrat d'essai.docx, Range=4, Pages=''", "hresult": "0x80020009", "scode": "0x800A1415", "seen": []}
+{"case": "Contrat d'essai.docx, Range=4, Pages='abc'", "hresult": "0x80020009", "scode": "0x800A1415", "seen": []}
+{"case": "Contrat d'essai.docx, Range=4", "hresult": "0x80020009", "scode": "0x800A1415", "seen": []}
+{"case": "Contrat d'essai.docx, Range=4, Pages=3", "hresult": "0x80020005", "scode": null, "seen": []}
+{"case": "Contrat d'essai.docx, Range=4, Pages='-2'", "result": null, "seen": [["Microsoft Word - Contrat d'essai.docx", 2]]}
+{"case": "Contrat d'essai.docx, Range=4, Pages='4-'", "result": null, "seen": [["Microsoft Word - Contrat d'essai.docx", 2]]}
+{"case": "Contrat d'essai.docx, Pages='2'", "result": null, "seen": [["Microsoft Word - Contrat d'essai.docx", 5]]}
+{"case": "Contrat d'essai.docx, Range=0, Pages='2'", "result": null, "seen": [["Microsoft Word - Contrat d'essai.docx", 5]]}
+{"case": "Contrat d'essai.docx, PageType=1", "result": null, "seen": [["Microsoft Word - Contrat d'essai.docx", 3]]}
+{"case": "Contrat d'essai.docx, PageType=2", "result": null, "seen": [["Microsoft Word - Contrat d'essai.docx", 2]]}
+{"case": "Contrat d'essai.docx, Range=4, Pages='2-5', PageType=1", "result": null, "seen": [["Microsoft Word - Contrat d'essai.docx", 2]]}
+{"case": "Commence à 5.docx, Range=3, From='6', To='7'", "result": null, "seen": [["Microsoft Word - Commence à 5.docx", 2]]}
+{"case": "Commence à 5.docx, Range=3, From='1', To='2'", "result": null, "seen": []}
+{"case": "Commence à 5.docx, Range=4, Pages='6-7'", "result": null, "seen": [["Microsoft Word - Commence à 5.docx", 2]]}
+{"case": "Commence à 5.docx, Range=4, Pages='2'", "result": null, "seen": []}
+{"case": "Trois sections.docx, Range=3, From='2', To='2'", "result": null, "seen": [["Microsoft Word - Trois sections.docx", 5]]}
+{"case": "Trois sections.docx, Range=3, From='1', To='3'", "result": null, "seen": [["Microsoft Word - Trois sections.docx", 6]]}
+{"case": "Trois sections.docx, Range=4, Pages='2'", "result": null, "seen": [["Microsoft Word - Trois sections.docx", 5]]}
+{"case": "Trois sections.docx, Range=4, Pages='4'", "result": null, "seen": []}
+{"case": "Trois sections.docx, Range=4, Pages='p2s2'", "result": null, "seen": [["Microsoft Word - Trois sections.docx", 1]]}
+{"case": "Trois sections.docx, Range=4, Pages='s2'", "result": null, "seen": [["Microsoft Word - Trois sections.docx", 2]]}
+{"case": "Trois sections.docx, Range=4, Pages='p2s1-p1s3'", "result": null, "seen": [["Microsoft Word - Trois sections.docx", 4]]}
+{"case": "Trois sections.docx, Range=3, From='p1s2', To='p2s2'", "result": null, "seen": [["Microsoft Word - Trois sections.docx", 2]]}
+{"case": "Trois sections.docx, Copies=2", "result": null, "seen": [["Microsoft Word - Trois sections.docx", 12]]}
+{"case": "Trois sections.docx, Copies=2, Collate=True", "result": null, "seen": [["Microsoft Word - Trois sections.docx", 12]]}
+{"case": "Trois sections.docx, Copies=2, Collate=False", "result": null, "seen": [["Microsoft Word - Trois sections.docx", 6]]}
+{"case": "Trois sections.docx, Copies='2'", "result": null, "seen": [["Microsoft Word - Trois sections.docx", 6]]}
+{"case": "Trois sections.docx, Copies=0", "hresult": "0x80020009", "scode": "0x800A141C", "seen": []}
+{"case": "Trois sections.docx, Copies=-1", "hresult": "0x80020009", "scode": "0x800A141C", "seen": []}
+{"case": "Trois sections.docx, Copies=2.6", "result": null, "seen": [["Microsoft Word - Trois sections.docx", 6]]}
+{"case": "Trois sections.docx, Copies='abc'", "hresult": "0x80020009", "scode": "0x800A141A", "seen": []}
+{"case": "Trois sections.docx, Copies=None", "hresult": "0x80020009", "scode": "0x800A141C", "seen": []}
+{"case": "Trois sections.docx, Copies=True", "result": null, "seen": [["Microsoft Word - Trois sections.docx", 6]]}
+{"case": "Trois sections.docx, Range=9", "result": null, "seen": [["Microsoft Word - Trois sections.docx", 6]]}
+{"case": "Trois sections.docx, Range='abc'", "hresult": "0x80020009", "scode": "0x800A141A", "seen": []}
+{"case": "Trois sections.docx, Range=4, Pages='2', Copies=2", "result": null, "seen": [["Microsoft Word - Trois sections.docx", 5]]}
+{"case": "Trois sections.docx, PageType=3", "hresult": "0x80020009", "scode": "0x800A1200", "seen": []}
+{"case": "Trois sections.docx, Item=7", "result": null, "seen": [["Microsoft Word - Trois sections.docx", 6]]}
+{"case": "Trois sections.docx, Item=0", "result": null, "seen": [["Microsoft Word - Trois sections.docx", 6]]}
+{"case": "Trois sections.docx, Item=9", "hresult": "0x80020009", "scode": "0x800A1200", "seen": []}
+{"case": "Trois sections.docx, Background=False, Append=False, Range=0, OutputFileName='', From='', To='', Item=0, Copies=1, Pages='', PageType=0, PrintToFile=0, Collate=True", "result": null, "seen": [["Microsoft Word - Trois sections.docx", 6]]}
+{"case": "Trois sections.docx, Background=False, Append=False, Range=0, OutputFileName='', From='', To='', Item=0, Copies=1, Pages='', PageType=0, PrintToFile=0, Collate=True, ActivePrinterMacGX='', ManualDuplexPrint=False, PrintZoomColumn=0, PrintZoomRow=0, PrintZoomPaperWidth=0, PrintZoomPaperHeight=0", "result": null, "seen": [["Microsoft Word - Trois sections.docx", 6]]}
+{"case": "document ouvert avec Visible=False", "hresult": "0x80020009", "scode": "0x800A11FD", "seen": []}
+{"case": "nouveau document", "result": null, "seen": [["Microsoft Word - Document1", 1]]}
