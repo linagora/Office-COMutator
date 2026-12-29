@@ -73,6 +73,12 @@ sealed class Session
         return Perform("documents/" + document + "/save", WriteArguments(arguments));
     }
 
+    /// <summary>Renvoie les pages à imprimer, dans un PDF.</summary>
+    public byte[] Print(string document, Dictionary<string, object> arguments)
+    {
+        return Perform("documents/" + document + "/print", WriteArguments(arguments));
+    }
+
     public void Close(string document, Dictionary<string, object> arguments)
     {
         Perform("documents/" + document + "/close", WriteArguments(arguments));

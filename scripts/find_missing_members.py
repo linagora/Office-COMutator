@@ -17,8 +17,7 @@ from typing import NamedTuple
 
 INTERFACES_FILE = Path(__file__).resolve().parent.parent / "com-adapter" / "Interfaces.cs"
 INTERFACE = re.compile(r"public interface (\w+)\s*\{(.*?)\n\}", re.S)
-# Un membre que l'adaptateur COM refuse toujours, marqué `Refused`, manque aussi au script : il n'est pas lu ici.
-MEMBER = re.compile(r"\[DispId\((?![^\]]*\bRefused\()[^\]]*\]\s+(\w+) (\w+)\s*[({]")
+MEMBER = re.compile(r"\[DispId\([^\]]*\]\s+(\w+) (\w+)\s*[({]")
 PROGID = re.compile(r"\W*(?:Poc)?Word\.Application(?:\.\d+)?\W*", re.I)
 
 # Les mots de chaque langage. Après `join`, qui continue la ligne, un point appartient au mot d'avant.

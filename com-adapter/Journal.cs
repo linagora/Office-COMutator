@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
@@ -19,21 +20,19 @@ static class Journal
 
     static readonly string path = Path.Combine(Settings.Folder, "adapter.log");
     static readonly int process = Process.GetCurrentProcess().Id;
-    static string remark;
+
+    // Ce que l'appel en cours ajoute à sa ligne. Il n'y en a jamais deux à la fois.
+    static readonly Dictionary<string, object> notes = new Dictionary<string, object>();
 
     /// <summary>Exécute un appel et le note. Toute erreur qui en sort est une WordError.</summary>
     public static T Record<T>(string wordObject, string member, Func<T> call)
     {
         var watch = Stopwatch.StartNew();
         Dictionary<string, object> entry = Describe(wordObject, member);
+        notes.Clear();
         try
         {
-            T answer = call();
-            if (remark != null)
-            {
-                entry["message"] = remark;
-            }
-            return answer;
+            return call();
         }
         catch (Exception exception)
         {
@@ -43,16 +42,25 @@ static class Journal
         }
         finally
         {
-            remark = null;
+            foreach (string name in notes.Keys.Where(name => !entry.ContainsKey(name)))
+            {
+                entry[name] = notes[name];
+            }
             entry["seconds"] = Math.Round(watch.Elapsed.TotalSeconds, 3);
             Write(entry);
         }
     }
 
-    /// <summary>Ajoute une remarque à la ligne de l'appel en cours. Il n'y en a jamais deux à la fois.</summary>
+    /// <summary>Ajoute un nombre à la ligne de l'appel en cours.</summary>
+    public static void Note(string name, int count)
+    {
+        notes[name] = count;
+    }
+
+    /// <summary>Ajoute une remarque à la ligne de l'appel en cours. En cas d'échec, l'erreur prend sa place.</summary>
     public static void Remark(string message)
     {
-        remark = message;
+        notes["message"] = message;
     }
 
     /// <summary>Note un appel refusé avant d'être exécuté.</summary>

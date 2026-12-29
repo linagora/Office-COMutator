@@ -7,6 +7,7 @@ flowchart LR
   subgraph windows["Poste Windows"]
     client["Application cliente"] -- COM --> com["Adaptateur COM, un par session"]
     com --- files[("Fichiers du poste")]
+    com -- "pages dessinées par Windows" --> printer["Imprimante"]
   end
   subgraph service["Service (docker compose)"]
     subgraph front["Conteneur proxy"]
@@ -22,7 +23,7 @@ flowchart LR
 
 ## Rôles
 
-- **Adaptateur COM** : répond à l'application cliente comme Word, traduit les appels COM en demandes, lit et écrit les fichiers du poste. Les noms de fichiers ne quittent pas le poste, sauf l'extension du modèle.
+- **Adaptateur COM** : répond à l'application cliente comme Word, traduit les appels COM en demandes, lit et écrit les fichiers du poste, et imprime. Le service ne reçoit aucun nom de fichier, sauf l'extension du modèle, ni aucun nom d'imprimante.
 - **Proxy** : vérifie le jeton, tient les sessions, applique les règles de Word aux arguments, limite la durée des opérations et écrit le journal. Il ne lit jamais un document.
 - **Adaptateur moteur** : lance un moteur par document et lui donne des ordres littéraux. Seul du service à lire les documents, il refuse ceux que le moteur ne rendrait pas comme Word. Il ne connaît ni session, ni jeton.
 - **Moteur** : `docbuilder`, tel que le livrent ONLYOFFICE et Euro-Office. Il lance `x2t` pour ouvrir et enregistrer. L'adaptateur moteur lance aussi `x2t` lui-même, pour [convertir un `.doc` en DOCX](adr/0007-modeles-doc-lus-par-le-moteur.md).
@@ -34,6 +35,8 @@ flowchart LR
 | `com-adapter/WordApplication.cs`, `WordDocuments.cs`, `DocumentWalk.cs` | Objets `Application` et `Documents` ; ouverture et création des documents, et leurs arguments ; parcours des documents ouverts |
 | `com-adapter/WordDocument.cs`, `WordRange.cs` | Objets `Document`, `Range`, `Selection`, `Find` et `Replacement` |
 | `com-adapter/Files.cs` | Noms, lecture et écriture des fichiers |
+| `com-adapter/Printing.cs`, `PrinterQueue.cs` | Impression : imprimante, feuille de chaque page, attente et abandon ; file d'attente de l'imprimante |
+| `com-adapter/WindowsPages.cs` | Pages d'un PDF, que [Windows dessine](adr/0008-pages-dessinees-par-windows.md) pour l'imprimante |
 | `com-adapter/Session.cs` | Opérations demandées au proxy, signe de vie |
 | `com-adapter/Transport.cs`, `Json.cs` | Envoi des demandes, et renvoi après une coupure |
 | `com-adapter/ClientLinks.cs` | Liens de l'application cliente avec ses objets, et fin de son processus, pour savoir quand elle disparaît |
@@ -68,6 +71,13 @@ flowchart LR
 Une recherche à partir de la sélection suit le même trajet, et ne change rien au document. Elle est refusée dans les mêmes cas, mais ne juge que l'occurrence trouvée, dans son paragraphe. `document.js` retient où se trouve la sélection, et en part comme Word : de la fin du texte sélectionné si c'est lui qu'on cherche encore, ou à l'intérieur seulement si c'en est un autre. Il oublie cette place après un remplacement, qui a pu la déplacer, sauf si c'est le début du document.
 
 Une saisie (`Selection.TypeText`) passe par le même code qu'un remplacement, mais pour le seul texte sélectionné. Elle le cherche dans son paragraphe, et non dans tout le corps : dès qu'une valeur ajoute un paragraphe, les moteurs ne donnent plus les occurrences dans l'ordre du texte.
+
+## Trajet d'une impression
+
+1. L'application cliente appelle `PrintOut`. Le proxy vérifie les arguments, et rend les pages à imprimer dans un PDF. L'adaptateur COM le garde en mémoire, sans l'écrire sur le poste.
+2. L'adaptateur COM cherche l'imprimante par défaut de Windows, et compare chaque page à sa feuille. Si l'une ne convient pas, il refuse avant d'envoyer quoi que ce soit.
+3. Le lecteur de PDF de Windows dessine les pages une à une dans la file d'attente de l'imprimante. L'adaptateur COM y met le nom du document, que le service ne connaît pas : il peut se lire depuis d'autres postes si l'imprimante est partagée.
+4. L'application cliente reprend la main quand Windows a tout reçu. Après une minute sans progrès, l'adaptateur COM annule le travail et rend une erreur.
 
 ## Durées de vie
 

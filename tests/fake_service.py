@@ -4,6 +4,7 @@ Usage : python fake_service.py, avec les réglages du proxy dans l'environnement
 les suivantes sont le journal du proxy. Un document rendu contient, en JSON, les ordres que le moteur a reçus pour lui.
 """
 
+import contextlib
 import hashlib
 import io
 import json
@@ -20,6 +21,7 @@ import proxy  # noqa: E402
 
 # Termine chaque document rendu : tous les octets possibles doivent arriver tels quels dans le fichier.
 EVERY_BYTE = bytes(range(256))
+PRINTED = Path(__file__).resolve().parent.parent / "fixtures" / "pdf" / "onlyoffice.pdf"
 documents, templates = {}, {}
 
 
@@ -51,6 +53,7 @@ def call_engine(method, path, deadline, content=b""):
 
     Tous les repères sont trouvés, sauf {{absent}}. Avec la sélection, ils le sont deux fois, puis plus du tout avant
     un retour au début. Le repère {{panne}} arrête le moteur, et {{erreur}} provoque dans le proxy une erreur imprévue.
+    Les pages à imprimer sont celles du fichier imprimé.pdf rangé dans le modèle, ou de PRINTED s'il n'y en a pas.
     """
     if method != "POST":
         return b""
@@ -75,6 +78,11 @@ def call_engine(method, path, deadline, content=b""):
             documents[document].append([action, json.loads(content or "null")])
             return b""
     order = json.loads(content)
+    if action == "save" and order.get("for_printer"):
+        # Windows doit pouvoir les dessiner. Un `.doc` n'est pas une archive.
+        with contextlib.suppress(zipfile.BadZipFile, KeyError):
+            return zipfile.ZipFile(io.BytesIO(templates[document])).read("imprimé.pdf")
+        return PRINTED.read_bytes()
     if action == "save":
         # Enregistrer deux fois donne deux fois le même document, comme avec un vrai moteur.
         return json.dumps([*documents[document], [action, order]]).encode() + EVERY_BYTE

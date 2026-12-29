@@ -2,10 +2,12 @@
 
 Usage, sous Windows, une fois l'adaptateur COM compilé : python -X utf8 tests/test_com.py
 Ils ajoutent ses clés de registre pour le compte courant, et par moments celle du nom de Word, puis les retirent.
-Le proxy est le vrai, devant un faux moteur.
+PrintTest ajoute aussi une imprimante, la met par défaut le temps des essais, et suspend une minute le service
+d'impression de Windows : il lui faut un compte administrateur. Le proxy est le vrai, devant un faux moteur.
 """
 
 import contextlib
+import ctypes
 import datetime
 import decimal
 import functools
@@ -29,13 +31,17 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pythoncom
+import win32api
 import win32com.client
 import win32con
 import win32file
 import win32gui
+import win32print
 import win32process
+import win32security
+import win32service
 from damaged_docx import as_kind, with_zeros
-from drawn_pages import RESOLUTION, TOLERANCE, largest_difference, read_bmp, read_ppm
+from drawn_pages import RESOLUTION, TOLERANCE, largest_difference, read_bmp, read_ppm, reduce
 from installed_adapter import (
     CLIENT,
     CLSID,
@@ -61,6 +67,7 @@ from installed_adapter import (
     write_changed_client,
 )
 from old_doc import old_doc
+from printing_answers import print_only
 from probe_objects import OPEN
 from probe_word import OMITTED, execute_only
 from win32com.shell import shell, shellcon
@@ -71,6 +78,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from find_missing_members import INTERFACES_FILE, read_interfaces  # noqa: E402
 
 RENDERED = ROOT / "fixtures" / "pdf"
+A4 = 595, 842
 WINDOWS_DOCUMENTS = Path(shell.SHGetFolderPath(0, shellcon.CSIDL_PERSONAL, None, 0))
 TOKEN = secrets.token_hex(32)
 MAX_SIZE_MB = 50
@@ -357,6 +365,26 @@ for ($number = 0; $number -lt $document.PageCount; $number++) {
 """
 
 
+# Une imprimante de Windows, qui écrit dans un fichier au lieu de demander son nom. Ses travaux restent dans sa file.
+PRINTER = "Essai d'Office-COMutator"
+ADD_PRINTER = """
+param($name, $file)
+$ErrorActionPreference = "Stop"
+Add-PrinterDriver "Microsoft Print To PDF"
+Add-PrinterPort $file
+Add-Printer $name -DriverName "Microsoft Print To PDF" -PortName $file -KeepPrintedJobs
+Set-PrintConfiguration $name -PaperSize A4
+"""
+REMOVE_PRINTER = """
+param($name, $file)
+$ErrorActionPreference = "Stop"
+Remove-Printer $name
+# Windows tient parfois le port plus longtemps que l'imprimante.
+Restart-Service Spooler -Force
+Remove-PrinterPort $file
+"""
+
+
 def run(*command, **options):
     command = list(map(str, command))
     done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace", **options)
@@ -554,6 +582,19 @@ def draw_with_windows(pdf):
         return [read_bmp(image.read_bytes()) for image in sorted(Path(folder).glob("*.bmp"))]
 
 
+def blank_pages(*sizes):
+    """Un PDF aux pages blanches, de ces largeurs et hauteurs, en points."""
+    pages = [b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %d %d] >>" % size for size in sizes]
+    numbers = b" ".join(b"%d 0 R" % number for number in range(3, len(pages) + 3))
+    start = b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [%s] /Count %d >>" % (numbers, len(pages))
+    pdf, places = b"%PDF-1.4\n", b""
+    for number, content in enumerate((*start, *pages), 1):
+        places += b"%010d 00000 n \n" % len(pdf)
+        pdf += b"%d 0 obj\n%s\nendobj\n" % (number, content)
+    table = b"xref\n0 %d\n0000000000 65535 f \n%s" % (len(pages) + 3, places)
+    return pdf + table + b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(pages) + 3, len(pdf))
+
+
 def read_answers(lines):
     """Relève les réponses qu'écrit word_answers.py, sans ce que Word est seul à montrer."""
     answers = {}
@@ -578,6 +619,24 @@ def named_word():
         yield
     finally:
         run(COMPILED_ADAPTER / "unregister-as-word.cmd")
+
+
+@contextlib.contextmanager
+def suspended_spooler():
+    """Donne une fonction qui suspend le service d'impression de Windows, et le relance à la fin."""
+    rights = win32con.TOKEN_ADJUST_PRIVILEGES | win32con.TOKEN_QUERY
+    token = win32security.OpenProcessToken(win32api.GetCurrentProcess(), rights)
+    privilege = win32security.LookupPrivilegeValue(None, win32security.SE_DEBUG_NAME)
+    win32security.AdjustTokenPrivileges(token, False, [(privilege, win32con.SE_PRIVILEGE_ENABLED)])
+    services = win32service.OpenSCManager(None, None, win32service.SC_MANAGER_CONNECT)
+    service = win32service.OpenService(services, "Spooler", win32service.SERVICE_QUERY_STATUS)
+    number = win32service.QueryServiceStatusEx(service)["ProcessId"]
+    suspend_and_resume = 0x800
+    spooler = win32api.OpenProcess(suspend_and_resume, False, number)
+    try:
+        yield lambda: ctypes.windll.ntdll.NtSuspendProcess(int(spooler))
+    finally:
+        ctypes.windll.ntdll.NtResumeProcess(int(spooler))
 
 
 @contextlib.contextmanager
@@ -824,8 +883,6 @@ class ApplicationTest(ComTest):
             types = thing._oleobj_.GetTypeInfo()
             ids = {types.GetFuncDesc(i).memid for i in range(types.GetTypeAttr().cFuncs)}
             described[types.GetDocumentation(-1)[0]] = {types.GetNames(one)[0].lower() for one in ids}
-        # Décrit seulement pour être refusé : la commande le cite comme un membre manquant.
-        described["_Document"].remove("printout")
         known = read_interfaces(INTERFACES_FILE.read_text(encoding="utf-8"))
         self.assertEqual(described, {name: set(members) for name, members in known.items()})
 
@@ -919,6 +976,20 @@ class FolderTest(ComTest):
         output = self.folder / "remplacements.docx"
         document.SaveAs2(str(output), WD_FORMAT_XML_DOCUMENT)
         return read_replacements(output)
+
+    def ask(self, script, *subjects):
+        """Pose les questions d'un script. Donne les réponses de l'adaptateur COM, puis celles de Word."""
+        fixtures = shutil.copytree(ROOT / "fixtures", self.folder / "fixtures")
+        file = ROOT / "tests" / script
+        ours = read_answers(run(sys.executable, "-X", "utf8", file, PROG_ID, fixtures, *subjects))
+        return ours, read_answers(file.with_suffix(".jsonl").read_text(encoding="utf-8").splitlines())
+
+    def assertUnlike(self, ours, word, different, refused):
+        """Compare à Word : les réponses qui diffèrent, puis le nombre des refus. Un refus de trop se verrait aussi."""
+        refusal = {"hresult": "0x80020009", "scode": "0x80004001"}
+        unlike = {case: answer for case, answer in ours.items() if answer != word[case]}
+        self.assertEqual({case: answer for case, answer in unlike.items() if answer != refusal}, different)
+        self.assertEqual(len(unlike) - len(different), refused, unlike.keys() - different)
 
 
 class FindTest(FolderTest):
@@ -1534,24 +1605,192 @@ class SaveTest(FolderTest):
                 self.assertEqual(self.document.Name, name)
         self.assertNotRegex(JOURNAL.read_text(encoding="utf-8"), "(?i)dupont|martin")
 
-    def test_refuses_to_print_and_can_still_save(self):
-        """Quels que soient les arguments, l'erreur et le journal disent que rien n'a été imprimé."""
-        for arguments, options in (((), {}), ((False, BIRTH), {}), ((), {"Background": False, "Copies": 2})):
-            with self.subTest(arguments=arguments, options=options):
-                with self.assertFails(0x80020009, 0x80004001) as caught:
-                    self.document.PrintOut(*arguments, **options)
-                message = caught.exception.excepinfo[2]
-                self.assertIn("rien n'a été imprimé", message)
-                line = read_journal()[-1]
-                self.assertEqual(
-                    [line[name] for name in ("object", "member", "result", "message")],
-                    ["Document", "PrintOut", "0x80004001", message],
-                )
+
+class PrintTest(FolderTest):
+    """L'impression, vers une imprimante par défaut qui écrit dans un fichier.
+
+    Elle reste en pause, et garde les travaux dans sa file : deux travaux à la suite se disputeraient ce fichier. Seul
+    `read_paper` la relance.
+    """
+
+    maxDiff = None
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.paper = Path(cls.enterClassContext(tempfile.TemporaryDirectory())).resolve() / "papier.pdf"
+        try:
+            former = win32print.GetDefaultPrinter()
+        except RuntimeError:
+            # Les machines de GitHub n'ont pas d'imprimante par défaut.
+            former = None
+        cls.addClassCleanup(run_script, "System32", "ps1", REMOVE_PRINTER, PRINTER, cls.paper)
+        run_script("System32", "ps1", ADD_PRINTER, PRINTER, cls.paper)
+        if former:
+            cls.addClassCleanup(win32print.SetDefaultPrinter, former)
+        win32print.SetDefaultPrinter(PRINTER)
+
+    def setUp(self):
+        super().setUp()
+        self.printer = win32print.OpenPrinter(PRINTER, {"DesiredAccess": win32print.PRINTER_ALL_ACCESS})
+        self.addCleanup(win32print.ClosePrinter, self.printer)
+        self.addCleanup(self.empty_queue)
+        self.control(win32print.PRINTER_CONTROL_PAUSE)
+
+    def control(self, command):
+        win32print.SetPrinter(self.printer, 0, None, command)
+
+    def set_port(self, port):
+        description = win32print.GetPrinter(self.printer, 2) | {"pPortName": str(port), "pSecurityDescriptor": None}
+        win32print.SetPrinter(self.printer, 2, description, 0)
+
+    def jobs(self):
+        """Les travaux dans la file d'attente de l'imprimante, y compris ceux qui sont finis."""
+        return win32print.EnumJobs(self.printer, 0, 100, 1)
+
+    def empty_queue(self):
+        self.control(win32print.PRINTER_CONTROL_PURGE)
+        self.assertTrue(wait_until(lambda: not self.jobs()), self.jobs())
+
+    def read_paper(self):
+        """Laisse l'imprimante écrire le travail de sa file, et renvoie ses pages, dessinées par Windows."""
+
+        paper = self.folder / "papier.pdf"
+
+        def take():
+            # Refusé tant que Windows écrit dans ce fichier.
+            with contextlib.suppress(OSError):
+                self.paper.replace(paper)
+            return paper.exists()
+
+        self.control(win32print.PRINTER_CONTROL_RESUME)
+        self.assertTrue(wait_until(take, 30), f"rien d'imprimé : {self.jobs()}")
+        return draw_with_windows(paper.read_bytes())
+
+    def open_rendered_as(self, pdf, name="modèle.docx"):
+        """Ouvre un document dont le faux moteur donne ce PDF à imprimer."""
+        template = self.folder / name
+        shutil.copy(TEMPLATE, template)
+        with zipfile.ZipFile(template, "a") as archive:
+            archive.writestr("imprimé.pdf", pdf)
+        return self.open(template)
+
+    def test_prints_the_pages_of_the_pdf(self):
+        """Dans l'ordre, chacune dans son sens, avec les mêmes mots aux mêmes places et les mêmes polices."""
+        pdf = (RENDERED / "cinq-pages.pdf").read_bytes()
+        self.open_rendered_as(pdf).PrintOut()
+        expected = [reduce(image) for image in draw_with_windows(pdf)]
+        self.assertLess(largest_difference(self.read_paper(), expected), TOLERANCE)
+
+    def test_changes_neither_the_document_nor_saved(self):
+        document = self.open()
+        document.PrintOut()
+        self.assertTrue(document.Saved)
+        replace(document, "{{nom}}", "Dupont")
+        document.PrintOut()
+        self.assertFalse(document.Saved)
+        self.assertEqual([value for _, value in self.replacements(document)], ["Dupont"])
+
+    def test_answers_like_word_or_refuses(self):
+        ours, word = self.ask("printing_answers.py")
+        self.assertEqual(ours.keys(), word.keys())
+        # Refusés : toute demande qui n'est pas celle du document entier, en un exemplaire.
+        self.assertUnlike(ours, word, {}, 60)
+
+    def test_names_the_refused_argument_in_the_journal(self):
+        """Dans un fichier, plusieurs pages par feuille, recto verso manuel, commentaires seuls."""
+        document = self.open()
+        to_file = {"PrintToFile": True, "OutputFileName": "a.pdf"}
+        for name, value in {**to_file, "PrintZoomColumn": 2, "ManualDuplexPrint": True, "Item": 2}.items():
+            with self.subTest(name), self.assertFails(0x80020009, 0x80004001):
+                print_only(document, **{name: value})
+            self.assertIn(name, read_journal()[-1]["message"])
         # Lu comme une propriété, il a l'erreur de toute méthode.
         with self.assertFails(0x80020009, 0x800A16E6):
-            self.document._oleobj_.Invoke(PRINT_OUT, 0, READ, True)
-        replace(self.document, "{{nom}}", "Dupont")
-        self.assertEqual([value for _, value in self.replacements(self.document)], ["Dupont"])
+            document._oleobj_.Invoke(PRINT_OUT, 0, READ, True)
+        self.assertEqual(self.jobs(), ())
+
+    def test_never_sends_the_name_of_a_file_or_of_a_printer(self):
+        """Même pour le faire refuser par le proxy."""
+        relay = self.add_relay()
+        document = self.open()
+        for name in ("OutputFileName", "ActivePrinterMacGX"):
+            with self.subTest(name):
+                with self.assertFails(0x80020009, 0x80004001):
+                    print_only(document, **{name: "Dupont"})
+                self.assertIn(name, read_journal()[-1]["message"])
+        self.assertNotIn(b"Dupont", b"".join(relay.requests))
+
+    def test_shows_the_name_of_the_document_in_the_queue(self):
+        """Comme Word. L'application reprend la main même si l'imprimante est en pause."""
+        letter = shutil.copy(TEMPLATE, self.folder / "Lettre à Zoé.docx")
+        documents = self.start().Documents
+        documents.Open(str(letter)).PrintOut()
+        new = documents.Add(str(TEMPLATE))
+        new.PrintOut()
+        # Un nouveau document perd son nom si son PDF est enregistré avant lui.
+        new.ExportAsFixedFormat(str(self.folder / "a.pdf"), WD_EXPORT_FORMAT_PDF)
+        new.PrintOut()
+        self.assertEqual([job["pDocument"] for job in self.jobs()], ["Lettre à Zoé.docx", "Document1", "Document"])
+
+    def test_notes_the_number_of_pages(self):
+        """Mais ni le nom du document, ni celui de l'imprimante."""
+        start = len(read_journal())
+        document = self.open_rendered_as((RENDERED / "cinq-pages.pdf").read_bytes(), "confidentiel.docx")
+        document.PrintOut()
+        line = read_journal()[-1]
+        self.assertEqual(
+            [line[name] for name in ("object", "member", "result", "pages")], ["Document", "PrintOut", "ok", 5]
+        )
+        self.assertNotRegex(json.dumps(read_journal()[start:]), f"confidentiel|{PRINTER}")
+
+    def test_refuses_a_page_of_another_size_than_the_sheet(self):
+        """Rien n'est imprimé, pas même les pages qui conviennent."""
+        with self.assertFails(0x80020009, 0x80004001) as caught:
+            self.open_rendered_as(blank_pages(A4, A4, (900, 842))).PrintOut()
+        self.assertIn("La page 3", caught.exception.excepinfo[2])
+        self.assertIn("rien n'a été imprimé", caught.exception.excepinfo[2])
+        self.assertEqual(self.jobs(), ())
+
+    def test_refuses_a_printer_that_would_ask_for_a_file_name(self):
+        """Une fenêtre s'ouvrirait, et l'application attendrait une réponse sans fin."""
+        self.addCleanup(self.set_port, self.paper)
+        for port in ("PORTPROMPT:", "FILE:"):
+            self.set_port(port)
+            with self.subTest(port):
+                with self.assertFails(0x80020009, 0x80004001) as caught:
+                    self.open().PrintOut()
+                self.assertIn("rien n'a été imprimé", caught.exception.excepinfo[2])
+
+    def fail_to_print(self, accident):
+        """Imprime mille pages, avec un accident dès que leur travail est dans la file. Renvoie le message d'erreur."""
+        document = self.open_rendered_as(blank_pages(*[A4] * 1000))
+
+        def cause():
+            self.assertTrue(wait_until(self.jobs), "aucun travail dans la file")
+            accident()
+
+        with ThreadPoolExecutor() as pool:
+            caused = pool.submit(cause)
+            with self.assertFails(0x80020009, 0x80004005) as caught:
+                document.PrintOut()
+            caused.result()
+        return caught.exception.excepinfo[2]
+
+    def test_fails_if_windows_cannot_read_the_pdf(self):
+        with self.assertFails(0x80020009, 0x80004005) as caught:
+            self.open_rendered_as(b"%PDF-1.4\n").PrintOut()
+        self.assertIn("Windows n'a pas pu imprimer", caught.exception.excepinfo[2])
+
+    def test_fails_if_its_job_is_deleted_from_the_queue(self):
+        self.fail_to_print(lambda: self.control(win32print.PRINTER_CONTROL_PURGE))
+
+    def test_gives_up_after_a_minute_without_progress(self):
+        """Des pages ont pu sortir. Quand Windows répond de nouveau, le travail disparaît de la file."""
+        with suspended_spooler() as suspend:
+            message = self.fail_to_print(suspend)
+        self.assertIn("Des pages ont pu sortir", message)
+        self.assertTrue(wait_until(lambda: not self.jobs(), 30), self.jobs())
 
 
 class OldFormatTest(FolderTest):
@@ -2043,7 +2282,6 @@ class AnswersTest(FolderTest):
     """Pose à l'adaptateur COM les questions auxquelles Word a répondu dans tests/*_answers.jsonl."""
 
     maxDiff = None
-    REFUSED = {"hresult": "0x80020009", "scode": "0x80004001"}
     # Les sujets d'application_answers.py dont l'adaptateur COM connaît tous les membres.
     SUBJECTS = (
         *("sans-document", "actif", "premier-plan", "documents", "proprietes", "range", "selection", "debut", "saisie"),
@@ -2098,19 +2336,6 @@ class AnswersTest(FolderTest):
         "une fois Word arrêté, Documents.Open, Documents gardé": {"hresult": "0x800706BA", "scode": None},
         "une fois Word arrêté, Find.Wrap, jamais lu jusque-là": {"hresult": "0x800706BA", "scode": None},
     }
-
-    def ask(self, script, *subjects):
-        """Pose les questions d'un script. Donne les réponses de l'adaptateur COM, puis celles de Word."""
-        fixtures = shutil.copytree(ROOT / "fixtures", self.folder / "fixtures")
-        file = ROOT / "tests" / script
-        ours = read_answers(run(sys.executable, "-X", "utf8", file, PROG_ID, fixtures, *subjects))
-        return ours, read_answers(file.with_suffix(".jsonl").read_text(encoding="utf-8").splitlines())
-
-    def assertUnlike(self, ours, word, different, refused):
-        """Compare à Word : les réponses qui diffèrent, puis le nombre des refus. Un refus de trop se verrait aussi."""
-        unlike = {case: answer for case, answer in ours.items() if answer != word[case]}
-        self.assertEqual({case: answer for case, answer in unlike.items() if answer != self.REFUSED}, different)
-        self.assertEqual(len(unlike) - len(different), refused, unlike.keys() - different)
 
     def test_answers_like_word_or_refuses(self):
         ours, word = self.ask("word_answers.py")

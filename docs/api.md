@@ -279,10 +279,11 @@ Comme Word, l'adaptateur COM rend `0x80010108` et `0x800706BA` directement, comm
 | `Document.SaveAs2`, `Document.ExportAsFixedFormat` | enregistrer, puis écrire le fichier |
 | `Document.SaveAs` | de même ; le proxy reçoit la même demande que pour `SaveAs2` |
 | `Document.Save` | rien si `Saved` vaut `True`, sauf pour un [`.doc` ouvert](compatibility-matrix.md#doc-ouvert), refusé ; sinon, comme `SaveAs2` dans le fichier ouvert |
+| `Document.PrintOut` | demander les pages à imprimer, puis les envoyer à l'[imprimante](compatibility-matrix.md#impression), dont la file d'attente montre le nom du document |
 | `Document.Close` | fermer le document |
 | `Application.Quit` | quitter |
 
-Il envoie au proxy chaque argument donné par l'application cliente, sous son [nom dans Word](compatibility-matrix.md#arguments-de-chaque-méthode), sauf le nom du fichier. C'est le proxy qui refuse ceux qui n'ont pas été comparés à Word.
+Il envoie au proxy chaque argument donné par l'application cliente, sous son [nom dans Word](compatibility-matrix.md#arguments-de-chaque-méthode), sauf les noms de fichier et d'imprimante. C'est le proxy qui refuse ceux qui n'ont pas été comparés à Word.
 
 Un argument omis n'arrive pas, ou arrive comme une erreur `DISP_E_PARAMNOTFOUND` (`0x80020004`). L'adaptateur COM complète alors la demande :
 
@@ -296,7 +297,7 @@ L'adaptateur COM règle seul le reste :
 
 - les chemins, l'[extension ajoutée](compatibility-matrix.md#enregistrement) à un nom de fichier qui n'en a pas, et les erreurs du poste : fichier absent, dossier absent, fichier verrouillé ([codes de Word](compatibility-matrix.md#erreurs)) ;
 - un DOCX à écrire sous un nom en `.doc` : [le signaler dans son journal](compatibility-matrix.md#enregistrement), car le proxy ne reçoit pas ce nom ;
-- `Document.PrintOut` : le refuser avec `0x80004001`, en disant que rien n'a été imprimé ;
+- l'[impression](compatibility-matrix.md#impression) des pages reçues : l'imprimante, la feuille, l'envoi et l'attente de sa fin ;
 - une date donnée comme valeur de remplacement : en faire le [même texte que Word](compatibility-matrix.md#dates), selon les réglages du compte Windows ;
 - une valeur de `TypeText` qui n'est pas un texte : rendre l'[erreur de Word](compatibility-matrix.md#valeurs-inattendues) ;
 - les valeurs d'un [type jamais comparé à Word](compatibility-matrix.md#valeurs-inattendues), comme un montant ou un objet, et les dates données ailleurs : les refuser avec `0x80004001` ;

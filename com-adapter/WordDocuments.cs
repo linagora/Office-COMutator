@@ -134,6 +134,12 @@ public sealed class WordDocuments : ComObject
         return document;
     }
 
+    /// <summary>Dit si un document aurait une fenêtre dans Word. Un document caché n'en a qu'une fois activé.</summary>
+    internal bool HasWindow(WordDocument document)
+    {
+        return byActivation.Contains(document);
+    }
+
     internal void Activate(WordDocument document)
     {
         byActivation.RemoveAll(one => one == document || one.IsClosed);

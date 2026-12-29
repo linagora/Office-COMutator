@@ -2,7 +2,7 @@
 
 Ce que l'application cliente demande à Word, ce que Word répond, et ce que font à sa place l'adaptateur COM et le proxy. Relevé du 22 au 29 décembre 2026 avec Word 16.0.20625 et pywin32 312.
 
-« Comme Word » veut dire que l'application cliente reçoit la même réponse, ou la même erreur. « Refusé » veut dire qu'elle reçoit l'erreur `0x80004001`, sans effet sur le document. C'est le sort de toute demande dont le résultat n'est pas garanti identique à celui de Word, à sept exceptions près :
+« Comme Word » veut dire que l'application cliente reçoit la même réponse, ou la même erreur. « Refusé » veut dire qu'elle reçoit l'erreur `0x80004001`, sans effet sur le document. C'est le sort de toute demande dont le résultat n'est pas garanti identique à celui de Word, à huit exceptions près :
 
 - les apostrophes et guillemets droits d'une valeur [restent droits](#selon-la-valeur) ;
 - [une partie de la mise en forme](#mise-en-forme-perdue-par-les-moteurs) se perd ;
@@ -10,11 +10,12 @@ Ce que l'application cliente demande à Word, ce que Word répond, et ce que fon
 - un [nouveau document](#nouveau-document) n'a ni l'auteur ni les traces de son modèle que Word y met ;
 - le texte d'une [date](#dates) n'a été comparé qu'avec un Windows en français ;
 - [`Selection.HomeKey`](#plage-et-sélection) ne dit pas de combien la sélection a bougé ;
-- le [PDF](#pdf) est jugé sur son texte, pas sur sa mise en page.
+- le [PDF](#pdf) est jugé sur son texte, pas sur sa mise en page ;
+- une [impression](#impression) a les pages de ce PDF, et `PrintOut` rend la main plus tard.
 
 ## En bref
 
-L'adaptateur COM sert les applications qui ouvrent un modèle ou en tirent un nouveau document, remplissent ses repères, puis enregistrent un DOCX ou un PDF.
+L'adaptateur COM sert les applications qui ouvrent un modèle ou en tirent un nouveau document, remplissent ses repères, puis l'enregistrent en DOCX ou en PDF, ou l'impriment.
 
 | Appel COM | Pris en charge | Écarts avec Word | Détail |
 |---|---|---|---|
@@ -30,7 +31,7 @@ L'adaptateur COM sert les applications qui ouvrent un modèle ou en tirent un no
 | `Document.SaveAs2`, `SaveAs` | DOCX (`12`, `16`) et PDF (`17`) | Autres formats refusés. Une partie de la mise en forme se perd | [Enregistrement](#enregistrement), [mise en forme](#mise-en-forme-perdue-par-les-moteurs) |
 | `Document.Save` | DOCX, dans le fichier du document | En lecture seule, une erreur au lieu d'une fenêtre. Refusé pour un nouveau document sans fichier, et pour un `.doc` | [`Save`](#save-et-arguments-courants), [`.doc` ouvert](#doc-ouvert) |
 | `Document.ExportAsFixedFormat` | PDF (`17`) du document entier | XPS et choix de pages refusés. Le PDF de certains documents est refusé, et les lignes changent de place si une police manque | [PDF](#pdf) |
-| `Document.PrintOut` | Non | Refusé, avec un message qui dit que rien n'a été imprimé. Le document reste ouvert et peut encore être enregistré | |
+| `Document.PrintOut` | Le document entier, en un exemplaire, sur l'imprimante par défaut de Windows | Rend la main quand Windows a reçu toutes les pages. Plusieurs exemplaires, un choix de pages et l'impression dans un fichier sont refusés. De même pour une page qui n'a pas le format des feuilles de l'imprimante | [Impression](#impression) |
 | `Document.Close`, `Application.Quit` | Sans enregistrer (`SaveChanges=0`, ou omis si rien ne serait perdu) | Refusés quand Word enregistrerait, ou poserait une question à l'écran | [Fermeture](#fermeture-sans-savechanges) |
 | Erreurs de ces appels | Celles de Word | Quelques codes diffèrent, et les messages sont en français | [Erreurs](#erreurs) |
 | Tout le reste, dont les signets (`Bookmarks`), les champs (`Fields`) et les tableaux (`Tables`) | Non | Erreur `0x80020006`, comme pour un membre que Word n'a pas. Le [journal](../README.md#lire-le-journal) le nomme | |
@@ -91,7 +92,7 @@ Dans l'ordre de Word, qui sert aux appels par position :
 - `Document.SaveAs2` : `FileName`, `FileFormat`, `LockComments`, `Password`, `AddToRecentFiles`, `WritePassword`, `ReadOnlyRecommended`, `EmbedTrueTypeFonts`, `SaveNativePictureFormat`, `SaveFormsData`, `SaveAsAOCELetter`, `Encoding`, `InsertLineBreaks`, `AllowSubstitutions`, `LineEnding`, `AddBiDiMarks`, `CompatibilityMode`.
 - `Document.SaveAs` : les mêmes, sauf `CompatibilityMode`, qui n'existe pas.
 - `Document.ExportAsFixedFormat` : `OutputFileName`, `ExportFormat`, `OpenAfterExport`, `OptimizeFor`, `Range`, `From`, `To`, `Item`, `IncludeDocProps`, `KeepIRM`, `CreateBookmarks`, `DocStructureTags`, `BitmapMissingFonts`, `UseISO19005_1`, `FixedFormatExtClassPtr`.
-- `Document.PrintOut` (446), refusé quelle que soit leur valeur : `Background`, `Append`, `Range`, `OutputFileName`, `From`, `To`, `Item`, `Copies`, `Pages`, `PageType`, `PrintToFile`, `Collate`, `ActivePrinterMacGX`, `ManualDuplexPrint`, `PrintZoomColumn`, `PrintZoomRow`, `PrintZoomPaperWidth`, `PrintZoomPaperHeight`.
+- `Document.PrintOut` (446) : `Background`, `Append`, `Range`, `OutputFileName`, `From`, `To`, `Item`, `Copies`, `Pages`, `PageType`, `PrintToFile`, `Collate`, `ActivePrinterMacGX`, `ManualDuplexPrint`, `PrintZoomColumn`, `PrintZoomRow`, `PrintZoomPaperWidth`, `PrintZoomPaperHeight`.
 - `Document.Close` et `Application.Quit` : `SaveChanges`, `OriginalFormat`, `RouteDocument`.
 - `Document.Range` : `Start`, `End`.
 - `Selection.HomeKey` : `Unit`, `Extend`.
@@ -339,6 +340,7 @@ Un DOCX nommé en `.doc`, comme [ceux du service](#enregistrement), s'ouvre et s
 | Modèle dont l'extension annonce un autre contenu : `.docx`, `.dotx`, `.docm` ou `.dotm` | `0x80020009` | `0x800A141F` | comme Word |
 | La même, sur un `.doc` | `0x80020009` | `0x800A1898` | comme Word |
 | Remplacement dans un document protégé contre les modifications | `0x80020009` | `0x800A11FD` | modèle refusé dès l'ouverture |
+| `PrintOut` d'un document ouvert avec `Visible=False` | `0x80020009` | `0x800A11FD` | comme Word |
 | DOCX vers un dossier absent, ou sous un nom vide (`""`) ou avec `<`, `>`, `:`, `\|`, `?` ou `*` | `0x80020009` | `0x800A1420` | comme Word |
 | DOCX sous un nom réduit à une extension, comme `.docx`, ou avec un guillemet ou une tabulation | `0x80020009` | `0x800A1066` | `0x800A1420` |
 | DOCX sous un nom de plus de 255 caractères | `0x80020009` | `0x800A2391` | `0x800A1420` |
@@ -654,6 +656,33 @@ Le moteur dessine les symboles suivants avec des polices du projet Wine. Ce sont
 Les autres symboles de ces polices, comme ☒ en Wingdings (253), et tous ceux de Wingdings 2, Wingdings 3, Marlett et MT Extra, font refuser le PDF tant que [leur police n'est pas ajoutée](../README.md#ajouter-des-polices). Une fois ajoutée, elle remplace celle de Wine. Il en va de même pour un caractère privé d'Unicode (U+E000 à U+F0FF) dans une police de texte, même livrée avec le moteur.
 
 Ces contrôles ne voient pas tout : des lettres accentuées qui n'ont pas la même police que les autres (`w:hAnsi` différent de `w:ascii`) leur échappent. Dans un SmartArt ou une formule, le journal ne nomme pas une police absente qui vient d'un style ou du thème.
+
+### Impression
+
+`PrintOut` imprime sur l'imprimante par défaut de Windows, avec les réglages que l'utilisateur lui a donnés : recto verso, couleur, bac. Les pages sont celles du [PDF](#pdf) : un document dont le PDF est refusé ne s'imprime pas non plus. Ne s'imprime pas, de même, un document dont une police n'a pas pu être [corrigée pour Windows](findings.md#limites-constatées), qui mettrait Arial à la place.
+
+Comme avec Word :
+
+- les 18 arguments peuvent être omis, ou donnés à leur [valeur par défaut](api.md#donner-les-pages-à-imprimer) ;
+- ni le document ni `Saved` ne changent ;
+- un document ouvert avec `Visible=False` est refusé, avec `0x800A11FD`. L'adaptateur COM refuse de même un document créé ainsi, ce qui n'a pas été comparé ;
+- **la file d'attente de l'imprimante montre le nom du document**, ou « Document1 » s'il n'a pas encore de fichier. D'autres postes peuvent le lire si l'imprimante est partagée. Word écrit « Microsoft Word - » devant ce nom, pas l'adaptateur COM. Un document qui a [perdu son nom](#nouveau-document) après un PDF s'appelle « Document » dans cette file.
+
+`tests/printing_answers.jsonl` garde les réponses de Word aux questions de `tests/printing_answers.py`, avec les travaux qu'il a mis dans la file.
+
+Le reste est voulu :
+
+| Situation | Word | Adaptateur COM |
+|---|---|---|
+| Moment où `PrintOut` rend la main | aussitôt, sauf avec `Background=False`. Quitter Word à ce moment-là perd l'impression, sans erreur | quand Windows a reçu toutes les pages, quel que soit `Background` : rien n'est perdu, et un échec se voit |
+| Imprimante qui demande un nom de fichier ou un numéro à l'écran, comme « Microsoft Print to PDF » | non comparé | refusé, sans fenêtre |
+| Page qui n'a pas le format de la feuille par défaut de l'imprimante, à 2 mm près, dans un sens ou dans l'autre | cherche une autre feuille, ou coupe la page | refusé, et aucune page n'est imprimée |
+| Aucune imprimante par défaut | non comparé | erreur `0x800A1460`, celle de Word pour une imprimante inconnue |
+| Imprimante qui ne répond plus | non comparé | erreur `0x80004005` après une minute sans progrès. Le travail est annulé, mais des pages ont pu sortir |
+| Travail supprimé de la file pendant l'envoi | non comparé | erreur `0x80004005` |
+| DOCX enregistré ensuite | garde la date de la dernière impression | ne la garde pas |
+
+« Imprimé » veut dire que Windows a reçu toutes les pages, et non que le papier est sorti.
 
 ## Modèles refusés à l'ouverture
 
