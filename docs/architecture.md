@@ -40,7 +40,7 @@ flowchart LR
 | `com-adapter/Program.cs`, `Settings.cs`, `Journal.cs` | Démarrage et arrêt, réglages, journal |
 | `proxy/proxy.py` | API, sessions, règles de Word, journal |
 | `engine-adapter/engine_adapter.py` | Ordres du proxy, démarrage et arrêt des moteurs |
-| `engine-adapter/document.js` | Travail dans le moteur : remplacer, chercher à partir de la sélection, écrire à sa place, relever les caractères à imprimer, enregistrer |
+| `engine-adapter/document.js` | Travail dans le moteur : remplacer, chercher à partir de la sélection, écrire à sa place, relever les caractères à dessiner dans un PDF, enregistrer |
 | `engine-adapter/checks.py` | Contrôle du modèle à l'ouverture, et de chaque document avant de le rendre |
 | `engine-adapter/old_format.py` | Contrôle d'un `.doc`, avant puis après sa conversion en DOCX |
 | `engine-adapter/preparation.py` | Récriture avant l'ouverture : champs simples, pour que les moteurs gardent leur code, et contours des dessins VML, pour qu'ils les lisent |
