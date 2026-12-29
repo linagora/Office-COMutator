@@ -23,7 +23,7 @@ L'adaptateur COM sert les applications qui ouvrent un modèle ou en tirent un no
 | `Application.Visible`, `DisplayAlerts` | Lecture et écriture | Aucune fenêtre ne s'affiche | [Appels](#appels-de-lapplication-cliente) |
 | `Application.Activate` | Oui, si `Visible` vaut `True` | Aucune fenêtre ne passe au premier plan | [Documents ouverts](#documents-ouverts) |
 | `Application.Version`, `ActiveDocument` | Lecture | Aucun | [Documents ouverts](#documents-ouverts) |
-| `Document.Application` | Lecture | Non comparé | [Documents ouverts](#documents-ouverts) |
+| `Document.Application` | Lecture | Aucun | [Documents ouverts](#documents-ouverts) |
 | `Documents.Open` | DOCX, DOTX et `.doc`, avec les 16 arguments à leurs valeurs courantes | Certains modèles sont refusés, comme ceux d'un autre format. Un `.doc` ne s'enregistre que sous un autre nom, en DOCX ou en PDF | [Ouverture](#ouverture), [`.doc` ouvert](#doc-ouvert), [modèles refusés](#modèles-refusés-à-louverture) |
 | `Documents.Add` | Nouveau document d'après un DOCX, un DOTX ou un `.doc` | Refusé sans modèle, avec `NewTemplate=True`, d'après un DOTX dont Word recalculerait un champ, et d'après un `.doc` que la conversion en DOCX ne rendrait pas en entier | [Nouveau document](#nouveau-document), [modèles refusés](#modèles-refusés-à-louverture) |
 | `Documents.Count`, `Item` et `For Each` ; `Document.Activate`, `Name`, `Path`, `FullName`, `ReadOnly`, `Saved` | Les documents que l'application cliente a ouverts ou créés | Un fichier ouvert sous son nom court prend son nom long | [Documents ouverts](#documents-ouverts) |
@@ -83,6 +83,7 @@ Les interfaces de l'adaptateur COM ont d'[autres identifiants](adr/0006-nom-de-w
 | `Find` | `{000209B0-0000-0000-C000-000000000046}` |
 | `Replacement` | `{000209B1-0000-0000-C000-000000000046}` |
 | `Selection` | `{00020975-0000-0000-C000-000000000046}` |
+| `Options` | `{000209B7-0000-0000-C000-000000000046}` |
 | Bibliothèque de types, version 8.7 | `{00020905-0000-0000-C000-000000000046}` |
 
 ### Arguments de chaque méthode
@@ -96,7 +97,7 @@ Dans l'ordre de Word, qui sert aux appels par position :
 - `Document.SaveAs` : les mêmes, sauf `CompatibilityMode`, qui n'existe pas.
 - `Document.ExportAsFixedFormat` : `OutputFileName`, `ExportFormat`, `OpenAfterExport`, `OptimizeFor`, `Range`, `From`, `To`, `Item`, `IncludeDocProps`, `KeepIRM`, `CreateBookmarks`, `DocStructureTags`, `BitmapMissingFonts`, `UseISO19005_1`, `FixedFormatExtClassPtr`.
 - `Document.PrintOut` (446) : `Background`, `Append`, `Range`, `OutputFileName`, `From`, `To`, `Item`, `Copies`, `Pages`, `PageType`, `PrintToFile`, `Collate`, `ActivePrinterMacGX`, `ManualDuplexPrint`, `PrintZoomColumn`, `PrintZoomRow`, `PrintZoomPaperWidth`, `PrintZoomPaperHeight`.
-- `Application.PrintOut` (448) : les mêmes, avec `FileName` après `Collate`, [d'après Microsoft](https://learn.microsoft.com/en-us/office/vba/api/word.application.printout). Seul l'ordre des douze premiers a été relevé.
+- `Application.PrintOut` (448) : les mêmes, avec `FileName` après `Collate`.
 - `Document.Close` et `Application.Quit` : `SaveChanges`, `OriginalFormat`, `RouteDocument`.
 - `Document.Range` : `Start`, `End`.
 - `Selection.HomeKey` : `Unit`, `Extend`.
@@ -220,7 +221,7 @@ L'adaptateur COM répond de même, à quatre détails près :
 
 Pour connaître `ReadOnly` quand l'application cliente ne demande pas la lecture seule, il ouvre un instant le fichier en écriture, sans rien y écrire.
 
-`Document.Application` (1) rend l'application qui a ouvert le document. Une bibliothèque comme celle d'AutoIt y lit l'imprimante. Ce membre n'a pas encore été relevé dans Word.
+`Document.Application` (1) rend l'application qui a ouvert le document, comme dans Word. La bibliothèque Word d'AutoIt y lit l'imprimante.
 
 ### Plage et sélection
 
@@ -650,7 +651,7 @@ Sa présentation, elle, peut changer :
 - Un emoji est dessiné en noir et blanc.
 - Entre deux colonnes de largeurs différentes, suivies d'un autre texte sur la même page, les lignes ne sont pas réparties de même : Word en a mis 11 sur 12 dans la plus large, les moteurs 6 ou 8.
 - La mise en forme que les moteurs [perdent](#mise-en-forme-perdue-par-les-moteurs) manque aussi dans le PDF.
-- Un dessin VML à habillage « rapproché » ou « au travers » cache le début des lignes si le modèle ne donne pas son contour (`wrapcoords`). Word l'a écrit dans tous les documents relevés, et n'a pas été interrogé sur un modèle sans contour.
+- Un dessin VML à habillage « rapproché » ou « au travers » cache le début des lignes si le modèle ne donne pas son contour (`wrapcoords`). Word, lui, écarte le texte même sans ce contour, qu'il a écrit dans tous les documents relevés.
 - Word ne tire des titres un plan de navigation qu'avec `SaveAs2`, `SaveAs` ou `CreateBookmarks=1`. Le proxy refuse cette valeur. ONLYOFFICE le fait toujours, Euro-Office jamais.
 - Euro-Office n'y met pas les balises d'accessibilité, que Word et ONLYOFFICE écrivent toujours. Il peut aussi écrire une zone de texte plus tôt que Word : à l'écran rien ne change, mais un copier-coller donne un autre ordre.
 
@@ -675,16 +676,16 @@ Ces contrôles ne voient pas tout : des lettres accentuées qui n'ont pas la mê
 Comme avec Word :
 
 - `Application.ActivePrinter` (66) donne le nom de l'imprimante, sans son port. On y écrit ce nom, sans tenir compte des majuscules, ou `nom on port`, comme `nom on Ne01:`, avec `on` en minuscules et une seule espace de chaque côté. Le port n'est pas vérifié. Un texte vide revient à l'imprimante par défaut. Tout autre texte donne l'erreur `0x800A1460` et garde le dernier choix ;
-- `Application.PrintOut` imprime le document actif, avec l'appel qu'écrit l'enregistreur de macros. Ses arguments suivent les règles de `Document.PrintOut` : Word n'a pas été interrogé avec d'autres valeurs que celles de cet appel ;
+- `Application.PrintOut` imprime le document actif, avec les règles de `Document.PrintOut` ;
 - `Options.PrintBackground` (37) vaut `True` au départ, et garde la valeur écrite. `Application.BackgroundPrintingStatus` (86) se lit, même sans document, et ne s'écrit pas ;
 - les 18 arguments de `Document.PrintOut` peuvent être omis, ou donnés à leur [valeur par défaut](api.md#donner-les-pages-à-imprimer) ;
-- les pages se choisissent de `From` à `To` (`Range=3`), dans une liste comme `Pages="2,4-5"` (`Range=4`), ou une sur deux (`PageType`). L'ordre et les répétitions sont gardés, comme dans `4,2`, `5-4` et `2,2`, et les pages après la fin ignorées. Un choix vide ou sans aucun chiffre donne l'erreur `0x800A1415`. Les demandes plus longues, comme `5-4,1,1`, suivent les mêmes règles, sans avoir été comparées ;
+- les pages se choisissent de `From` à `To` (`Range=3`), dans une liste comme `Pages="2,4-5"` (`Range=4`), ou une sur deux (`PageType`). L'ordre et les répétitions sont gardés, comme dans `4,2`, `5-4` et `2,2`, et les pages après la fin ignorées. Un choix vide ou sans aucun chiffre donne l'erreur `0x800A1415` ;
 - `Copies` va de 1 à 32767, en nombre entier ou en chiffres dans un texte. Un autre nombre entier donne l'erreur `0x800A141C`, et un mot `0x800A141A`. Le reste est refusé, comme `2.6`, dont Word fait 2 ;
 - `Collate` omis garde la dernière valeur donnée, `True` au départ. Avec `True`, les exemplaires sortent l'un après l'autre ; avec `False`, chaque page sort autant de fois ;
 - chaque page sort sur une feuille de son format, à 2 mm près, et dans son sens. Un document peut en mêler plusieurs, comme A4, A5 et paysage. Si l'imprimante n'a pas ce format, une page plus petite que la feuille par défaut y garde sa taille. Elle est en haut et centrée en largeur, ou, en paysage, centrée en hauteur et contre le bord qui entre le premier dans l'imprimante. Le travail a les réglages de sa première feuille ;
 - une page au format américain Lettre est réduite et centrée si la feuille par défaut de l'imprimante est au format A4. De même pour une page A4 sur une feuille Lettre ;
 - ni le document ni `Saved` ne changent ;
-- un document ouvert avec `Visible=False` est refusé, avec `0x800A11FD`. L'adaptateur COM refuse de même un document créé ainsi, ce qui n'a pas été comparé ;
+- un document ouvert avec `Visible=False` est refusé, avec `0x800A11FD`, tant que l'application cliente ne l'a pas activé (`Document.Activate`). Un document créé ainsi (`Documents.Add`) est aussi refusé, alors que Word l'imprime (voir le tableau plus bas) ;
 - **la file d'attente de l'imprimante montre le nom du document**, ou « Document1 » s'il n'a pas encore de fichier. D'autres postes peuvent le lire si l'imprimante est partagée. Word écrit « Microsoft Word - » devant ce nom, pas l'adaptateur COM. Un document qui a [perdu son nom](#nouveau-document) après un PDF s'appelle « Document » dans cette file.
 
 `tests/printing_answers.jsonl` garde les réponses de Word aux questions de `tests/printing_answers.py`, avec les travaux qu'il a mis dans la file.
@@ -693,8 +694,8 @@ Le reste est voulu :
 
 | Situation | Word | Adaptateur COM |
 |---|---|---|
-| Imprimante au départ | dans un essai, celle qu'il avait la fois d'avant, alors que Windows venait d'en changer | toujours celle par défaut de Windows |
-| Imprimante choisie par `ActivePrinter` | devient aussi celle par défaut de Windows, [d'après Microsoft](https://learn.microsoft.com/en-us/office/vba/api/word.application.activeprinter) | ne sert qu'à cette session |
+| Imprimante au départ | au démarrage, celle par défaut de Windows ; il garde ensuite la sienne, même si celle de Windows change | celle par défaut de Windows à chaque session |
+| Imprimante choisie par `ActivePrinter` | en l'écrivant, il change aussi l'imprimante par défaut de Windows (mesuré, et [d'après Microsoft](https://learn.microsoft.com/en-us/office/vba/api/word.application.activeprinter)) | ne sert qu'à cette session ; l'imprimante par défaut de Windows ne bouge pas (vérifié sur les machines de GitHub) |
 | Moment où `PrintOut` rend la main | aussitôt, sauf avec `Background=False`. Quitter Word à ce moment-là perd l'impression, sans erreur | quand Windows a reçu toutes les pages, quels que soient `Background` et `Options.PrintBackground` : rien n'est perdu, et un échec se voit. `BackgroundPrintingStatus` vaut donc toujours `0` |
 | `Application.PrintOut` avec le nom d'un fichier (`FileName`) | non comparé | refusé |
 | Plusieurs exemplaires | avec `Collate=True`, répète lui-même les pages. Sinon, laisse faire l'imprimante, qui peut [perdre cette demande](adr/0008-pages-dessinees-par-windows.md#conséquences) sans erreur | envoie toujours les pages de chaque exemplaire, dans l'ordre demandé : deux exemplaires prennent deux fois plus de temps. Une imprimante qui agrafe devrait les prendre pour un seul document |
@@ -704,13 +705,16 @@ Le reste est voulu :
 | Choix de pages dans un document qui ne les numérote pas de 1 à n, en chiffres | suit le numéro que porte chaque page. Avec trois sections numérotées 1 et 2, `Pages="2"` imprime cinq pages sur six | refusé. Le document s'imprime toujours en entier |
 | Choix de pages dans un document dont une police manque au service | suit ses propres pages | suit celles du PDF. Il peut en avoir [plus ou moins](findings.md#une-application-écrite-pour-word), et le même numéro ne désigne plus le même texte. Le journal du proxy nomme les polices qui manquent |
 | Sélection (`Range=1`), page courante (`Range=2`), page d'une section (`p2s1`) | les imprime | refusé |
-| Suite à l'envers qui commence après la fin, comme `9-4` dans cinq pages | non comparé | refusé |
+| Pages écrites autrement que `2,4-5` : espace, zéro en tête, tiret espacé (`02`, ` 2`, `2 - 3`, `0-2`) | les accepte | refusé |
+| Suite à l'envers qui commence après la fin, comme `9-4` dans cinq pages | imprime les pages 5 et 4 | refusé |
+| `Pages="-"` | imprime toutes les pages | erreur `0x800A1415`, comme pour un choix sans chiffre |
 | Imprimante qui demande un nom de fichier ou un numéro à l'écran, comme « Microsoft Print to PDF » | non comparé | refusé, sans fenêtre |
 | Page d'un format que l'imprimante n'a pas, et plus grande que sa feuille par défaut | la coupe, sans erreur. Une page de 330 × 500 mm est même sortie blanche, sur une feuille Lettre au lieu de l'A4 | refusé, et aucune page n'est imprimée |
 | Page d'un format que l'imprimante n'a pas, mais qui tient sur une autre de ses feuilles | prend parfois cette feuille : une bande de 200 × 100 mm est sortie sur une enveloppe DL (220 × 110 mm), et non sur l'A4 par défaut. Avec Lettre par défaut, une page de 205 × 290 mm est sortie sur la feuille américaine Legal | garde la feuille par défaut, et refuse la page si elle n'y tient pas |
 | Aucune imprimante par défaut, ou imprimante choisie que Windows n'a plus | non comparé | erreur `0x800A1460`, celle de Word pour une imprimante inconnue |
 | Imprimante qui ne répond plus | non comparé | erreur `0x80004005` après une minute sans progrès. Le travail est annulé, mais des pages ont pu sortir |
 | Travail supprimé de la file pendant l'envoi | non comparé | erreur `0x80004005` |
+| Document créé invisible (`Documents.Add`, `Visible=False`) puis imprimé | l'imprime | refusé avec `0x800A11FD`, tant que l'application cliente ne l'a pas activé |
 | DOCX enregistré ensuite | garde la date de la dernière impression | ne la garde pas |
 
 Windows peut aussi gérer lui-même l'imprimante par défaut : il prend alors [la dernière employée](https://support.microsoft.com/en-us/windows/set-a-default-printer-in-windows-e10cf8b8-e596-b102-bf84-c41022b5036f), quel que soit le logiciel. Dans ce cas, imprimer sur une autre imprimante peut la changer.

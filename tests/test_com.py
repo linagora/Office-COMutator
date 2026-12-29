@@ -1858,12 +1858,20 @@ class PrintTest(FolderTest):
         compared = [case for case in printed if not re.search("Copies='?2", case)]
         self.assertGreater(len(compared), 25)
         self.assertEqual({case: pages[case] for case in compared}, {case: pages_in_word[case] for case in compared})
-        # Quand toutes les pages demandées sont après la fin, Word n'imprime rien et ne le dit pas.
-        after_the_end = ("Range=3, From='8', To='9'", "Range=4, Pages='9'")
+        # Là où Word n'imprime rien (pages après la fin), ou imprime tout (`-`), nous refusons avec `0x800A1415`.
+        our_no_page = (
+            "Range=3, From='8', To='9'",
+            "Range=4, Pages='9'",
+            "Range=4, Pages='2', PageType=1",
+            "Range=4, Pages='-'",
+        )
         no_page = {"hresult": "0x80020009", "scode": "0x800A1415"}
-        # Refusés : la sélection, la page courante, les documents qui ne numérotent pas leurs pages de 1 à n, et les
-        # valeurs que Word convertit ou ne connaît pas.
-        self.assertUnlike(ours, word, {f"Contrat d'essai.docx, {choice}": no_page for choice in after_the_end}, 21)
+        different = {f"Contrat d'essai.docx, {choice}": no_page for choice in our_no_page}
+        # Word imprime un document créé invisible ; nous le refusons, comme un document ouvert invisible.
+        different["document créé avec Visible=False"] = {"hresult": "0x80020009", "scode": "0x800A11FD"}
+        # Refusés : la sélection, la page courante, les documents qui ne numérotent pas leurs pages de 1 à n, les
+        # valeurs que Word convertit ou ne connaît pas, et des pages qu'il met en forme autrement (`02`, ` 2`, `2 - 3`).
+        self.assertUnlike(ours, word, different, 38)
 
     def test_names_the_refused_argument_in_the_journal(self):
         """Dans un fichier, plusieurs pages par feuille, recto verso manuel, commentaires seuls."""

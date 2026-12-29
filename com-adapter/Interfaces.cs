@@ -91,7 +91,6 @@ public interface Documents
 [Guid("9254D757-61F5-4CE4-AC72-54A0333B19EE"), InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]
 public interface _Document
 {
-    // Pas encore relevé dans Word : ce numéro vient d'une description de sa bibliothèque de types.
     [DispId(1)]
     _Application Application { get; }
 

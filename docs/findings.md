@@ -48,9 +48,10 @@ $ scripts/phase4.sh word
 
 Risques qui restent :
 
-- **Appels manquants** : trois applications écrites par d'autres ont été essayées, [docx2pdf](#une-application-écrite-pour-word), [Elexis](#un-logiciel-de-cabinet-médical) et [Teamworks](#un-logiciel-de-gestion-déquipes). Les deux premières ouvrent un document et l'enregistrent en PDF, sans rien y remplacer. Avec docx2pdf, chaque moteur a converti 34 documents sur 44, et la cause des dix refus est au journal. Teamworks remplit et enregistre ses modèles, mais l'impression n'y a pas encore été essayée. Un [script AutoIt](#un-script-autoit) et une [macro enregistrée](#une-macro-enregistrée), faits pour l'essai, marchent aussi, mais trois instructions de plus changent dans la macro. Les signets, les champs et les tableaux manquent encore.
+- **Appels manquants** : trois applications écrites par d'autres ont été essayées, [docx2pdf](#une-application-écrite-pour-word), [Elexis](#un-logiciel-de-cabinet-médical) et [Teamworks](#un-logiciel-de-gestion-déquipes). Les deux premières ouvrent un document et l'enregistrent en PDF, sans rien y remplacer. Avec docx2pdf, chaque moteur a converti 34 documents sur 44, et la cause des dix refus est au journal. Teamworks remplit, enregistre et imprime ses modèles. Un [script AutoIt](#un-script-autoit) et une [macro enregistrée](#une-macro-enregistrée), faits pour l'essai, marchent aussi, mais trois instructions de plus changent dans la macro. Les signets, les champs et les tableaux manquent encore.
 - **Vrais modèles** : seuls les neuf exemples de Teamworks ont été essayés, et aucun modèle d'une organisation. Sur quarante [modèles publics](#modèles-publics), six sont refusés, et sept autres ne s'enregistrent qu'en DOCX.
 - **Contenus jamais essayés** : les moteurs perdent ou dessinent mal certains contenus, sans erreur. Les cas trouvés sont refusés, comme certains [graphiques, symboles et images](#limites-constatées), ou corrigés, comme des cases à cocher devenues « $ » dans un PDF ([#60](https://github.com/linagora/Office-COMutator/issues/60)). Cette liste vient d'essais, et les contrôles d'un PDF lisent son texte, pas ses dessins. Il faut donc relire les premiers documents tirés de chaque modèle.
+- **Vraies imprimantes** : aucune n'a encore été essayée. L'[impression](#limpression) ne l'a été qu'avec des imprimantes qui écrivent dans un fichier.
 - **Applications compilées** avec la bibliothèque de types de Word : elles ne marchent pas. Essayé en C# : l'objet `Application` est créé, puis l'application reçoit l'erreur `0x80004002`, car les interfaces de l'adaptateur COM ont d'[autres identifiants](adr/0006-nom-de-word-sur-demande.md). VB6 n'a pas été essayé.
 - **Postes** : la VM est en ARM64. Sur x64, l'adaptateur COM n'a été essayé qu'avec un faux moteur. Il ne l'a été ni sous Windows 10, ni avec Smart App Control, qui peut bloquer un programme non signé.
 - **Charge** : jamais plus de six applications à la fois, sur un seul poste.
@@ -432,7 +433,7 @@ Fonctions de la bibliothèque `Word.au3`, d'après la [commande qui cherche les 
 | `_Word_DocOpen`, `_Word_DocAdd`, `_Word_DocGet`, `_Word_DocSave`, `_Word_DocSaveAs`, `_Word_DocExport`, `_Word_DocClose`, `_Word_Quit` | tous leurs membres sont pris en charge |
 | `_Word_DocFindReplace` | de même, sauf dans la sélection (`-1`) |
 | `_Word_DocAttach` | de même, sauf pour chercher un document par son texte |
-| `_Word_DocPrint` | de même, sauf pour changer le sens des pages. Pas encore essayée |
+| `_Word_DocPrint` | de même, sauf pour changer le sens des pages ([essai](#limpression)) |
 | `_Word_DocFind`, `_Word_DocRangeSet`, `_Word_DocTableRead`, `_Word_DocTableWrite`, `_Word_DocPictureAdd`, `_Word_DocLinkAdd`, `_Word_DocLinkGet` | non : elles lisent ou changent une plage, un tableau, une image ou un lien |
 
 ## Une macro enregistrée
@@ -481,7 +482,7 @@ Seule l'inscription change : une clé de registre de plus, pour ce compte, donne
 
 ## Un logiciel de gestion d'équipes
 
-**[Teamworks](https://www.teamworks.ovh), un logiciel libre de gestion d'équipes écrit pour Word, remplit et enregistre ses neuf modèles avec chacun des deux moteurs, sans que rien n'y change.** L'adaptateur COM répond alors au nom de Word, et Word ne démarre pas. Chaque document a le texte de la référence, à une ligne vide près, et autant de pages, de tableaux et d'images. En revanche, l'adaptateur COM n'a pas de fenêtre : depuis Teamworks, ni aperçu, ni création ou modification d'un modèle. Il n'imprimait pas non plus : c'est fait depuis, mais pas encore essayé avec Teamworks.
+**[Teamworks](https://www.teamworks.ovh), un logiciel libre de gestion d'équipes écrit pour Word, remplit et enregistre ses neuf modèles avec chacun des deux moteurs, sans que rien n'y change.** L'adaptateur COM répond alors au nom de Word, et Word ne démarre pas. Chaque document a le texte de la référence, à une ligne vide près, et autant de pages, de tableaux et d'images. En revanche, l'adaptateur COM n'a pas de fenêtre : depuis Teamworks, ni aperçu, ni création ou modification d'un modèle. Il n'imprimait pas non plus : c'est [fait depuis](#limpression).
 
 Essai du 28 décembre 2026 dans la VM, avec Teamworks 2.1.3.1, pris sur son site, et sa base d'exemple, dont les personnes sont fictives. Les gestes d'une personne dans l'assistant de publipostage ont été faits par un programme : une fiche par modèle, puis trois fiches d'un coup pour l'un d'eux. Pour refaire l'essai à la main, suivre le [README](../README.md#régler-teamworks).
 
@@ -514,7 +515,7 @@ Faits d'un coup, trois documents ne mêlent pas leurs valeurs : chacun n'a que c
 - **Dans trois lettres, le haut de l'adresse est plus à droite que dans Word**, de 5,2 cm dans deux d'entre elles et de 6,3 cm dans l'invitation. Word colle ces lignes au logo ; les moteurs les laissent alignées avec le reste de l'adresse ([cause](compatibility-matrix.md#mise-en-forme-perdue-par-les-moteurs)). Dans les deux fiches, les bords des tableaux sont 2 pt plus à droite, et leur texte est à sa place.
 - **Le repère `{QUALIFICATIONS}` reste écrit dans les deux fiches**, comme avec Word : pour ces deux personnes, Teamworks n'a pas de valeur à y mettre.
 - **Des DOCX nommés en `.doc`** : Teamworks donne toujours ce nom à ses documents, sans demander de format. Il reçoit donc un DOCX, [comme avec Word](compatibility-matrix.md#enregistrement).
-- **Impression refusée** : l'adaptateur COM n'imprimait pas encore. « Impression » cochée, comme au départ, Teamworks enregistrait le premier document, affichait « Erreur : Impossible d'imprimer le document » et s'arrêtait là. Le journal de l'adaptateur COM a noté `PrintOut` avec « rien n'a été imprimé », et les files d'attente des imprimantes étaient vides avant et après.
+- **Impression refusée ce jour-là** : l'adaptateur COM n'imprimait pas encore. « Impression » cochée, comme au départ, Teamworks enregistrait le premier document, affichait « Erreur : Impossible d'imprimer le document » et s'arrêtait là. Le journal de l'adaptateur COM a noté `PrintOut` avec « rien n'a été imprimé », et les files d'attente des imprimantes étaient vides avant et après.
 - **Aperçu vide** : si « Aperçu avant impression sous WORD » est cochée, Teamworks attend un clic sur « Continuer » après chaque document, sauf le dernier, pour laisser le temps de le lire dans Word. Aucune fenêtre ne s'affiche, mais les trois fiches vont au bout avec chaque moteur (essai du 29 décembre). La veille, Teamworks se bloquait : `Application.Activate` manquait encore à l'adaptateur COM.
 - **Modèles à préparer ailleurs** : « créer un document » échoue, car Teamworks passe par [`EnsureDispatch`](compatibility-matrix.md#appels-de-lapplication-cliente). « Modifier le document » ouvre bien le modèle, mais dans aucune fenêtre.
 - **Application cliente de démonstration** : inchangée, elle demande elle aussi `Word.Application`. Elle a produit trois documents conformes sur trois avec chaque moteur, PDF compris.
@@ -526,7 +527,39 @@ Faits d'un coup, trois documents ne mêlent pas leurs valeurs : chacun n'a que c
 
 **Moteur conseillé : ONLYOFFICE.** Les documents sont les mêmes, et il est plus rapide.
 
-**Recommandation : Go pour remplir et enregistrer les documents de Teamworks. No-Go si l'on y prépare ses modèles, ou si l'on y imprime : cela n'y a pas encore été essayé.**
+**Recommandation : Go pour remplir et enregistrer les documents de Teamworks. No-Go si l'on y prépare ses modèles.** Pour les imprimer, voir la [section suivante](#limpression).
+
+## L'impression
+
+**Quatre programmes écrits pour Word impriment leurs documents avec chacun des deux moteurs, et les pages obtenues sont celles du PDF.** Ce sont l'application cliente de démonstration, une macro enregistrée, un script AutoIt et Teamworks. Word ne démarre pas, et l'adaptateur COM n'ouvre aucune fenêtre. **Aucune feuille n'est encore sortie d'une vraie imprimante** : celles de l'essai écrivent dans un fichier.
+
+Essai du 29 décembre 2026 dans la VM. Deux imprimantes ont été ajoutées pour l'essai, avec le pilote « Microsoft Print To PDF » de Windows, et l'une d'elles mise par défaut. Chacune écrit dans un fichier, sans rien demander. En pause pendant qu'un programme imprime, elle rend ensuite ses travaux un à un.
+
+| Programme | Ce qu'il imprime | ONLYOFFICE Docs Community | Euro-Office |
+|---|---|---|---|
+| Application cliente de démonstration | trois documents | 3/3 | 3/3 |
+| [Macro enregistrée](#une-macro-enregistrée), récrite en VBScript | un document de cinq pages, puis attend la fin. En 32 et en 64 bits | 2/2 | 2/2 |
+| [Script AutoIt](#un-script-autoit) | le même document, quatre fois : en deux exemplaires, pages 2 à 3, pages 5 et 1 deux fois chacune, pages paires. En 32 et en 64 bits | 8/8 | 8/8 |
+| [Teamworks](#un-logiciel-de-gestion-déquipes) | un document pour chacun de ses neuf modèles | 9/9 | 9/9 |
+| Teamworks | trois fiches d'un coup | 3/3 | 3/3 |
+| Teamworks | trois exemplaires d'un document | 3/3 | 3/3 |
+| Pages imprimées | | 66 | 66 |
+| Plus grand écart avec le PDF, sur 255 (limite 30) | | 25 | 28 |
+
+- **Écart** : chaque page est divisée en carrés de 2 mm, et la couleur moyenne de chacun comparée à celle du PDF. Deux logiciels qui dessinent la même page s'écartent d'une vingtaine. Un mot déplacé, absent ou d'une autre police dépasse 30.
+- **Choix de l'imprimante** : le script AutoIt choisit l'autre imprimante pour deux de ses impressions, puis remet la première. Chaque travail est arrivé dans la bonne file. Il demande aussi une imprimante qui n'existe pas : il reçoit une erreur, et rien ne s'imprime. Teamworks montre une liste d'imprimantes, mais ne donne pas ce choix à Word : tout sort sur l'imprimante par défaut.
+- **Exemplaires** : Teamworks lance autant d'impressions que d'exemplaires, et chacune demande un nouveau PDF au service.
+- **Comme Word** : les mêmes demandes ont été posées au vrai Word, qui imprime dans un fichier. Il rend les mêmes pages, dans le même ordre. Un [relevé](compatibility-matrix.md#impression) garde ses réponses à une centaine de demandes d'impression, et un test les rejoue à chaque intégration, sur les deux versions de Windows : notre adaptateur donne les mêmes pages, ou refuse quand une demande n'a pas été comparée.
+- **Réseau** : sur les machines Windows de GitHub, une fausse imprimante de réseau reçoit les pages par le pilote que Windows donne à la plupart des vraies, « Microsoft IPP Class Driver ». Le format de chaque feuille, le recto verso, le bac et le choix de la couleur y arrivent justes.
+- **Durées** : non comparées. D'autres travaux saturaient le Mac pendant l'essai.
+- **Phases précédentes** : `scripts/phase3.sh` rejoué avec chaque moteur sur le code d'impression donne 3 documents conformes sur 3, PDF compris. L'essai ci-dessus a d'ailleurs réexercé les clients des phases précédentes (démonstration, macro, AutoIt) avec ce même code. La suite complète passe à chaque intégration, avec les deux moteurs.
+- **Retour arrière** : à chaque essai, l'adaptateur COM a retiré ses clés de registre en sortant ; aucune ne restait. À la fin, les deux imprimantes d'essai, leurs ports et leur dossier ont été retirés, la copie de Teamworks effacée, et l'instantané pris avant l'essai supprimé, celui de l'utilisateur intact. L'imprimante par défaut a été remise sur celle d'avant ; la synchronisation d'imprimantes de Parallels la réaligne ensuite sur celle du Mac.
+- **Journaux** : ni nom, ni valeur, ni chemin, ni imprimante.
+- **Version essayée** : le code de la [PR #135](https://github.com/linagora/Office-COMutator/pull/135), compilé sur un Mac.
+- **Ce que l'essai ne dit pas** : si une vraie imprimante accepte ces pages, et comment elle les rend. Windows ne destine pas [les fonctions employées](adr/0008-pages-dessinees-par-windows.md#conséquences) à ce genre de programme : une page doit donc sortir sur chaque modèle d'imprimante avant de s'y fier ([#125](https://github.com/linagora/Office-COMutator/issues/125)).
+
+**Recommandation : Go pour essayer l'impression sur une vraie imprimante. No-Go pour s'y fier avant cet essai.**
+
 ## Moteur retenu
 
 `docbuilder`, l'outil en ligne de commande livré dans les deux images. Ni serveur, ni réseau, ni navigateur. Il est fait pour exécuter un script puis s'arrêter, mais le service le garde allumé tant que le document est ouvert ([ADR 0002](adr/0002-un-moteur-allume-par-document.md)).
