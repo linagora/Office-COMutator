@@ -80,6 +80,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from find_missing_members import INTERFACES_FILE, read_interfaces  # noqa: E402
 
 RENDERED = ROOT / "fixtures" / "pdf"
+VERSION = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
 WINDOWS_DOCUMENTS = Path(shell.SHGetFolderPath(0, shellcon.CSIDL_PERSONAL, None, 0))
 TOKEN = secrets.token_hex(32)
 MAX_SIZE_MB = 50
@@ -569,11 +570,29 @@ def write_settings(**changes):
     SETTINGS.write_text("\n".join(lines), encoding="utf-8")
 
 
-def read_journal():
-    """Lignes du journal de l'adaptateur COM."""
+def file_version(path):
+    """La version que Windows montre dans les propriétés d'un fichier."""
+    powershell = Path(os.environ["SystemRoot"], "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+    done = subprocess.run(
+        [powershell, "-NoProfile", "-Command", f"(Get-Item '{path}').VersionInfo.ProductVersion"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+    return done.stdout.strip()
+
+
+def read_journal_raw():
+    """Toutes les lignes du journal de l'adaptateur COM, la ligne de démarrage comprise."""
     if not JOURNAL.exists():
         return []
     return [json.loads(line) for line in JOURNAL.read_text(encoding="utf-8").splitlines()]
+
+
+def read_journal():
+    """Lignes d'appel du journal de l'adaptateur COM, sans la ligne de démarrage (version)."""
+    return [line for line in read_journal_raw() if "event" not in line]
 
 
 def visible_windows():
@@ -756,6 +775,25 @@ class ComTest(unittest.TestCase):
     def assertAdapterStops(self, seconds=10):
         # Arrêté de force, sinon : tous les tests suivants échoueraient aussi.
         self.assertTrue(stop_adapters(seconds), "un adaptateur COM reste ouvert")
+
+
+class VersionTest(ComTest):
+    def test_the_file_carries_the_version(self):
+        """Les propriétés de PocWord.exe portent la version du dépôt."""
+        self.assertEqual(file_version(COMPILED_ADAPTER / "PocWord.exe"), VERSION)
+
+    def test_the_adapter_logs_its_version_when_it_starts(self):
+        """Le journal de l'adaptateur COM annonce son démarrage et sa version."""
+        start = len(read_journal_raw())
+        self.start()
+        self.assertTrue(
+            wait_until(
+                lambda: any(
+                    line.get("event") == "start" and line.get("version") == VERSION
+                    for line in read_journal_raw()[start:]
+                )
+            )
+        )
 
 
 class RegistrationTest(unittest.TestCase):

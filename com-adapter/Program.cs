@@ -33,6 +33,7 @@ static class Program
     [MTAThread]
     static void Main()
     {
+        Journal.Started(Build.Version);
         new RegistrationServices().RegisterTypeForComClients(typeof(WordApplication),
             RegistrationClassContext.LocalServer, RegistrationConnectionType.SingleUse);
         // Lancé à la main, personne ne lui demandera rien.

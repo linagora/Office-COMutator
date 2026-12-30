@@ -19,7 +19,10 @@ x-sandbox: &sandbox
 services:
   proxy:
     <<: *sandbox
-    build: proxy
+    # Contexte à la racine pour que l'image prenne aussi le fichier VERSION, source du numéro de version.
+    build:
+      context: .
+      dockerfile: proxy/Dockerfile
     environment:
       COMUTATOR_TOKEN: "${COMUTATOR_TOKEN:?créer un jeton dans le fichier .env, voir README.md}"
       COMUTATOR_MAX_SIZE_MB: "${COMUTATOR_MAX_SIZE_MB:-50}"
