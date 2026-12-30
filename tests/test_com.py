@@ -601,7 +601,11 @@ class StubService:
             def log_message(self, *arguments):
                 """N'écrit rien sur la sortie d'erreur."""
 
-        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        class QuietServer(http.server.ThreadingHTTPServer):
+            def handle_error(self, *arguments):
+                """L'adaptateur COM ferme la connexion en s'arrêtant : ce n'est pas une erreur du stub."""
+
+        self.server = QuietServer(("127.0.0.1", 0), Handler)
         self.port = self.server.server_address[1]
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
@@ -860,7 +864,8 @@ class VersionTest(ComTest):
         """Une mise à jour commence par le service : l'adaptateur COM refuse un service plus ancien, avec son code."""
         major, minor, _ = (int(part) for part in VERSION.split("."))
         self.use_stub(f"{major}.{minor - 1}.0" if minor else f"{major - 1}.0.0")
-        with self.assertFails(0x80020009, 0x80004005):
+        # À la création de l'objet COM, hors d'un appel de méthode, l'erreur revient par son seul code, sans EXCEPINFO.
+        with self.assertFails(0x80004005):
             win32com.client.DispatchEx(PROG_ID)
 
     def test_accepts_a_service_newer_than_itself(self):
