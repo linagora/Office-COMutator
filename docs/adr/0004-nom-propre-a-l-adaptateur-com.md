@@ -2,7 +2,7 @@
 
 **Remplacé par l'[ADR 0006](0006-nom-de-word-sur-demande.md)** : l'adaptateur COM peut aussi prendre le nom de Word.
 
-L'adaptateur COM s'inscrit sous le nom `PocWord.Application`, jamais sous `Word.Application`. Une application cliente change donc une ligne, le nom qu'elle demande, et rien d'autre. Reprendre le nom de Word détournerait aussi les logiciels du compte qui ont besoin du vrai Word, et le droit de le faire n'a pas été vérifié.
+L'adaptateur COM s'inscrit sous le nom `Comutator.Application`, jamais sous `Word.Application`. Une application cliente change donc une ligne, le nom qu'elle demande, et rien d'autre. Reprendre le nom de Word détournerait aussi les logiciels du compte qui ont besoin du vrai Word, et le droit de le faire n'a pas été vérifié.
 
 ## Options écartées
 

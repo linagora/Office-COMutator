@@ -19,7 +19,7 @@ L'adaptateur COM sert les applications qui ouvrent un modèle ou en tirent un no
 
 | Appel COM | Pris en charge | Écarts avec Word | Détail |
 |---|---|---|---|
-| Demande de l'objet `Application` | Sous le nom `PocWord.Application` et, [sur demande](../README.md#répondre-au-nom-de-word), sous celui de Word | Un nouvel objet à chaque demande, jamais celui d'une autre application | [Demande](#demande-de-wordapplication) |
+| Demande de l'objet `Application` | Sous le nom `Comutator.Application` et, [sur demande](../README.md#répondre-au-nom-de-word), sous celui de Word | Un nouvel objet à chaque demande, jamais celui d'une autre application | [Demande](#demande-de-wordapplication) |
 | `Application.Visible`, `DisplayAlerts` | Lecture et écriture | Aucune fenêtre ne s'affiche | [Appels](#appels-de-lapplication-cliente) |
 | `Application.Activate` | Oui, si `Visible` vaut `True` | Aucune fenêtre ne passe au premier plan | [Documents ouverts](#documents-ouverts) |
 | `Application.Version`, `ActiveDocument` | Lecture | Aucun | [Documents ouverts](#documents-ouverts) |
