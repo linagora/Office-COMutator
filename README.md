@@ -1,6 +1,6 @@
 # Office-COMutator
 
-Faire tourner **sans Word** une application Windows qui pilote Word par COM : un adaptateur COM local transmet les appels à un proxy, qui produit les documents avec un moteur libre. L'application demande `Comutator.Application` au lieu de `Word.Application`, et rien d'autre n'y change. Si on ne peut pas la modifier, l'adaptateur COM peut [prendre le nom de Word](#répondre-au-nom-de-word).
+Faire tourner **sans Word** une application Windows qui pilote Word par COM : un adaptateur COM local transmet les appels à un proxy, qui produit les documents avec un moteur libre. L'application demande `Comutator.Application` au lieu de `Word.Application`, et rien d'autre n'y change. Si on ne peut pas la modifier, l'adaptateur COM peut [prendre le nom de Word](docs/install-workstation.md#répondre-au-nom-de-word).
 
 **État : deux vraies applications tournent sans Word, et rien n'y change.** Avec chacun des deux moteurs, [Teamworks](docs/findings.md#un-logiciel-de-gestion-déquipes), un logiciel de gestion d'équipes, remplit et enregistre ses neuf modèles, et [Elexis](docs/findings.md#un-logiciel-de-cabinet-médical), un logiciel de cabinet médical, fait les PDF de ses documents. L'adaptateur COM sait aussi [imprimer](docs/compatibility-matrix.md#impression) un document, ou certaines de ses pages, mais cela n'a pas encore été essayé avec ces deux applications. Le proxy remplit un modèle et rend le DOCX et le PDF par son [API](docs/api.md), avec les deux moteurs. L'adaptateur COM fait de même pour l'application cliente de démonstration : dans une VM Windows, ses documents sont conformes à ceux de Word, qui ne démarre pas. C'est vrai dix fois de suite, avec cinq applications à la fois, et après une panne ([phase 4](docs/findings.md#résultat-de-la-porte-g4)). Il ne connaît encore que [peu d'appels COM](docs/compatibility-matrix.md#en-bref). Trois autres programmes écrits pour Word ont été essayés : [docx2pdf](docs/findings.md#une-application-écrite-pour-word), un [script AutoIt](docs/findings.md#un-script-autoit) et une [macro enregistrée](docs/findings.md#une-macro-enregistrée). Cette macro a été récrite en VBScript, et trois de ses instructions changent aussi. Bilan, constats et licences : [docs/findings.md](docs/findings.md). Architecture : [docs/architecture.md](docs/architecture.md).
 
@@ -10,144 +10,12 @@ Faire tourner **sans Word** une application Windows qui pilote Word par COM : un
 - 100 % open source, polices comprises.
 - Aucune dépendance : bibliothèque standard de Python, `docbuilder`, livré avec les deux moteurs, et .NET Framework, livré avec Windows. Seule exception, pywin32, imposé par l'application cliente de test.
 
-## Démarrer le service
+## Installer
 
-Il faut Docker Engine 25 ou plus récent, avec Compose. Choisir le moteur et créer un jeton dans un fichier `.env`, à la racine du dépôt et ignoré par Git :
+- **Serveur** — faire tourner le service qui rend les documents, dans Docker : [docs/install-server.md](docs/install-server.md).
+- **Poste** — installer l'adaptateur COM sur chaque poste Windows : [docs/install-workstation.md](docs/install-workstation.md).
 
-```bash
-echo "COMUTATOR_ENGINE=onlyoffice" >> .env
-echo "COMUTATOR_TOKEN=$(openssl rand -hex 32)" >> .env
-chmod 600 .env
-```
-
-Puis démarrer :
-
-```bash
-docker compose up --build --wait
-```
-
-La première fois, Docker télécharge le moteur choisi et Python (`docker.io`, et `ghcr.io` pour Euro-Office), puis trois polices (`raw.githubusercontent.com`).
-
-La commande rend la main quand le service est prêt, sur `http://127.0.0.1:9673`. Si elle échoue sans dire pourquoi, voir `docker compose logs`. Pour changer un réglage, modifier `.env` et relancer la même commande. `docker compose down --volumes` arrête tout.
-
-| Réglage | Valeur par défaut |
-|---|---|
-| `COMUTATOR_ENGINE` | aucune, à choisir : `onlyoffice` ou `euro-office` |
-| `COMUTATOR_TOKEN` | aucune, à créer : au moins 32 caractères, sans espace ni accent |
-| `COMUTATOR_ADDRESS` | `127.0.0.1` : le service ne répond qu'à la machine elle-même |
-| `COMUTATOR_PORT` | `9673` |
-| `COMUTATOR_TLS` | `./tls` : le dossier où placer `cert.pem` et `key.pem` pour [chiffrer la liaison](#chiffrer-la-liaison) |
-| `COMUTATOR_ALLOW_PLAINTEXT` | `no` : mettre `oui` pour ouvrir le service au réseau en clair, derrière un relais déjà chiffré |
-| `COMUTATOR_FONTS` | `./fonts` : le dossier des [polices du site](#ajouter-des-polices) |
-| `COMUTATOR_MAX_DOCUMENTS` | `20` documents ouverts à la fois, toutes sessions confondues |
-| `COMUTATOR_MAX_SIZE_MB` | `50` Mo par modèle |
-| `COMUTATOR_MAX_UNPACKED_SIZE_MB` | `500` Mo par modèle, une fois décompressé, ou converti pour un `.doc` |
-| `COMUTATOR_MAX_OPERATION_SECONDS` | `60` secondes par opération, avant d'arrêter le moteur de ce document |
-| `COMUTATOR_MAX_SILENCE_SECONDS` | `600` secondes sans demande avant de supprimer une session. Au moins `120` avec l'adaptateur COM, qui donne signe de vie chaque minute |
-| `COMUTATOR_ENGINE_MEMORY` | `4g` pour le moteur, documents ouverts et fichiers temporaires compris ([mesures](docs/findings.md#gros-documents)) |
-
-Les réglages `COMUTATOR_MAX_…` sont des nombres entiers, de 1 à 999999.
-
-Opérations, erreurs et exemple complet : [docs/api.md](docs/api.md). `GET /v1/health` dit, sans jeton, si le service est prêt.
-
-Docker relance un conteneur qui s'arrête tout seul. Un redémarrage du moteur ferme tous les documents ; un redémarrage du proxy fait aussi oublier les sessions.
-
-Sur le poste même, le jeton et les documents circulent en clair sur `127.0.0.1`, que rien d'autre n'écoute. Pour servir d'autres postes, [chiffrer la liaison](#chiffrer-la-liaison) : sans certificat, le service refuse de s'ouvrir au réseau.
-
-Les documents restent en mémoire vive et disparaissent à la fermeture. Si `docker info` affiche `No swap limit support`, Docker ne peut pas empêcher la machine de copier cette mémoire sur le disque : y désactiver le fichier d'échange (swap).
-
-## Ajouter des polices
-
-Un PDF emploie les polices du moteur, toutes libres. Celles qui manquent sont [au journal](#lire-le-journal), sauf Arial, Arial Narrow, Calibri, Cambria, Courier New et Times New Roman, remplacées par des polices de mêmes largeurs.
-
-Les cases ☐ et ☑, le signe ✓, les flèches et les puces courantes de Symbol, Wingdings et Webdings sont dessinés dans un PDF sans rien ajouter. Leurs [autres symboles](docs/compatibility-matrix.md#symboles), comme ☒ en Wingdings, font refuser le PDF tant que la police n'est pas ajoutée.
-
-Vérifier d'abord la licence d'une police. Microsoft [ne permet pas](https://learn.microsoft.com/en-us/typography/fonts/font-faq) de copier celles de Windows sur un serveur.
-
-Pour ajouter des polices, déposer leurs fichiers (`.ttf`, `.otf` ou `.ttc`), lisibles par tous les comptes, dans `fonts/`, que Git ignore. Un changement dans ce dossier ne compte qu'après un redémarrage du moteur, qui ferme les documents ouverts. La seconde commande attend qu'il soit prêt :
-
-```bash
-docker compose restart engine
-docker compose up --wait
-```
-
-Le DOCX garde toujours le nom des polices du modèle.
-
-## Chiffrer la liaison
-
-Sur le poste même, l'adaptateur COM et le service se parlent sur `127.0.0.1`, hors de portée du réseau, sans chiffrement. Pour qu'un service serve d'autres postes, chiffrer la liaison.
-
-Placer le certificat du service et sa clé dans le dossier `tls/` (ou le dossier réglé par `COMUTATOR_TLS`) :
-
-- `cert.pem` : la chaîne complète du certificat, au nom par lequel les postes joignent le service ;
-- `key.pem` : la clé privée.
-
-Le service sert alors en TLS. **Sans certificat, le service refuse de démarrer dès que `COMUTATOR_ADDRESS` n'est plus `127.0.0.1`.** Un site qui a déjà son propre relais chiffré devant le service peut le lever avec `COMUTATOR_ALLOW_PLAINTEXT=oui`.
-
-Sur chaque poste, l'adaptateur COM vérifie le certificat avec les autorités que Windows connaît ; son `COMUTATOR_URL` passe alors en `https://`. Un certificat périmé, d'une autorité inconnue ou au mauvais nom fait échouer la liaison, sans qu'aucune demande ne parte. Voir [l'ADR 0010](docs/adr/0010-liaison-chiffree-entre-le-poste-et-le-service.md).
-
-## Installer l'adaptateur COM
-
-Il lui faut Windows 10 ou 11 à jour, dont .NET Framework 4.8 fait partie. Le compiler sur un Windows où se trouve aussi le [SDK de .NET](https://dotnet.microsoft.com/download), version 8 ou plus récente :
-
-```powershell
-powershell -ExecutionPolicy Bypass -File com-adapter\build.ps1
-```
-
-GitHub le compile aussi, pour chaque PR et à chaque changement de `main` ([où le prendre](docs/windows-setup.md#4-produire-les-documents-avec-ladaptateur-com)). Puis, sur chaque poste, sans droits d'administration :
-
-1. Copier le dossier `artifacts\com-adapter` à un endroit où il restera.
-2. Écrire l'adresse et le jeton du service dans `%LOCALAPPDATA%\Office-COMutator\adapter.env` :
-
-   ```bash
-   COMUTATOR_URL=http://127.0.0.1:9673
-   COMUTATOR_TOKEN=le même que dans le .env du service
-   ```
-
-   Pour un service sur un autre poste, mettre son adresse en `https://` (voir [chiffrer la liaison](#chiffrer-la-liaison)).
-
-3. Lancer `register.cmd`, dans le dossier copié. Il ajoute deux clés de registre et leurs sous-clés, pour ce compte seulement :
-
-   ```text
-   HKEY_CURRENT_USER\Software\Classes\Comutator.Application
-   HKEY_CURRENT_USER\Software\Classes\CLSID\{1762140F-8029-4FD8-AB7F-DADEFFE8C068}
-   ```
-
-L'application cliente peut alors demander `Comutator.Application`, qu'elle soit en 32 ou en 64 bits. `unregister.cmd` retire ces clés. Aucune clé d'Office n'est lue ni changée.
-
-Une application lancée par « Exécuter en tant qu'administrateur » pourrait ne pas trouver l'adaptateur COM : [d'après Microsoft](https://learn.microsoft.com/en-us/windows/win32/com/the-com-elevation-moniker), Windows ignore alors les clés du compte. Ce cas n'est pas essayé.
-
-**L'adaptateur COM imprime sur l'imprimante par défaut de Windows, ou sur celle que choisit l'application cliente** : le document entier ou un choix de pages, en un ou plusieurs exemplaires ([détail](docs/compatibility-matrix.md#impression)). Comme avec Word, le nom du document se lit dans la file d'attente, même depuis d'autres postes si l'imprimante est partagée. Une imprimante qui demande un nom de fichier à l'écran, comme « Microsoft Print to PDF », est refusée.
-
-**Un nom en `.doc` donne un DOCX**, comme avec Word quand aucun format n'est demandé. Un Word d'avant 2007, ou un logiciel qui attend l'ancien format, ne lira pas ce fichier.
-
-**Un `.doc` ouvert n'est jamais remplacé.** Si aucun format n'est demandé, Word garde l'ancien, que le service n'écrit pas. L'application cliente doit donc donner un autre nom et demander un DOCX ou un PDF ; sinon, l'enregistrement est refusé ([détail](docs/compatibility-matrix.md#doc-ouvert)).
-
-### Répondre au nom de Word
-
-Une application qu'on ne peut pas modifier demande `Word.Application`. Pour qu'elle reçoive l'adaptateur COM, une fois celui-ci inscrit, lancer aussi `register-as-word.cmd`, dans le même dossier. Cette commande ajoute une clé de plus, pour ce compte seulement :
-
-```text
-HKEY_CURRENT_USER\Software\Classes\Word.Application
-```
-
-**Tous les programmes de ce compte qui demandent Word par son nom reçoivent alors l'adaptateur COM**, même ceux qui ont encore besoin du vrai Word. C'est pourquoi la commande est [à part](docs/adr/0006-nom-de-word-sur-demande.md). Elle refuse d'ajouter la clé si l'adaptateur COM n'est pas inscrit pour ce compte, ou si le compte a déjà une clé à ce nom.
-
-Pour revenir en arrière, lancer `unregister-as-word.cmd` : le vrai Word répond de nouveau. `unregister.cmd` retire aussi ce nom. Aucune des deux commandes ne touche à cette clé si elle mène à un autre programme.
-
-Une application lancée par « Exécuter en tant qu'administrateur » pourrait quand même recevoir le vrai Word, pour la raison dite plus haut.
-
-### Régler Teamworks
-
-[Teamworks](https://www.teamworks.ovh), un logiciel libre de gestion d'équipes, remplit et enregistre ses modèles avec l'adaptateur COM, sans que rien n'y change ([essai](docs/findings.md#un-logiciel-de-gestion-déquipes)). Il faut pour cela inscrire l'adaptateur COM [sous le nom de Word](#répondre-au-nom-de-word). Puis, dans l'assistant de publipostage :
-
-- **étape 2** : choisir « Microsoft WORD » ;
-- **étape 4** : **décocher « Impression »**, cochée au départ. L'adaptateur COM sait imprimer, mais cela n'a pas encore été essayé avec Teamworks ;
-- **étape 4** : laisser « Aperçu avant impression sous WORD » décochée. Cochée, elle n'affiche aucun aperçu, et Teamworks attend un clic sur « Continuer » après chaque document, sauf le dernier.
-
-Teamworks retient ces choix pour chaque catégorie de fiches : individus, contrats, candidats et candidatures. Pour imprimer un document, l'ouvrir ensuite dans un traitement de texte.
-
-À l'étape 3, deux boutons de la liste des modèles ne marchent pas : « créer un document » et « modifier le document ». Préparer les modèles sur un poste qui a Word, puis les importer dans Teamworks.
+L'adaptateur COM parle au service, sur le poste même ou sur un serveur du réseau. Pour chiffrer la liaison entre les deux, voir la [page serveur](docs/install-server.md#chiffrer-la-liaison).
 
 ## Lire le journal
 
@@ -164,7 +32,7 @@ Teamworks retient ces choix pour chaque catégorie de fiches : individus, contra
 | `session`, `document` | Numéros internes, donnés dans l'ordre depuis le démarrage du proxy et dans la session |
 | `bytes` | Taille du modèle reçu ou du document renvoyé |
 | `count` | Nombre d'occurrences remplacées |
-| `missing_fonts` | Pour un PDF renvoyé, ou refusé faute de police, [polices](#ajouter-des-polices) du texte latin et des puces que le moteur n'a pas, ou pas en entier, vingt au plus |
+| `missing_fonts` | Pour un PDF renvoyé, ou refusé faute de police, [polices](docs/install-server.md#ajouter-des-polices) du texte latin et des puces que le moteur n'a pas, ou pas en entier, vingt au plus |
 | `repeated` | `true` quand l'appelant a renvoyé sa dernière demande : seuls un enregistrement et des pages à imprimer sont alors refaits |
 | `result` | `ok`, ou l'identifiant de l'erreur rendue |
 | `seconds` | Durée de l'opération |
@@ -211,7 +79,7 @@ Le relevé finit par le nombre de modèles pour chaque cause de refus, à cherch
 
 Les textes remplacés sont ceux qui ressemblent à un repère, comme `{{nom}}`, `[nom]` ou `………`. S'il n'y en a pas, c'est le mot le plus long.
 
-Les [polices du site](#ajouter-des-polices) comptent. Les réglages du fichier `.env` ne comptent pas : au besoin, les écrire devant la commande, comme `COMUTATOR_MAX_SIZE_MB=100 scripts/try-templates.sh …`.
+Les [polices du site](docs/install-server.md#ajouter-des-polices) comptent. Les réglages du fichier `.env` ne comptent pas : au besoin, les écrire devant la commande, comme `COMUTATOR_MAX_SIZE_MB=100 scripts/try-templates.sh …`.
 
 ## Vérifier ses scripts
 
@@ -254,7 +122,7 @@ scripts/test.sh euro-office
 
 Le script teste d'abord la commande qui [vérifie un script](#vérifier-ses-scripts), et les contrôles qui jugent les documents, les appels de plusieurs applications et les erreurs. Il démarre ensuite une installation séparée, sur un port libre, la teste par l'API du proxy, puis la supprime. Les deux moteurs peuvent être testés en même temps.
 
-L'adaptateur COM se teste sous Windows avec Python 3.13, une fois [compilé](#installer-ladaptateur-com). **Ces tests ajoutent ses clés de registre pour le compte courant, puis les retirent. Par moments, ils lui donnent aussi le nom de Word** : ne lancer alors aucun autre programme qui pilote Word. Ils refusent de démarrer s'il est déjà installé, ou si le compte a déjà une clé au nom de Word. **Ils ajoutent aussi deux imprimantes qui écrivent dans un fichier et une fausse imprimante du réseau, en mettent une par défaut, empêchent Windows d'en changer lui-même et suspendent une minute son service d'impression. Ils remettent ensuite tout en place** : il leur faut un compte administrateur. Le compte Windows doit être réglé en français, comme lors du relevé des réponses de Word (`Set-Culture fr-FR`) : dates et nombres deviennent un texte selon ses réglages. Le proxy est le vrai, devant un faux moteur :
+L'adaptateur COM se teste sous Windows avec Python 3.13, une fois [compilé](docs/install-workstation.md). **Ces tests ajoutent ses clés de registre pour le compte courant, puis les retirent. Par moments, ils lui donnent aussi le nom de Word** : ne lancer alors aucun autre programme qui pilote Word. Ils refusent de démarrer s'il est déjà installé, ou si le compte a déjà une clé au nom de Word. **Ils ajoutent aussi deux imprimantes qui écrivent dans un fichier et une fausse imprimante du réseau, en mettent une par défaut, empêchent Windows d'en changer lui-même et suspendent une minute son service d'impression. Ils remettent ensuite tout en place** : il leur faut un compte administrateur. Le compte Windows doit être réglé en français, comme lors du relevé des réponses de Word (`Set-Culture fr-FR`) : dates et nombres deviennent un texte selon ses réglages. Le proxy est le vrai, devant un faux moteur :
 
 ```powershell
 python -m pip install --no-deps --require-hashes -r client/requirements.txt
