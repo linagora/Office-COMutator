@@ -14,7 +14,7 @@ CLIENT = ROOT / "client" / "generate.py"
 # Une autre application cliente, qui fait les appels de Teamworks.
 TYPING_CLIENT = ROOT / "client" / "type_values.py"
 COMPILED_ADAPTER = ROOT / "artifacts" / "com-adapter"
-PROG_ID = "PocWord.Application"
+PROG_ID = "Comutator.Application"
 CLSID = "{1762140F-8029-4FD8-AB7F-DADEFFE8C068}"
 # La clé que `register-as-word.cmd` ajoute au compte.
 WORD_KEY = r"Software\Classes\Word.Application"

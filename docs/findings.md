@@ -371,7 +371,7 @@ Le service s'arrête à la première cause qu'il trouve. Un même modèle peut d
 Essai du 24 décembre 2026 dans la VM : dix documents de ce projet en un seul lancement, puis un par un trente-quatre des quarante [modèles publics](#modèles-publics). Les autres sont un DOTX et cinq modèles qui renvoient à un fichier extérieur, que Word aurait pu chercher sur le réseau. Pour le refaire, une fois l'adaptateur COM [installé](../README.md#installer-ladaptateur-com) :
 
 1. `pip install docx2pdf==0.1.8` ;
-2. à la ligne 19 de `docx2pdf\__init__.py`, écrire `PocWord.Application` au lieu de `Word.Application` ;
+2. à la ligne 19 de `docx2pdf\__init__.py`, écrire `Comutator.Application` au lieu de `Word.Application` ;
 3. `docx2pdf dossier-des-docx dossier-des-pdf`, où les deux dossiers existent. Au premier refus, il s'arrête.
 
 | | Word | ONLYOFFICE Docs Community | Euro-Office |
@@ -407,7 +407,7 @@ Essai du 25 décembre 2026 dans la VM, avec AutoIt 3.3.18.0. Il est gratuit, mai
 ; Avec Word
 $oWord = _Word_Create(False)
 ; Avec l'adaptateur COM
-$oWord = ObjCreate("PocWord.Application")
+$oWord = ObjCreate("Comutator.Application")
 ```
 
 `_Word_Create` ne sait demander que `Word.Application`. Sans elle, `_Word_Quit` n'envoie pas `Quit` : l'adaptateur COM s'arrête quand le script lâche son objet.

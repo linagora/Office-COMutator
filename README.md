@@ -1,6 +1,6 @@
 # Office-COMutator
 
-Faire tourner **sans Word** une application Windows qui pilote Word par COM : un adaptateur COM local transmet les appels à un proxy, qui produit les documents avec un moteur libre. L'application demande `PocWord.Application` au lieu de `Word.Application`, et rien d'autre n'y change. Si on ne peut pas la modifier, l'adaptateur COM peut [prendre le nom de Word](#répondre-au-nom-de-word).
+Faire tourner **sans Word** une application Windows qui pilote Word par COM : un adaptateur COM local transmet les appels à un proxy, qui produit les documents avec un moteur libre. L'application demande `Comutator.Application` au lieu de `Word.Application`, et rien d'autre n'y change. Si on ne peut pas la modifier, l'adaptateur COM peut [prendre le nom de Word](#répondre-au-nom-de-word).
 
 **État : deux vraies applications tournent sans Word, et rien n'y change.** Avec chacun des deux moteurs, [Teamworks](docs/findings.md#un-logiciel-de-gestion-déquipes), un logiciel de gestion d'équipes, remplit et enregistre ses neuf modèles, et [Elexis](docs/findings.md#un-logiciel-de-cabinet-médical), un logiciel de cabinet médical, fait les PDF de ses documents. L'adaptateur COM sait aussi [imprimer](docs/compatibility-matrix.md#impression) un document, ou certaines de ses pages, mais cela n'a pas encore été essayé avec ces deux applications. Le proxy remplit un modèle et rend le DOCX et le PDF par son [API](docs/api.md), avec les deux moteurs. L'adaptateur COM fait de même pour l'application cliente de démonstration : dans une VM Windows, ses documents sont conformes à ceux de Word, qui ne démarre pas. C'est vrai dix fois de suite, avec cinq applications à la fois, et après une panne ([phase 4](docs/findings.md#résultat-de-la-porte-g4)). Il ne connaît encore que [peu d'appels COM](docs/compatibility-matrix.md#en-bref). Trois autres programmes écrits pour Word ont été essayés : [docx2pdf](docs/findings.md#une-application-écrite-pour-word), un [script AutoIt](docs/findings.md#un-script-autoit) et une [macro enregistrée](docs/findings.md#une-macro-enregistrée). Cette macro a été récrite en VBScript, et trois de ses instructions changent aussi. Bilan, constats et licences : [docs/findings.md](docs/findings.md). Architecture : [docs/architecture.md](docs/architecture.md).
 
@@ -92,11 +92,11 @@ GitHub le compile aussi, pour chaque PR et à chaque changement de `main` ([où 
 3. Lancer `register.cmd`, dans le dossier copié. Il ajoute deux clés de registre et leurs sous-clés, pour ce compte seulement :
 
    ```text
-   HKEY_CURRENT_USER\Software\Classes\PocWord.Application
+   HKEY_CURRENT_USER\Software\Classes\Comutator.Application
    HKEY_CURRENT_USER\Software\Classes\CLSID\{1762140F-8029-4FD8-AB7F-DADEFFE8C068}
    ```
 
-L'application cliente peut alors demander `PocWord.Application`, qu'elle soit en 32 ou en 64 bits. `unregister.cmd` retire ces clés. Aucune clé d'Office n'est lue ni changée.
+L'application cliente peut alors demander `Comutator.Application`, qu'elle soit en 32 ou en 64 bits. `unregister.cmd` retire ces clés. Aucune clé d'Office n'est lue ni changée.
 
 Une application lancée par « Exécuter en tant qu'administrateur » pourrait ne pas trouver l'adaptateur COM : [d'après Microsoft](https://learn.microsoft.com/en-us/windows/win32/com/the-com-elevation-moniker), Windows ignore alors les clés du compte. Ce cas n'est pas essayé.
 

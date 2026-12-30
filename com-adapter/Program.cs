@@ -9,7 +9,7 @@ using System.Threading;
 namespace OfficeComutator;
 
 /// <summary>
-/// Le programme que Windows lance quand une application cliente demande PocWord.Application, ou Word.Application
+/// Le programme que Windows lance quand une application cliente demande Comutator.Application, ou Word.Application
 /// une fois register-as-word.cmd lancé.
 /// Chaque processus sert un seul objet Application, donc une seule session.
 /// </summary>

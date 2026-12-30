@@ -107,7 +107,7 @@ ANY_CASE = ["{", "{", "nN", "oO", "mM", "}", "}"]
 BIRTH = datetime.datetime(1950, 3, 15, tzinfo=datetime.UTC)
 
 VBSCRIPT = """
-Set word = CreateObject("PocWord.Application")
+Set word = CreateObject("Comutator.Application")
 WScript.Echo Abs(word.Visible), word.DisplayAlerts
 word.Visible = True
 word.DisplayAlerts = -1
@@ -118,7 +118,7 @@ word.Quit 0
 WScript.Echo Hex(Err.Number)
 """
 POWERSHELL = """
-$word = New-Object -ComObject PocWord.Application
+$word = New-Object -ComObject Comutator.Application
 "$([int]$word.Visible) $($word.DisplayAlerts)"
 $word.Visible = $true
 $word.DisplayAlerts = -1
@@ -129,7 +129,7 @@ try { $word.Quit([ref]0) } catch { "{0:X}" -f $_.Exception.GetBaseException().HR
 # Le document actif, un document par sa place puis par son nom, et la fermeture de tous dans une boucle.
 FIND_DOCUMENTS = {
     "vbs": """
-Set word = CreateObject("PocWord.Application")
+Set word = CreateObject("Comutator.Application")
 Set documents = word.Documents
 documents.Open WScript.Arguments(0), False, True
 documents.Open WScript.Arguments(1), False, True
@@ -145,7 +145,7 @@ word.Quit 0
 """,
     "ps1": """
 param($first, $second, $template)
-$word = New-Object -ComObject PocWord.Application
+$word = New-Object -ComObject Comutator.Application
 $documents = $word.Documents
 [void]$documents.Open($first, $false, $true)
 [void]$documents.Open($second, $false, $true)
@@ -162,7 +162,7 @@ $word.Quit(0)
 }
 # Écrit comme une macro enregistrée dans Word. « Is Nothing » échouerait sur une valeur vide.
 REPLACE_IN_SELECTION = """
-Set word = CreateObject("PocWord.Application")
+Set word = CreateObject("Comutator.Application")
 WScript.Echo word.Selection Is Nothing
 word.Documents.Open WScript.Arguments(0), False, True
 word.Selection.Find.ClearFormatting
@@ -187,7 +187,7 @@ word.Quit
 """
 # Compte un repère comme le ferait une macro. VBScript envoie des entiers courts.
 COUNT_WITH_THE_SELECTION = """
-Set word = CreateObject("PocWord.Application")
+Set word = CreateObject("Comutator.Application")
 word.Documents.Open WScript.Arguments(0), False, True
 word.Selection.HomeKey 6, 0
 word.Selection.Find.Text = "{{nom}}"
@@ -207,7 +207,7 @@ function Call($target, $method, $arguments) {
     $values, $names = [object[]]@($arguments.Values), [string[]]@($arguments.Keys)
     [System.__ComObject].InvokeMember($method, "InvokeMethod", $null, $target, $values, $null, $null, $names)
 }
-$word = New-Object -ComObject PocWord.Application
+$word = New-Object -ComObject Comutator.Application
 $document = Call $word.Documents "Open" ([ordered]@{ readonly = $true; FileName = $template })
 Call $document.Content.Find "Execute" ([ordered]@{ Replace = 2; replacewith = "Dupont"; FindText = "{{nom}}" })
 Call $document "SaveAs2" ([ordered]@{ FileFormat = 12; FileName = "$output.docx" })
@@ -218,7 +218,7 @@ Call $word "Quit" @{ SaveChanges = 0 }
 # L'appel et l'attente d'une macro enregistrée dans Word, avec les noms de ses treize arguments.
 PRINT_LIKE_A_MACRO = """
 param([string]$first, [string]$last)
-$word = New-Object -ComObject PocWord.Application
+$word = New-Object -ComObject Comutator.Application
 foreach ($file in $first, $last) { $null = $word.Documents.Open($file) }
 $word.Documents.Item((Split-Path $first -Leaf)).Activate()
 $arguments = [ordered]@{
@@ -233,7 +233,7 @@ $word.Quit(0)
 # Il sait aussi donner la valeur d'une cellule Excel qui affiche #N/A. pywin32 en ferait un argument omis.
 EXECUTE_WITH_AN_ERROR = """
 param($template)
-$word = New-Object -ComObject PocWord.Application
+$word = New-Object -ComObject Comutator.Application
 $document = $word.Documents.Open($template, $false, $true)
 $cell = [System.Runtime.InteropServices.ErrorWrapper]::new(-2146826246)
 $values, $names = @(2, $cell, "{{nom}}"), @("Replace", "ReplaceWith", "FindText")
@@ -245,7 +245,7 @@ $word.Quit(0)
 
 # Les mêmes appels que client/generate.py, dans ces deux langages.
 FILL_WITH_VBSCRIPT = """
-Set word = CreateObject("PocWord.Application")
+Set word = CreateObject("Comutator.Application")
 word.Visible = False
 word.DisplayAlerts = 0
 Set patients = CreateObject("Scripting.FileSystemObject").OpenTextFile(WScript.Arguments(1))
@@ -269,7 +269,7 @@ word.Quit 0
 FILL_WITH_POWERSHELL = """
 param($template, $patients, $folder)
 $ErrorActionPreference = "Stop"
-$word = New-Object -ComObject PocWord.Application
+$word = New-Object -ComObject Comutator.Application
 $word.Visible = $false
 $word.DisplayAlerts = 0
 foreach ($patient in Import-Csv $patients) {
@@ -292,7 +292,7 @@ $word.Quit(0)
 # Une date donnée à Execute dans une variable, puis à une propriété avec une heure.
 REPLACE_WITH_DATES = {
     "vbs": """
-Set word = CreateObject("PocWord.Application")
+Set word = CreateObject("Comutator.Application")
 Set document = word.Documents.Open(WScript.Arguments(0), False, True)
 birth = DateSerial(1950, 3, 15)
 Set find = document.Content.Find
@@ -305,7 +305,7 @@ word.Quit 0
 """,
     "ps1": """
 param($template, $output)
-$word = New-Object -ComObject PocWord.Application
+$word = New-Object -ComObject Comutator.Application
 $document = $word.Documents.Open($template, $false, $true)
 $find = $document.Content.Find
 $birth = [datetime]"1950-03-15"
@@ -322,7 +322,7 @@ $word.Quit(0)
 # Des applications clientes qui n'appellent pas Quit. La première attend d'être arrêtée.
 WAIT_TO_BE_KILLED = """
 import sys, time, win32com.client
-word = win32com.client.DispatchEx("PocWord.Application")
+word = win32com.client.DispatchEx("Comutator.Application")
 document = word.Documents.Open(sys.argv[1], False, True)
 print("prêt", flush=True)
 while sys.argv[2] == "occupée":
@@ -331,7 +331,7 @@ time.sleep(600)
 """
 GIVE_THE_APPLICATION_AND_WAIT = """
 import time, pythoncom, win32com.client
-word = win32com.client.DispatchEx("PocWord.Application")._oleobj_
+word = win32com.client.DispatchEx("Comutator.Application")._oleobj_
 stream = pythoncom.CreateStreamOnHGlobal()
 pythoncom.CoMarshalInterface(
     stream, pythoncom.IID_IDispatch, word, pythoncom.MSHCTX_LOCAL, pythoncom.MSHLFLAGS_NORMAL
@@ -343,12 +343,12 @@ time.sleep(600)
 """
 FORGET_TO_QUIT = {
     "vbs": """
-Set word = CreateObject("PocWord.Application")
+Set word = CreateObject("Comutator.Application")
 Set document = word.Documents.Open(WScript.Arguments(0), False, True)
 """,
     "ps1": """
 param($template)
-$word = New-Object -ComObject PocWord.Application
+$word = New-Object -ComObject Comutator.Application
 $document = $word.Documents.Open($template, $false, $true)
 """,
 }
@@ -2245,7 +2245,7 @@ class AbandonTest(FolderTest):
         self.assertEqual([one["operation"] for one in operations], ["create", "open", "replace", "quit"])
 
     def test_a_loop_over_the_documents_is_enough_to_continue(self):
-        """Comme « For Each document In CreateObject("PocWord.Application").Documents » en VBScript."""
+        """Comme « For Each document In CreateObject("Comutator.Application").Documents » en VBScript."""
         documents = win32com.client.DispatchEx(PROG_ID).Documents
         documents.Open(str(TEMPLATE), False, True)
         loop = iter(documents)

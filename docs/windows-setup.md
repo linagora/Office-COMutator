@@ -90,7 +90,7 @@ Chaque commande démarre un service neuf sur le Mac, qui n'écoute que dans le r
 1. ajoute deux clés de registre et leurs sous-clés, pour le compte Windows courant seulement :
 
    ```text
-   HKEY_CURRENT_USER\Software\Classes\PocWord.Application
+   HKEY_CURRENT_USER\Software\Classes\Comutator.Application
    HKEY_CURRENT_USER\Software\Classes\CLSID\{1762140F-8029-4FD8-AB7F-DADEFFE8C068}
    ```
 
@@ -139,7 +139,7 @@ Avec un moteur, la commande prépare et retire tout comme à la phase 3. Entre l
 3. recommence avec une sixième, qu'elle tue en plein travail ;
 4. tue l'application cliente en plein travail, et la relance aussitôt ;
 5. avec `tests/replay_errors.py`, demande un modèle absent, puis produit les documents malgré des erreurs : texte introuvable dans le modèle, fichier de sortie verrouillé ;
-6. avec le même programme, enregistre sans relâche, arrête le service pendant ce temps, puis redemande `PocWord.Application` ;
+6. avec le même programme, enregistre sans relâche, arrête le service pendant ce temps, puis redemande `Comutator.Application` ;
 7. rétablit le service, et relance l'application cliente.
 
 Une fois l'adaptateur COM retiré, Word ouvre chaque DOCX des dix séries et en tire un PDF. Avec `word`, Word fait le travail de ces dix séries, sans que rien ne touche au registre : ses durées servent à comparer. Lancer les trois commandes sur un Mac au calme, l'une après l'autre.
@@ -153,7 +153,7 @@ La commande va au bout même si un essai échoue. Elle échoue ensuite si, une s
 - les applications lancées à la fois n'ont jamais quatre appels en cours au même moment, ou aucun document n'est ouvert quand la première quitte ;
 - une application à tuer a déjà fini, ou n'a encore rien produit ;
 - l'adaptateur COM ne répond pas à ces erreurs comme Word à la même question (`tests/word_answers.jsonl`), ou le fichier verrouillé a changé ;
-- le service arrêté, un enregistrement laisse un fichier incomplet, ou la demande de `PocWord.Application` n'échoue pas en 30 à 60 secondes ;
+- le service arrêté, un enregistrement laisse un fichier incomplet, ou la demande de `Comutator.Application` n'échoue pas en 30 à 60 secondes ;
 - un adaptateur COM tourne encore alors que toutes les applications sont arrêtées ;
 - après un essai, le service garde une session ou un document ouvert, ou ne répond plus.
 
@@ -219,7 +219,7 @@ Elles notent, sans échouer, les mots déplacés de plus de 1 point et la perte 
 - **Limité à l'adaptateur COM** : `scripts/phase3.sh`, `scripts/phase4.sh` et `scripts/replay-teamworks.sh` le retirent eux-mêmes. Après une interruption nette, ils refusent de repartir et disent ce qui reste. Le retirer alors dans la VM :
 
   ```bat
-  reg delete "HKCU\Software\Classes\PocWord.Application" /f
+  reg delete "HKCU\Software\Classes\Comutator.Application" /f
   reg delete "HKCU\Software\Classes\CLSID\{1762140F-8029-4FD8-AB7F-DADEFFE8C068}" /f
   del "%LOCALAPPDATA%\Office-COMutator\adapter.*"
   ```
