@@ -19,6 +19,7 @@ import re
 import secrets
 import shutil
 import socket
+import ssl
 import stat
 import subprocess
 import sys
@@ -571,7 +572,7 @@ class StubService:
     la poignée de main de version avec une version simulée plus ancienne ou plus récente, sans vrai moteur.
     """
 
-    def __init__(self, version):
+    def __init__(self, version, tls=None):
         self.version, self.creates = version, []
         stub = self
 
@@ -606,6 +607,10 @@ class StubService:
                 """L'adaptateur COM ferme la connexion en s'arrêtant : ce n'est pas une erreur du stub."""
 
         self.server = QuietServer(("127.0.0.1", 0), Handler)
+        if tls is not None:
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            context.load_cert_chain(tls / "cert.pem", tls / "key.pem")
+            self.server.socket = context.wrap_socket(self.server.socket, server_side=True)
         self.port = self.server.server_address[1]
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
@@ -873,6 +878,21 @@ class VersionTest(ComTest):
         major, minor, _ = (int(part) for part in VERSION.split("."))
         self.use_stub(f"{major}.{minor + 1}.0")
         self.assertEqual(self.start().Version, "16.0")
+
+
+class EncryptionTest(ComTest):
+    """L'adaptateur COM vérifie le certificat du service avec les autorités de Windows, sans réglage pour le couper."""
+
+    def test_refuses_a_certificate_it_cannot_trust(self):
+        """Devant un service au certificat auto-signé, qu'aucune autorité ne connaît, la liaison échoue sans rien envoyer."""
+        stub = StubService(VERSION, tls=ROOT / "fixtures" / "tls")
+        self.addCleanup(stub.stop)
+        self.addCleanup(write_settings)
+        write_settings(COMUTATOR_URL=f"https://127.0.0.1:{stub.port}")
+        # Le refus arrive à la création de l'objet COM ; après ~30 s de tentatives, rien n'est parti au faux service.
+        with self.assertRaises(pythoncom.com_error):
+            win32com.client.DispatchEx(PROG_ID)
+        self.assertEqual(stub.creates, [])
 
 
 class RegistrationTest(unittest.TestCase):

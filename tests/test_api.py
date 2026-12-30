@@ -10,6 +10,7 @@ import os
 import re
 import secrets
 import socket
+import ssl
 import struct
 import subprocess
 import sys
@@ -276,6 +277,16 @@ class Printout(typing.NamedTuple):
     settings: dict
 
 
+TLS = None  # EncryptionTest y met un contexte TLS pour parler au proxy en HTTPS ; None sinon, en clair.
+
+
+def connect():
+    """Une connexion au proxy : en TLS si un test l'a demandé, en clair sinon."""
+    if TLS is not None:
+        return http.client.HTTPSConnection(PROXY, timeout=20, context=TLS)
+    return http.client.HTTPConnection(PROXY, timeout=20)
+
+
 def call(method, path, content=b"", headers={}, authorization=f"Bearer {TOKEN}", wait=True):
     """Envoie une demande au proxy. `content` part tel quel s'il est brut, en JSON sinon.
 
@@ -284,7 +295,7 @@ def call(method, path, content=b"", headers={}, authorization=f"Bearer {TOKEN}",
     """
     if authorization is not None:
         headers = {**headers, "Authorization": authorization}
-    connection = http.client.HTTPConnection(PROXY, timeout=20)
+    connection = connect()
     try:
         connection.request(method, path, content if isinstance(content, bytes) else json.dumps(content), headers)
         if not wait:
@@ -413,7 +424,7 @@ class Session:
             "Content-Length": str(length),
             "Expect": "100-continue",
         }
-        with contextlib.closing(http.client.HTTPConnection(PROXY, timeout=20)) as connection:
+        with contextlib.closing(connect()) as connection:
             connection.request("POST", f"{self.path}/documents", headers=headers)
             yield connection, connection.sock.recv(len(b"HTTP/1.1 100 Continue\r\n\r\n"))
 
@@ -611,6 +622,41 @@ class VersionTest(ServiceTest):
         entries = read_log("proxy", minimum=before + 1)
         created = [one.get("adapter_version") for one in entries if one.get("operation") == "create"]
         self.assertIn(announced, created)
+
+
+class EncryptionTest(ServiceTest):
+    """Le proxy sert en TLS quand un certificat est présent, et refuse de s'ouvrir au réseau sans."""
+
+    TLS_FIXTURE = FIXTURES / "tls"
+
+    def serve_over_tls(self):
+        """Redémarre le proxy avec le certificat d'essai au nom de 127.0.0.1, et fait parler les tests en HTTPS."""
+        # Les nettoyages jouent à l'envers : cesser le HTTPS, puis oublier le certificat, puis redémarrer en clair.
+        self.addCleanup(start_service)
+        self.enterContext(mock.patch.dict(os.environ, COMUTATOR_TLS=str(self.TLS_FIXTURE)))
+        self.addCleanup(globals().__setitem__, "TLS", None)
+        start_service()
+        globals()["TLS"] = ssl.create_default_context(cafile=str(self.TLS_FIXTURE / "cert.pem"))
+
+    def test_serves_the_whole_stack_over_tls_with_a_certificate(self):
+        self.serve_over_tls()
+        self.assertEqual(call("GET", "/v1/health", authorization=None)["ready"], True)
+        # Un document ouvert et exporté : la chaîne complète, moteur compris, passe par la liaison chiffrée.
+        self.assertTrue(self.session().open().export().startswith(b"%PDF"))
+
+    def test_refuses_a_plain_request_once_it_serves_tls(self):
+        self.serve_over_tls()
+        clear = http.client.HTTPConnection(PROXY, timeout=20)
+        self.addCleanup(clear.close)
+        with self.assertRaises((http.client.HTTPException, OSError)):
+            clear.request("GET", "/v1/health")
+            clear.getresponse()
+
+    def test_refuses_to_open_to_the_network_without_a_certificate(self):
+        """Lancé avec une adresse qui n'est pas la machine elle-même et sans certificat, le proxy s'arrête en le disant."""
+        with self.assertRaises(subprocess.CalledProcessError) as caught:
+            compose("exec", "-T", "-e", "COMUTATOR_ADDRESS=192.0.2.1", "proxy", "python3", "/opt/proxy/proxy.py")
+        self.assertIn("certificat", (caught.exception.stderr or "").lower())
 
 
 class DocumentationTest(unittest.TestCase):

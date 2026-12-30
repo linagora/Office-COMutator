@@ -36,6 +36,8 @@ La commande rend la main quand le service est prêt, sur `http://127.0.0.1:9673`
 | `COMUTATOR_TOKEN` | aucune, à créer : au moins 32 caractères, sans espace ni accent |
 | `COMUTATOR_ADDRESS` | `127.0.0.1` : le service ne répond qu'à la machine elle-même |
 | `COMUTATOR_PORT` | `9673` |
+| `COMUTATOR_TLS` | `./tls` : le dossier où placer `cert.pem` et `key.pem` pour [chiffrer la liaison](#chiffrer-la-liaison) |
+| `COMUTATOR_ALLOW_PLAINTEXT` | `no` : mettre `oui` pour ouvrir le service au réseau en clair, derrière un relais déjà chiffré |
 | `COMUTATOR_FONTS` | `./fonts` : le dossier des [polices du site](#ajouter-des-polices) |
 | `COMUTATOR_MAX_DOCUMENTS` | `20` documents ouverts à la fois, toutes sessions confondues |
 | `COMUTATOR_MAX_SIZE_MB` | `50` Mo par modèle |
@@ -50,7 +52,7 @@ Opérations, erreurs et exemple complet : [docs/api.md](docs/api.md). `GET /v1/h
 
 Docker relance un conteneur qui s'arrête tout seul. Un redémarrage du moteur ferme tous les documents ; un redémarrage du proxy fait aussi oublier les sessions.
 
-**Le jeton et les documents circulent en clair**, car le service n'a pas de TLS. N'ouvrir `COMUTATOR_ADDRESS` qu'à un réseau de confiance, jamais à Internet.
+Sur le poste même, le jeton et les documents circulent en clair sur `127.0.0.1`, que rien d'autre n'écoute. Pour servir d'autres postes, [chiffrer la liaison](#chiffrer-la-liaison) : sans certificat, le service refuse de s'ouvrir au réseau.
 
 Les documents restent en mémoire vive et disparaissent à la fermeture. Si `docker info` affiche `No swap limit support`, Docker ne peut pas empêcher la machine de copier cette mémoire sur le disque : y désactiver le fichier d'échange (swap).
 
@@ -71,6 +73,19 @@ docker compose up --wait
 
 Le DOCX garde toujours le nom des polices du modèle.
 
+## Chiffrer la liaison
+
+Sur le poste même, l'adaptateur COM et le service se parlent sur `127.0.0.1`, hors de portée du réseau, sans chiffrement. Pour qu'un service serve d'autres postes, chiffrer la liaison.
+
+Placer le certificat du service et sa clé dans le dossier `tls/` (ou le dossier réglé par `COMUTATOR_TLS`) :
+
+- `cert.pem` : la chaîne complète du certificat, au nom par lequel les postes joignent le service ;
+- `key.pem` : la clé privée.
+
+Le service sert alors en TLS. **Sans certificat, le service refuse de démarrer dès que `COMUTATOR_ADDRESS` n'est plus `127.0.0.1`.** Un site qui a déjà son propre relais chiffré devant le service peut le lever avec `COMUTATOR_ALLOW_PLAINTEXT=oui`.
+
+Sur chaque poste, l'adaptateur COM vérifie le certificat avec les autorités que Windows connaît ; son `COMUTATOR_URL` passe alors en `https://`. Un certificat périmé, d'une autorité inconnue ou au mauvais nom fait échouer la liaison, sans qu'aucune demande ne parte. Voir [l'ADR 0010](docs/adr/0010-liaison-chiffree-entre-le-poste-et-le-service.md).
+
 ## Installer l'adaptateur COM
 
 Il lui faut Windows 10 ou 11 à jour, dont .NET Framework 4.8 fait partie. Le compiler sur un Windows où se trouve aussi le [SDK de .NET](https://dotnet.microsoft.com/download), version 8 ou plus récente :
@@ -88,6 +103,8 @@ GitHub le compile aussi, pour chaque PR et à chaque changement de `main` ([où 
    COMUTATOR_URL=http://127.0.0.1:9673
    COMUTATOR_TOKEN=le même que dans le .env du service
    ```
+
+   Pour un service sur un autre poste, mettre son adresse en `https://` (voir [chiffrer la liaison](#chiffrer-la-liaison)).
 
 3. Lancer `register.cmd`, dans le dossier copié. Il ajoute deux clés de registre et leurs sous-clés, pour ce compte seulement :
 
