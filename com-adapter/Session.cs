@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 
 namespace OfficeComutator;
 
@@ -21,7 +22,39 @@ sealed class Session
             random.GetBytes(identifier);
         }
         transport = new Transport("/v1/sessions/" + BitConverter.ToString(identifier).Replace("-", ""));
-        transport.Send("PUT", "", Json.Write(new { application = "word" }));
+        // L'adaptateur COM annonce sa version : le service refuse celle qu'il ne garantit pas, avec les deux numéros.
+        var answer = transport.Send("PUT", "", Json.Write(new { application = "word", version = Build.Version }));
+        RefuseAnOlderService(answer.Content);
+    }
+
+    /// <summary>
+    /// Refuse un service dont la version est plus ancienne que celle de l'adaptateur COM : une mise à jour d'un poste
+    /// commence toujours par le service. Le service garantit sa propre version et la précédente ; il a donc déjà
+    /// refusé un adaptateur trop récent, mais un service d'avant ce contrôle, lui, aurait répondu quand même.
+    /// </summary>
+    static void RefuseAnOlderService(byte[] answer)
+    {
+        Json.Read<Dictionary<string, string>>(answer).TryGetValue("version", out string service);
+        if (IsOlder(service, Build.Version))
+        {
+            throw new WordError(WordError.Failure, $"Le service est en version {service}, l'adaptateur en version "
+                + $"{Build.Version} ; mettez à jour le service d'abord.");
+        }
+    }
+
+    /// <summary>Dit si la première version est plus ancienne que la seconde, sur le couple majeur.mineur.</summary>
+    static bool IsOlder(string first, string second)
+    {
+        (int, int)? less = Pair(first), more = Pair(second);
+        return less.HasValue && more.HasValue && less.Value.CompareTo(more.Value) < 0;
+    }
+
+    /// <summary>Le couple (majeur, mineur) d'un numéro de version, ou rien s'il est mal formé.</summary>
+    static (int, int)? Pair(string version)
+    {
+        Match found = Regex.Match(version ?? "", @"^(\d+)\.(\d+)\.\d+$");
+        return found.Success
+            ? ((int, int)?)(int.Parse(found.Groups[1].Value), int.Parse(found.Groups[2].Value)) : null;
     }
 
     /// <summary>Dit au proxy que l'application cliente est toujours là, même si elle ne demande rien.</summary>

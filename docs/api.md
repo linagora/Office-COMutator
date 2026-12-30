@@ -45,10 +45,12 @@ Une opération réussie répond 200.
 ### Créer une session
 
 ```json
-{"application": "word"}
+{"application": "word", "version": "0.1.0"}
 ```
 
-Réponse : `{}`. `word` est la seule application imitée. Créer de nouveau une session en cours est sans effet : ses documents restent ouverts.
+Réponse : `{"version": "0.1.0"}`, le numéro du service. `word` est la seule application imitée. Créer de nouveau une session en cours est sans effet : ses documents restent ouverts.
+
+`version` est le numéro de l'adaptateur COM. Le service accepte le sien et le mineur précédent (le correctif ne compte pas), et refuse les autres par `incompatible-version`, qui donne les deux numéros. L'argument est facultatif : un programme qui appelle l'API sans passer par l'adaptateur COM l'omet, et le service ne lui applique alors aucun contrôle de version. L'adaptateur COM, lui, refuse un service plus ancien que lui : une mise à jour d'un poste commence toujours par le service.
 
 ### Ouvrir un document
 
@@ -252,6 +254,7 @@ Seule opération sans jeton. Réponse en cinq secondes au plus : `{"ready": true
 | `unknown-session` | 404 | `0x800706BA` | Session jamais créée, quittée, supprimée après un silence, ou perdue au redémarrage du proxy |
 | `unknown-document` | 404 | `0x80010108` | Document jamais ouvert, fermé, ou perdu après une panne |
 | `unexpected-number` | 409 | `0x80004005` | Numéro absent ou inattendu, ou demande différente avec le dernier numéro ; le message donne le bon |
+| `incompatible-version` | 409 | `0x80004005` | Version de l'adaptateur COM que le service ne garantit pas ; le message donne les deux numéros |
 | `document-too-large` | 413 | `0x8007000E` | Modèle trop gros, tel quel ou une fois décompressé ou converti ; le message nomme le réglage |
 | `corrupted-template` | 422 | `0x800A1401` | Modèle abîmé, ou qui n'est ni un DOCX, ni un DOTX, ni un `.doc` |
 | `wrong-extension` | 422 | `0x800A141F` | Modèle dont l'`extension` donnée annonce un autre contenu, comme `dotx` pour un DOCX |

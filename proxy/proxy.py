@@ -174,6 +174,7 @@ ERRORS = {
     "unknown-session": (404, "0x800706BA", "La session n'existe pas, ou elle a été quittée."),
     "unknown-document": (404, "0x80010108", "Le document n'existe pas dans cette session, ou il a été fermé."),
     "unexpected-number": (409, "0x80004005", "En-tête Operation-Number absent ou inattendu : le prochain est {}."),
+    "incompatible-version": (409, "0x80004005", "Versions incompatibles : {}."),
     "document-too-large": (413, "0x8007000E", "Le document est trop gros : voir {}."),
     "corrupted-template": (422, "0x800A1401", "Le modèle est corrompu, ou n'est ni un DOCX, ni un DOTX, ni un .doc."),
     "wrong-extension": (422, "0x800A141F", "L'extension du modèle annonce un autre contenu que le sien."),
@@ -208,6 +209,21 @@ def read_version():
 
 
 VERSION = read_version()
+
+# La compatibilité se juge sur le couple majeur.mineur ; le correctif ne compte pas.
+VERSION_PATTERN = re.compile(r"(\d+)\.(\d+)\.\d+")
+
+
+def version_pair(version):
+    """Le couple (majeur, mineur) d'un numéro de version, ou None s'il est mal formé."""
+    found = VERSION_PATTERN.fullmatch(version) if isinstance(version, str) else None
+    return (int(found[1]), int(found[2])) if found else None
+
+
+def accepts_adapter(adapter):
+    """Dit si le service accepte un adaptateur COM de ce couple (majeur, mineur) : le sien, ou le mineur précédent."""
+    major, minor = version_pair(VERSION)
+    return adapter[0] == major and 0 <= minor - adapter[1] <= 1
 
 
 def log(**entry):
@@ -799,6 +815,22 @@ class Handler(BaseHTTPRequestHandler):
             case _:
                 raise Refusal("not-compared", "opération inconnue")
 
+    def check_version(self, announced):
+        """Refuse une version d'adaptateur COM que le service ne garantit pas, et la note dans le journal."""
+        if announced is None:
+            # Un programme qui appelle l'API sans passer par l'adaptateur COM n'annonce rien : pas de contrôle.
+            return
+        self.entry["adapter_version"] = announced
+        adapter = version_pair(announced)
+        if adapter is None:
+            raise Refusal("invalid-request", "version mal formée")
+        if not accepts_adapter(adapter):
+            update = "le service" if adapter > version_pair(VERSION) else "l'adaptateur COM"
+            raise Refusal(
+                "incompatible-version",
+                f"le service est en {VERSION}, l'adaptateur en {announced} ; mettez à jour {update}",
+            )
+
     def route(self):
         """Exécute la demande et renvoie la réponse, en complétant la ligne du journal."""
         if self.command == "GET" and self.path == "/v1/health":
@@ -818,11 +850,13 @@ class Handler(BaseHTTPRequestHandler):
                 self.entry["operation"] = "create"
                 if content is None:
                     raise Refusal("document-too-large", "COMUTATOR_MAX_SIZE_MB")
-                check(read_arguments(content), CREATE)
+                arguments = read_arguments(content)
+                self.check_version(arguments.pop("version", None))
+                check(arguments, CREATE)
                 if not re.fullmatch("[0-9a-fA-F]{32,}", name):
                     raise Refusal("invalid-request", "identifiant de session trop court ou non hexadécimal")
                 self.entry["session"] = create_session(name).number
-                return {}
+                return {"version": VERSION}
             case "POST", ["v1", "sessions", _, "alive"]:
                 self.entry["operation"] = "alive"
                 if not session or session.quitted:
