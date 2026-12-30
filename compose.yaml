@@ -28,7 +28,18 @@ services:
       COMUTATOR_MAX_SIZE_MB: "${COMUTATOR_MAX_SIZE_MB:-50}"
       COMUTATOR_MAX_OPERATION_SECONDS: "${COMUTATOR_MAX_OPERATION_SECONDS:-60}"
       COMUTATOR_MAX_SILENCE_SECONDS: "${COMUTATOR_MAX_SILENCE_SECONDS:-600}"
+      # Le proxy sait ainsi s'il s'ouvre au réseau, et refuse alors de démarrer sans certificat.
+      COMUTATOR_ADDRESS: "${COMUTATOR_ADDRESS:-127.0.0.1}"
+      COMUTATOR_ALLOW_PLAINTEXT: "${COMUTATOR_ALLOW_PLAINTEXT:-no}"
     depends_on: {engine: {condition: service_healthy}}
+    # Le site place cert.pem et key.pem dans ce dossier pour servir en TLS ; vide, le service sert en clair.
+    volumes:
+      - socket:/run/comutator
+      - type: bind
+        source: "${COMUTATOR_TLS:-./tls}"
+        target: /etc/comutator/tls
+        read_only: true
+        bind: {create_host_path: false}
     ports: ["${COMUTATOR_ADDRESS:-127.0.0.1}:${COMUTATOR_PORT:-9673}:8080"]
     healthcheck:
       test:
@@ -36,8 +47,14 @@ services:
         - python3
         - -c
         - |
-          import http.client
-          service = http.client.HTTPConnection("127.0.0.1", 8080)
+          import http.client, os, ssl
+          if os.path.exists("/etc/comutator/tls/cert.pem"):
+              context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+              context.check_hostname = False
+              context.verify_mode = ssl.CERT_NONE
+              service = http.client.HTTPSConnection("127.0.0.1", 8080, context=context)
+          else:
+              service = http.client.HTTPConnection("127.0.0.1", 8080)
           service.request("GET", "/v1/health")
           response = service.getresponse()
           response.read()

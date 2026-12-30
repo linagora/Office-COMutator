@@ -8,6 +8,7 @@ import datetime
 import hmac
 import http.client
 import io
+import ipaddress
 import itertools
 import json
 import logging
@@ -17,6 +18,7 @@ import re
 import secrets
 import shutil
 import socket
+import ssl
 import sys
 import threading
 import time
@@ -224,6 +226,35 @@ def accepts_adapter(adapter):
     """Dit si le service accepte un adaptateur COM de ce couple (majeur, mineur) : le sien, ou le mineur précédent."""
     major, minor = version_pair(VERSION)
     return adapter[0] == major and 0 <= minor - adapter[1] <= 1
+
+
+# Le dossier, monté en lecture seule, où le site peut placer le certificat du service et sa clé.
+TLS_DIR = pathlib.Path("/etc/comutator/tls")
+PLAINTEXT_SETTINGS = ("1", "yes", "oui", "true", "vrai")
+
+
+def tls_context():
+    """Le contexte TLS si un certificat et sa clé sont présents, sinon None. Arrête le démarrage si l'un est illisible."""
+    certificate, key = TLS_DIR / "cert.pem", TLS_DIR / "key.pem"
+    if not (certificate.is_file() and key.is_file()):
+        return None
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    try:
+        context.load_cert_chain(certificate, key)
+    except (ssl.SSLError, OSError) as error:
+        sys.exit(f"Certificat ou clé illisibles dans {TLS_DIR} : {error}.")
+    return context
+
+
+def may_serve_plaintext():
+    """Sans certificat, le service ne démarre en clair que s'il ne répond qu'à sa machine, ou si un réglage l'autorise."""
+    if os.environ.get("COMUTATOR_ALLOW_PLAINTEXT", "").strip().lower() in PLAINTEXT_SETTINGS:
+        return True
+    address = os.environ.get("COMUTATOR_ADDRESS", "").strip()
+    try:
+        return ipaddress.ip_address(address).is_loopback
+    except ValueError:
+        return address == "localhost"
 
 
 def log(**entry):
@@ -890,8 +921,18 @@ class Server(ThreadingHTTPServer):
 if __name__ == "__main__":
     logging.basicConfig(stream=sys.stdout, format="%(message)s", level=logging.INFO)
     log(event="start", version=VERSION)
+    context = tls_context()
+    if context is None and not may_serve_plaintext():
+        address = os.environ.get("COMUTATOR_ADDRESS", "").strip()
+        sys.exit(
+            f"Sans certificat dans {TLS_DIR}, le service ne s'ouvre pas au réseau (COMUTATOR_ADDRESS={address!r}). "
+            "Fournissez un certificat, ou réglez COMUTATOR_ALLOW_PLAINTEXT pour un site qui a déjà son relais chiffré."
+        )
     # Avec les sessions, un redémarrage a fait oublier les documents. Un moteur en panne n'en a plus aucun.
     with contextlib.suppress(Refusal):
         call_engine("DELETE", "/", time.monotonic() + MAX_OPERATION_SECONDS)
     threading.Thread(target=watch_sessions, daemon=True).start()
-    Server(("", 8080), Handler).serve_forever()
+    server = Server(("", 8080), Handler)
+    if context is not None:
+        server.socket = context.wrap_socket(server.socket, server_side=True)
+    server.serve_forever()
