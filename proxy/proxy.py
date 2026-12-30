@@ -12,6 +12,7 @@ import itertools
 import json
 import logging
 import os
+import pathlib
 import re
 import secrets
 import shutil
@@ -194,6 +195,19 @@ sessions = {}
 sessions_lock = threading.Lock()
 # Le journal désigne une session par son numéro, car son identifiant donne accès aux documents.
 session_counter = itertools.count(1)
+
+
+def read_version():
+    """Le numéro de version du service, lu dans le fichier VERSION du dépôt, seule source du numéro."""
+    here = pathlib.Path(__file__).resolve().parent
+    # Dans l'image, VERSION est à côté de proxy.py ; dans le dépôt, à la racine, au-dessus de proxy/.
+    for candidate in (here / "VERSION", here.parent / "VERSION"):
+        if candidate.is_file():
+            return candidate.read_text(encoding="utf-8").strip()
+    raise FileNotFoundError("fichier VERSION introuvable")
+
+
+VERSION = read_version()
 
 
 def log(**entry):
@@ -795,7 +809,7 @@ class Handler(BaseHTTPRequestHandler):
                 call_engine("GET", "/", time.monotonic() + 5)
             except Refusal:
                 raise Refusal("engine-failure") from None
-            return {"ready": True}
+            return {"ready": True, "version": VERSION}
         self.authorize()
         session = self.until_answered.enter_context(session_of(self.path))
         content = self.read_content()
@@ -841,6 +855,7 @@ class Server(ThreadingHTTPServer):
 
 if __name__ == "__main__":
     logging.basicConfig(stream=sys.stdout, format="%(message)s", level=logging.INFO)
+    log(event="start", version=VERSION)
     # Avec les sessions, un redémarrage a fait oublier les documents. Un moteur en panne n'en a plus aucun.
     with contextlib.suppress(Refusal):
         call_engine("DELETE", "/", time.monotonic() + MAX_OPERATION_SECONDS)

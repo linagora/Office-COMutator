@@ -71,6 +71,12 @@ static class Journal
         Write(entry);
     }
 
+    /// <summary>Note le démarrage de l'adaptateur COM, avec sa version.</summary>
+    public static void Started(string version)
+    {
+        Write(new Dictionary<string, object> { ["event"] = "start", ["version"] = version });
+    }
+
     static Dictionary<string, object> Describe(string wordObject, string member)
     {
         return new Dictionary<string, object> { ["object"] = wordObject, ["member"] = member, ["result"] = "ok" };

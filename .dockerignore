@@ -1,0 +1,5 @@
+# L'image du proxy est la seule construite depuis la racine. Son contexte se limite à ce dont elle a besoin :
+# le dossier proxy/ et le fichier VERSION. Tout le reste reste hors de l'image.
+*
+!proxy
+!VERSION

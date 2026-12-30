@@ -81,6 +81,7 @@ from unsupported_docx import (
 from word_layout import LAYOUT, REFUSED_VALUES, VALUES, describe
 
 ROOT = Path(__file__).resolve().parent.parent
+VERSION = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
 FIXTURES = ROOT / "fixtures"
 TEMPLATE = (FIXTURES / "template.docx").read_bytes()
 HARD_CASES = (FIXTURES / "template-limites.docx").read_bytes()
@@ -303,13 +304,17 @@ def call(method, path, content=b"", headers={}, authorization=f"Bearer {TOKEN}",
 
 
 def read_log(service, skipped=0, minimum=0):
-    """Lignes écrites par un conteneur, sans les premières. Docker les recueille avec un léger retard."""
+    """Lignes d'opération d'un conteneur, sans les premières. La ligne de démarrage (version) est écartée.
+
+    Docker les recueille avec un léger retard.
+    """
     for _ in range(50):
-        lines = compose("logs", "--no-log-prefix", service).splitlines()[skipped:]
-        if len(lines) >= minimum:
+        entries = [json.loads(line) for line in compose("logs", "--no-log-prefix", service).splitlines()]
+        entries = [entry for entry in entries if "event" not in entry][skipped:]
+        if len(entries) >= minimum:
             break
         time.sleep(0.1)
-    return [json.loads(line) for line in lines]
+    return entries
 
 
 def send_raw(request, end=False):
@@ -2365,7 +2370,7 @@ class ApiTest(ServiceTest):
         """Ni le logiciel ni sa version, et aucun écho d'une demande que la bibliothèque standard refuse elle-même."""
         common = {"Content-Type", "Content-Length", "Connection"}
         status, headers, content = send_raw(b"GET /v1/health HTTP/1.1\r\n\r\n")
-        self.assertEqual((status, set(headers), json.loads(content)), (200, common, {"ready": True}))
+        self.assertEqual((status, set(headers), json.loads(content)), (200, common, {"ready": True, "version": VERSION}))
         for request in (
             b"GET /Dupont HTTP/1.1\r\nConnection: close\r\n\r\n",
             b"Dupont\r\n\r\n",
@@ -2785,7 +2790,7 @@ with socket.socket(socket.AF_UNIX) as fake:
 
     def test_tells_whether_the_service_is_ready(self):
         self.assertEqual(compose("ps", "--format", "{{.Health}}", "proxy"), "healthy\n")
-        self.assertEqual(call("GET", "/v1/health"), {"ready": True})
+        self.assertEqual(call("GET", "/v1/health"), {"ready": True, "version": VERSION})
         quitted, session = Session(), self.session()
         quitted.open()
         skipped = len(read_log("proxy"))
@@ -2800,11 +2805,18 @@ with socket.socket(socket.AF_UNIX) as fake:
                 session.open()
         finally:
             compose("up", "--wait", "engine")
-        self.assertEqual(call("GET", "/v1/health"), {"ready": True})
+        self.assertEqual(call("GET", "/v1/health"), {"ready": True, "version": VERSION})
         # Le moteur est revenu, mais la demande garde la réponse qu'elle a déjà reçue.
         with self.assertRefused("engine-failure"):
             session.repeat()
         self.assertEqual(session.open().replace("{{nom}}", "Dupont")["count"], 3)
+
+    def test_logs_its_version_when_it_starts(self):
+        """Le journal du proxy annonce son démarrage et sa version, hors des lignes d'opération."""
+        lines = [json.loads(line) for line in compose("logs", "--no-log-prefix", "proxy").splitlines()]
+        starts = [line for line in lines if line.get("event") == "start"]
+        self.assertTrue(starts)
+        self.assertEqual(starts[0]["version"], VERSION)
 
     def test_quickly_tells_that_the_engine_no_longer_answers(self):
         """Bien avant la durée maximale d'une opération, une minute."""
@@ -2819,7 +2831,7 @@ with socket.socket(socket.AF_UNIX) as fake:
         self.addCleanup(compose, "up", "--wait", "engine")
         slow = "services: {engine: {cpus: 0.2}}"
         compose("-f", os.environ["COMPOSE_FILE"], "-f", "-", "up", "--wait", "engine", override=slow)
-        self.assertEqual(call("GET", "/v1/health"), {"ready": True})
+        self.assertEqual(call("GET", "/v1/health"), {"ready": True, "version": VERSION})
 
     def test_does_not_start_without_a_chosen_engine_or_without_a_token(self):
         for setting, advice in (

@@ -235,7 +235,7 @@ Une session sans demande est supprimée après dix minutes (`COMUTATOR_MAX_SILEN
 
 ### État du service
 
-Seule opération sans jeton. Réponse en cinq secondes au plus : `{"ready": true}`, ou l'erreur `engine-failure`.
+Seule opération sans jeton. Réponse en cinq secondes au plus : `{"ready": true, "version": "0.1.0"}`, ou l'erreur `engine-failure`. Le champ `version` est le numéro du service, le même que celui de l'adaptateur COM compatible.
 
 ## Erreurs
 
