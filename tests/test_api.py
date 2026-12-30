@@ -120,6 +120,7 @@ ERRORS = {
     "unknown-session": (404, "0x800706BA"),
     "unknown-document": (404, "0x80010108"),
     "unexpected-number": (409, "0x80004005"),
+    "incompatible-version": (409, "0x80004005"),
     "document-too-large": (413, "0x8007000E"),
     "corrupted-template": (422, "0x800A1401"),
     "wrong-extension": (422, "0x800A141F"),
@@ -559,6 +560,57 @@ class ServiceTest(unittest.TestCase):
     def assertNothingSensitiveInLogs(self, words=("Dupont",)):
         """Ni valeur, ni repère, ni identifiant, ni jeton."""
         self.assertNotRegex(compose("logs"), "|".join([*words, "{{", "[0-9a-f]{32}"]))
+
+
+class VersionTest(ServiceTest):
+    """L'adaptateur COM annonce sa version à l'ouverture ; le service accepte la sienne et le mineur précédent."""
+
+    MAJOR, MINOR, PATCH = (int(part) for part in VERSION.split("."))
+
+    def create(self, version):
+        """Ouvre une session en annonçant cette version, ou aucune si elle est None, et renvoie la réponse."""
+        path = f"/v1/sessions/{secrets.token_hex(16)}"
+        return call("PUT", path, {"application": "word"} | ({"version": version} if version is not None else {}))
+
+    def test_accepts_its_own_version_and_answers_with_it(self):
+        self.assertEqual(self.create(VERSION), {"version": VERSION})
+
+    def test_accepts_the_previous_minor_and_ignores_the_patch(self):
+        for version in (f"{self.MAJOR}.{self.MINOR}.99", f"{self.MAJOR}.{max(self.MINOR - 1, 0)}.0"):
+            with self.subTest(version=version):
+                self.assertEqual(self.create(version), {"version": VERSION})
+
+    def test_refuses_a_newer_version_with_both_numbers(self):
+        newer = f"{self.MAJOR}.{self.MINOR + 1}.0"
+        with self.assertRaises(Refused) as caught:
+            self.create(newer)
+        error = caught.exception.error
+        self.assertEqual((caught.exception.status, error["id"]), (409, "incompatible-version"))
+        self.assertIn(VERSION, error["message"])
+        self.assertIn(newer, error["message"])
+        self.assertIn("mettez à jour le service", error["message"])
+
+    def test_refuses_a_version_more_than_one_minor_away(self):
+        for version in (f"{self.MAJOR}.{self.MINOR + 2}.0", f"{self.MAJOR + 1}.0.0"):
+            with self.subTest(version=version), self.assertRefused("incompatible-version", version):
+                self.create(version)
+
+    def test_refuses_a_malformed_version(self):
+        for version in ("0.1", "", "0.1.x", "1"):
+            with self.subTest(version=version), self.assertRefused("invalid-request", "version"):
+                self.create(version)
+
+    def test_a_client_without_the_adapter_announces_no_version(self):
+        """Un programme qui appelle l'API sans passer par l'adaptateur COM n'annonce rien : aucun contrôle."""
+        self.assertEqual(self.create(None), {"version": VERSION})
+
+    def test_logs_the_announced_version(self):
+        announced = f"{self.MAJOR}.{self.MINOR}.7"
+        before = len(read_log("proxy"))
+        self.create(announced)
+        entries = read_log("proxy", minimum=before + 1)
+        created = [one.get("adapter_version") for one in entries if one.get("operation") == "create"]
+        self.assertIn(announced, created)
 
 
 class DocumentationTest(unittest.TestCase):

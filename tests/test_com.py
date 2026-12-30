@@ -11,6 +11,7 @@ import ctypes
 import datetime
 import decimal
 import functools
+import http.server
 import itertools
 import json
 import os
@@ -563,6 +564,51 @@ class Relay:
                     caller.sendall(answer[i : i + 1])
 
 
+class StubService:
+    """Un faux service qui accepte toute ouverture et annonce la version qu'on lui donne.
+
+    Il garde le corps JSON de chaque ouverture reçue, pour vérifier ce que l'adaptateur COM annonce. Il sert à essayer
+    la poignée de main de version avec une version simulée plus ancienne ou plus récente, sans vrai moteur.
+    """
+
+    def __init__(self, version):
+        self.version, self.creates = version, []
+        stub = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def answer(self, body):
+                raw = json.dumps(body).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def do_PUT(self):
+                body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+                stub.creates.append(json.loads(body or b"{}"))
+                self.answer({"version": stub.version})
+
+            def do_POST(self):
+                self.rfile.read(int(self.headers.get("Content-Length", 0)))
+                self.answer({})
+
+            def do_GET(self):
+                self.answer({"ready": True, "version": stub.version})
+
+            def log_message(self, *arguments):
+                """N'écrit rien sur la sortie d'erreur."""
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def stop(self):
+        self.server.shutdown()
+
+
 def write_settings(**changes):
     """Écrit les réglages de l'adaptateur COM, sauf ceux qui valent None."""
     settings = {"COMUTATOR_URL": f"http://127.0.0.1:{SERVICE.port}", "COMUTATOR_TOKEN": TOKEN} | changes
@@ -794,6 +840,34 @@ class VersionTest(ComTest):
                 )
             )
         )
+
+    def use_stub(self, version):
+        """Place devant l'adaptateur COM un faux service qui annonce cette version, et le renvoie."""
+        stub = StubService(version)
+        self.addCleanup(stub.stop)
+        self.addCleanup(write_settings)
+        write_settings(COMUTATOR_URL=f"http://127.0.0.1:{stub.port}")
+        return stub
+
+    def test_announces_its_version_when_it_opens_a_session(self):
+        """L'ouverture de session porte le numéro de version de l'adaptateur COM."""
+        stub = self.use_stub(VERSION)
+        self.start()
+        self.assertTrue(wait_until(lambda: stub.creates))
+        self.assertEqual(stub.creates[-1].get("version"), VERSION)
+
+    def test_refuses_a_service_older_than_itself(self):
+        """Une mise à jour commence par le service : l'adaptateur COM refuse un service plus ancien, avec son code."""
+        major, minor, _ = (int(part) for part in VERSION.split("."))
+        self.use_stub(f"{major}.{minor - 1}.0" if minor else f"{major - 1}.0.0")
+        with self.assertFails(0x80020009, 0x80004005):
+            win32com.client.DispatchEx(PROG_ID)
+
+    def test_accepts_a_service_newer_than_itself(self):
+        """Un service plus récent va : c'est l'ordre d'une mise à jour. L'objet Application répond donc."""
+        major, minor, _ = (int(part) for part in VERSION.split("."))
+        self.use_stub(f"{major}.{minor + 1}.0")
+        self.assertEqual(self.start().Version, "16.0")
 
 
 class RegistrationTest(unittest.TestCase):
