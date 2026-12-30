@@ -661,8 +661,8 @@ class EncryptionTest(ServiceTest):
 
 class DocumentationTest(unittest.TestCase):
     def test_describes_every_error_argument_and_setting(self):
-        names = ("docs/api.md", "README.md", "compose.yaml")
-        api, readme, compose_yaml = ((ROOT / name).read_text() for name in names)
+        names = ("docs/api.md", "docs/install-server.md", "compose.yaml")
+        api, server, compose_yaml = ((ROOT / name).read_text() for name in names)
         errors = re.findall(r"^\| `([a-z-]+)` \| (\d+) \| `(\w+)` \|", api, re.MULTILINE)
         self.assertEqual({name: (int(status), code) for name, status, code in errors}, ERRORS)
         saving, _, printing = api.partition("\n### Donner les pages à imprimer\n")
@@ -671,8 +671,62 @@ class DocumentationTest(unittest.TestCase):
             described = {name: value for names, value in rows for name in re.findall(r"\w+", names)}
             # En JSON, car Python confond 0 et False.
             self.assertEqual(described, {name: json.dumps(value) for name, value in defaults.items()})
-        described = re.findall(r"^\| `(COMUTATOR_\w+)` \| (?:aucune|`([^`]+)`)", readme, re.MULTILINE)
+        described = re.findall(r"^\| `(COMUTATOR_\w+)` \| (?:aucune|`([^`]+)`)", server, re.MULTILINE)
         self.assertEqual(set(described), set(re.findall(r"\$\{(COMUTATOR_\w+):(?:\?|-([^}]+))", compose_yaml)))
+
+
+class PackageTest(unittest.TestCase):
+    """L'archive du service : les seules sources pour le faire tourner, sans outils de développement ni moteur."""
+
+    def build_archive(self):
+        """Fabrique l'archive, l'extrait, et rend le dossier de tête extrait."""
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        archive = folder / "service.tar.gz"
+        subprocess.run([ROOT / "scripts/package.sh", str(archive)], check=True, capture_output=True)
+        extracted = folder / "out"
+        extracted.mkdir()
+        subprocess.run(["tar", "-xzf", str(archive), "-C", str(extracted)], check=True)
+        (root,) = extracted.iterdir()
+        return root
+
+    def test_holds_the_service_sources_and_nothing_else(self):
+        root = self.build_archive()
+        present = {str(path.relative_to(root)) for path in root.rglob("*") if path.is_file()}
+        self.assertLessEqual(
+            {"compose.yaml", ".dockerignore", ".env.example", "VERSION", "LICENSE", "proxy/proxy.py",
+             "proxy/Dockerfile", "engine-adapter/Dockerfile", "engine-adapter/engine_adapter.py",
+             "docs/install-server.md"},
+            present,
+        )
+        # Ni outils de développement, ni adaptateur COM, ni moteur (Docker le prend chez son éditeur).
+        for forbidden in ("tests", "scripts", "com-adapter", "client", "fixtures", ".github"):
+            self.assertEqual([path for path in present if path.split("/")[0] == forbidden], [])
+        self.assertNotIn("README.md", present)
+
+    @unittest.skipUnless(
+        os.environ.get("COMUTATOR_ENGINE") == "onlyoffice", "l'installation de l'archive s'essaie avec un seul moteur"
+    )
+    def test_installs_with_todays_command_and_the_service_responds(self):
+        root = self.build_archive()
+        # Un moteur allégé : l'installation principale tourne encore à côté sur le même runner.
+        (root / ".env").write_text(
+            f"COMUTATOR_ENGINE=onlyoffice\nCOMUTATOR_TOKEN={TOKEN}\nCOMUTATOR_PORT=0\nCOMUTATOR_ENGINE_MEMORY=2g\n"
+        )
+        project = "office-comutator-archive"
+
+        def compose_archive(*arguments):
+            command = ["docker", "compose", "-p", project, *arguments]
+            return subprocess.run(command, cwd=root, capture_output=True, text=True, check=True).stdout
+
+        self.addCleanup(lambda: subprocess.run(["docker", "compose", "-p", project, "down", "--volumes"], cwd=root))
+        compose_archive("up", "--build", "--wait")
+        port = compose_archive("port", "proxy", "8080").strip().rpartition(":")[2]
+        health = http.client.HTTPConnection("127.0.0.1", int(port), timeout=20)
+        self.addCleanup(health.close)
+        health.request("GET", "/v1/health")
+        response = health.getresponse()
+        self.assertEqual(response.status, 200)
+        self.assertEqual(json.loads(response.read())["ready"], True)
 
 
 class TemplatesTest(unittest.TestCase):
